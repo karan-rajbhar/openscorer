@@ -13,13 +13,13 @@ import { useColors } from "@/ui/theme";
 import { isTournamentOver } from "~/app/tournaments/rules";
 import type { TournamentViewer } from "~/app/tournaments/viewer";
 import { useAuth } from "~/lib/auth";
-import { fitsStatus, matchGroupsOf } from "~/lib/match-groups";
+import { matchGroupsOf } from "~/lib/match-groups";
 import { LiveNow } from "./matches";
 import { askedBy, teamsIn, todosOf, winnerOf, type Todo, type TournamentTab } from "./page";
 import { PointsTable } from "./points-table";
 import { stageOf } from "./rounds";
 import type { SheetView } from "./sheet";
-import { NO_GROUP, tablesOf } from "./table";
+import { NO_GROUP, playedOf, tablesOf } from "./table";
 import { OwnRequests } from "./teams";
 
 const TODO: Record<Todo["key"], { icon: LucideIcon; tab?: TournamentTab; view?: SheetView }> = {
@@ -43,7 +43,7 @@ export function Overview({ d, viewer, tabs, onTab, onView }: OverviewOf) {
   const colors = useColors();
   const { tournament: t, matches } = d;
   const { live, upcoming } = matchGroupsOf(matches);
-  const played = matches.filter((m) => fitsStatus(m.status, "completed"));
+  const played = playedOf(matches);
   const todos = viewer.organiser ? todosOf(d) : [];
   const winner = winnerOf(d);
   const champions = d.entries.flatMap((e) => (e.team && winner?.teamIds.includes(e.team_id) ? [e.team] : []));
@@ -87,7 +87,7 @@ export function Overview({ d, viewer, tabs, onTab, onView }: OverviewOf) {
       {played.length > 0 ? (
         <>
           <SectionTitle title="Latest results" action={played.length > 2 ? `All ${played.length}` : undefined} onAction={() => onTab("matches")} />
-          <MatchRows matches={played.slice(-2).reverse()} />
+          <MatchRows matches={played.slice(0, 2)} />
         </>
       ) : null}
       {matches.length === 0 && todos.length === 0 ? <NotBegun d={d} viewer={viewer} onView={onView} /> : null}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -468,6 +468,11 @@ export function EditBallDialog({
     setError(null);
     setLaterBatterId(null);
   }
+  // What is open now, for an answer that comes late.
+  const shown = useRef(key);
+  useEffect(() => {
+    shown.current = key;
+  }, [key]);
 
   if (!delivery || !form) return null;
   const set = (patch: Partial<Form>) => setForm({ ...form, ...patch });
@@ -495,6 +500,9 @@ export function EditBallDialog({
       ...correction,
       laterBatterId: checked?.conflict ? laterBatterId : null,
     });
+    // Closed meanwhile, or open for another ball: nothing here is about
+    // that one. (A refusal is said in a toast as well.)
+    if (shown.current !== key) return;
     const err = res && "error" in res ? res.error : null;
     if (err) setError(err);
     else {

@@ -233,7 +233,7 @@ export default async function PlayerPage({
     new Set(teams.map((tp) => tp.team?.id).filter(Boolean)),
   ) as string[];
   const matchColumns = `
-        id, title, match_format, overs_per_innings, innings_per_side, days, current_day, play_break, balls_per_over, status, venue, scheduled_at,
+        id, title, match_format, overs_per_innings, innings_per_side, days, current_day, play_break, balls_per_over, status, venue, scheduled_at, actual_end_time,
         result_type, win_margin, win_margin_type, result_description, winning_team_id, through,
         tournament_id,
         tournament:tournaments(id, name),

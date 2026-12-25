@@ -130,6 +130,19 @@ describe("the pool", () => {
     );
   });
 
+  it("takes no price of their own that no team can pay", () => {
+    show();
+    edit("Asha Rao");
+    const price = screen.getByLabelText(/^Base price of their own/);
+    fireEvent.change(price, { target: { value: "12000" } });
+    expect(
+      screen.getByText("Nobody could bid: a team has 10,000 pts to spend"),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.change(price, { target: { value: "10000" } });
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
   it("adds a player found on OpenScorer, looking among the club first", async () => {
     lookUpPlayers.mockResolvedValue({
       players: [{ id: "u9", name: "Ravi Kumar", matches: 12 }],

@@ -77,6 +77,7 @@ export default function SignIn() {
     if (!res.error) {
       // The pages behind asked as soon as there was a user. By now the server has let them in, and made them what they were invited to be.
       void queries.resetQueries({ queryKey: ["isMatchAdmin"] });
+      void queries.resetQueries({ queryKey: ["canProduceOverlay"] });
       void readListsAgain(queries, "matchDetail");
     }
     const found = res.fresh && !known && !email ? await inTime(queries.fetchQuery(calledLikeMe(res.fresh)), WAIT_MS) : null;

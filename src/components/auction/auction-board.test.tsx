@@ -109,6 +109,20 @@ describe("for everyone", () => {
     expect(screen.queryByRole("button", { name: /^Bid/ })).toBeNull();
   });
 
+  it("shows a team's whole name on a narrow phone, as two may begin alike", () => {
+    show({
+      teams: [
+        team("ta", "Metropolitan Strikers"),
+        team("tb", "Metropolitan Thunder"),
+      ],
+      sales: [sale("p4", "Dev Patel", "ta", 1_200)],
+    });
+    const teams = within(screen.getByRole("list", { name: "Teams" }));
+    for (const name of ["Metropolitan Strikers", "Metropolitan Thunder"]) {
+      expect(teams.getByText(name)).toHaveClass("whitespace-normal");
+    }
+  });
+
   it("shows who the player is, their photo and their figures", () => {
     show({ lot: lot() });
     const card = screen.getByRole("region", { name: "On the block" });

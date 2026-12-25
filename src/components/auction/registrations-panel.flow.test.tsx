@@ -158,6 +158,34 @@ describe("the organiser's registrations, down to the documents", () => {
     });
   });
 
+  it("asks for a name where only a number was sent in", async () => {
+    const [row] = state.ds.all(AUCTION_REGISTRATIONS);
+    await state.ds.update(AUCTION_REGISTRATIONS, row!.id, {
+      name: "98765 43210",
+    });
+    renderPanel();
+    const decision = await review("98765 43210");
+    const add = decision.getByRole("button", { name: "Add as a new player" });
+    expect(add).toBeDisabled();
+    const name = decision.getByLabelText("Their name");
+    expect(name).toHaveAccessibleDescription(
+      "A number or an address was sent in, not a name.",
+    );
+    fireEvent.change(name, { target: { value: "Asha Rao" } });
+    // Looked up by that, as any other name is.
+    await waitFor(() => expect(add).toBeEnabled());
+    expect(vi.mocked(lookUpPlayers).mock.calls.map(([query]) => query)).toEqual(
+      ["Asha Rao"],
+    );
+    fireEvent.click(add);
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Asha Rao added to the player list",
+      ),
+    );
+    expect((await pool()).map((p) => p.name)).toEqual(["Asha Rao"]);
+  });
+
   it("rejects a registration without touching the pool", async () => {
     renderPanel();
     const row = await review("Ravi Kumar");

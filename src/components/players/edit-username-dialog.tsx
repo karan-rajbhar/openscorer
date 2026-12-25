@@ -117,7 +117,7 @@ export function EditUsernameDialog({
         onSuccess?.(res.username);
         // The header links to them by it, and their page is no longer
         // found under the old one.
-        void refreshUser();
+        void refreshUser({ username: res.username });
         router.replace(`/players/@${res.username}`);
       } else {
         toast.error(res.error || "Could not change your username");

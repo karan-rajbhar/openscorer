@@ -11,6 +11,7 @@ import {
   basePriceOf,
   bidLadder,
   bidRefusal,
+  changedRules,
   cleanRules,
   defaultRules,
   floorPrice,
@@ -304,6 +305,66 @@ describe("cleanRules", () => {
   it("does not take input that is no rules at all", () => {
     expect(() => cleanRules(null)).toThrow(AuctionError);
     expect(() => cleanRules("rules")).toThrow(AuctionError);
+  });
+});
+
+describe("a base price above the purse", () => {
+  const gold = { id: "g", name: "Gold", base_price: 9_000, max_per_team: null };
+  const set = rules({ categories: [gold] });
+  /** With a cheaper category the squads can be filled whatever the usual price is. */
+  const usual = (base_price: number) =>
+    rules({ base_price, categories: [{ ...gold, base_price: 200 }] });
+  const wrong = (from: AuctionRules, change: object) => {
+    try {
+      changedRules(from, change);
+    } catch (err) {
+      const { field, message } = err as AuctionError;
+      return [field, message.replace(/\u00a0/g, " ")];
+    }
+    return null;
+  };
+  const NO = "Nobody could bid: a team has 10,000 pts to spend";
+
+  it("is refused where it is typed: nobody could ever bid", () => {
+    expect(wrong(set, { category: { id: "g", base_price: 10_001 } })).toEqual([
+      "categories.0.base_price",
+      NO,
+    ]);
+    const silver = { id: "", name: "Silver", base_price: 20_000 };
+    expect(wrong(set, { category: silver })).toEqual([
+      "categories.1.base_price",
+      NO,
+    ]);
+    expect(wrong(usual(200), { base_price: 10_001 })).toEqual([
+      "base_price",
+      NO,
+    ]);
+    // All of it on one player is a team's own affair.
+    expect(wrong(set, { category: { id: "g", base_price: 10_000 } })).toBeNull();
+  });
+
+  it("is refused where the purse goes below it", () => {
+    expect(wrong(set, { purse: 8_000 })).toEqual([
+      "purse",
+      "Nobody could bid for players in Gold: they start at 9,000 pts",
+    ]);
+    // The website's form sends both, whichever was changed.
+    expect(wrong(usual(9_000), { purse: 8_000, base_price: 9_000 })).toEqual([
+      "purse",
+      "Nobody could bid for players in no category: they start at 9,000 pts",
+    ]);
+    expect(wrong(set, { purse: 9_000 })).toBeNull();
+  });
+
+  it("holds up no other change in an auction that has one already", () => {
+    const old = rules({ categories: [{ ...gold, base_price: 20_000 }] });
+    expect(wrong(old, { reoffer_percent: 40 })).toBeNull();
+    expect(wrong(old, { category: { id: "g", name: "Icons" } })).toBeNull();
+    expect(wrong(old, { purse: 15_000 })).toBeNull();
+    expect(wrong(old, { category: { id: "g", base_price: 15_000 } })).toEqual([
+      "categories.0.base_price",
+      NO,
+    ]);
   });
 });
 

@@ -498,6 +498,26 @@ describe("the name and photo shown", () => {
     expect(photo()).toBe("newer.webp");
   });
 
+  // Saved on a weak signal: the old name stood at the top until the page was loaded anew.
+  it("are what was just saved, also when asking who they are gets no answer", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    fetchMock.mockImplementation(async () => says("own.webp"));
+    renderProvider();
+    await emitUser(account);
+    (auth as { currentUser?: unknown }).currentUser = {
+      ...account,
+      reload: async () => undefined,
+    };
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    await act(() => ctx.refreshUser({ full_name: "Asha K" }));
+    expect(ctx.user?.user_metadata).toEqual({ full_name: "Asha K", avatar_url: "own.webp" });
+    await act(() => ctx.refreshUser({ avatar_url: undefined }));
+    // With a new token too, an hour later.
+    await emitUser(account);
+    expect(ctx.user?.user_metadata.full_name).toBe("Asha K");
+    expect(photo()).toBeUndefined();
+  });
+
   it("are not taken back by what was asked before the change and answered after", async () => {
     const answers: ((r: Response) => void)[] = [];
     fetchMock.mockImplementation(

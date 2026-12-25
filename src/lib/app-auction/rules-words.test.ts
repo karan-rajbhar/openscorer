@@ -79,6 +79,11 @@ describe("a mistake", () => {
     expect(wrong("increments", { levels })?.field).toBe("increments.2.from");
   });
 
+  it("is a purse below what a category starts at, and is said at the purse", () => {
+    const { field, message } = wrong("purse", { purse: "4000" }, { ...RULES, categories: [category("a", "Captains", 5_000)] })!;
+    expect([field, plain(message)]).toEqual(["purse", "Nobody could bid for players in Captains: they start at 5,000 pts"]);
+  });
+
   it("can lie in another rule than the one that was changed", () => {
     expect(wrong("squads", { min_squad: 5 }, { ...RULES, purse: 900 })?.field).toBe("purse");
     expect(wrong("base_price", { base_price: "9000" })?.message).toMatch(/cannot fill their squads/);

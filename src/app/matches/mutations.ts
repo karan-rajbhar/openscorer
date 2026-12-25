@@ -22,7 +22,7 @@ import {
   isTwoInningsMatch,
   MATCH_DAYS,
 } from "~/lib/multi-innings";
-import type { CloseOfPlay, PlayBreak } from "~/lib/firebase/types";
+import type { CloseOfPlay, InningsRow, PlayBreak } from "~/lib/firebase/types";
 import { refreshLiveMatchesFor } from "~/lib/firebase/live-sync";
 import { idOfRequest, inTurn, madeBefore } from "~/lib/made-once";
 import { invalidateMatchCache } from "~/lib/match-cache";
@@ -1010,6 +1010,47 @@ export async function endInnings(
   }
 }
 
+/**
+ * What to answer when a player is of neither side of a match, or null when
+ * they are of one: in its squad, or with a part in the match, as a guest who
+ * came in for somebody has.
+ */
+async function sideRefusal(
+  db: Awaited<ReturnType<typeof createServerClient>>,
+  matchId: string,
+  playerId: string,
+): Promise<string | null> {
+  const { data: match, error: unread } = await db
+    .from("matches")
+    .select("team1_id, team2_id")
+    .eq("id", matchId)
+    .single();
+  if (unread) return friendlyError(unread.message);
+  const [squads, played] = await Promise.all([
+    db
+      .from("team_players")
+      .select("id")
+      .in("team_id", [match.team1_id, match.team2_id])
+      .eq("user_id", playerId),
+    db
+      .from("innings")
+      .select("batting, bowling, fall_of_wickets")
+      .eq("match_id", matchId),
+  ]);
+  const failed = squads.error ?? played.error;
+  if (failed) return friendlyError(failed.message);
+  const innings = (played.data ?? []) as Partial<InningsRow>[];
+  const isPart = innings.some(
+    (i) =>
+      [...(i.batting ?? []), ...(i.bowling ?? [])].some(
+        (p) => p.user_id === playerId,
+      ) || i.fall_of_wickets?.some((f) => f.fielder_id === playerId),
+  );
+  return squads.data?.length || isPart
+    ? null
+    : "Choose a player from one of the two sides";
+}
+
 export async function setPlayerOfTheMatch(
   matchId: string,
   playerId: string,
@@ -1039,10 +1080,13 @@ export async function setPlayerOfTheMatch(
     p_user_ids: [playerId],
   });
   if (unread) return { success: false, error: friendlyError(unread.message) };
+  const id = now?.[playerId] ?? playerId;
+  const neither = await sideRefusal(db, matchId, id);
+  if (neither) return { success: false, error: neither };
 
   const { error } = await db
     .from("matches")
-    .update({ player_of_the_match_id: now?.[playerId] ?? playerId })
+    .update({ player_of_the_match_id: id })
     .eq("id", matchId);
 
   if (error) {

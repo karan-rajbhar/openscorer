@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { TeamPlayer } from "~/lib/match-types";
 import {
@@ -352,6 +352,30 @@ describe("Edit ball warns when the later ends may be wrong", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save, then fix the ends from 0.2" }));
     await waitFor(() => expect(onEndsWrongFrom).toHaveBeenCalledWith("x2"));
     expect(onSave).toHaveBeenCalledTimes(1);
+  });
+
+  // A slow line: they closed it meanwhile, and have the next ball open.
+  it("leaves alone what is open by the time a late answer comes", async () => {
+    for (const error of [null, "ball_not_found"]) {
+      let answer: (how: { error: string | null }) => void = () => undefined;
+      const onSave = vi.fn(() => new Promise<{ error: string | null }>((done) => (answer = done)));
+      const [onOpenChange, onEndsWrongFrom] = [vi.fn(), vi.fn()];
+      const dialog = (open: boolean, delivery: DeliveryToEdit) => (
+        <EditBallDialog {...base} open={open} delivery={delivery} onOpenChange={onOpenChange} onSave={onSave} onEndsWrongFrom={onEndsWrongFrom} />
+      );
+      const { rerender, unmount } = render(dialog(true, log[0]!));
+      fireEvent.click(screen.getByRole("button", { name: "2" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save, then fix the ends from 0.2" }));
+      rerender(dialog(false, log[0]!));
+      rerender(dialog(true, log[1]!));
+      await act(async () => answer({ error }));
+      expect(onSave).toHaveBeenCalledTimes(1);
+      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(onEndsWrongFrom).not.toHaveBeenCalled();
+      expect(screen.getByRole("heading", { name: "Correct ball 0.2" })).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).toBeNull();
+      unmount();
+    }
   });
 
   it("starts the fix at the next delivery, not a retirement logged between", () => {

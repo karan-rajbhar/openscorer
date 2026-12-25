@@ -67,7 +67,7 @@ export function Button({
           Icon && <Icon size={small ? 16 : 18} color={colors[fg]} />
         )}
         {/* Two choices that differ only in the end of a name must not look the same. */}
-        <T v={small ? "label" : "strong"} c={fg} center numberOfLines={wide ? 2 : 1} style={{ flexShrink: 1 }}>
+        <T v={small ? "label" : "strong"} c={fg} center numberOfLines={wide ? 3 : 1} style={{ flexShrink: 1 }}>
           {label}
         </T>
       </View>

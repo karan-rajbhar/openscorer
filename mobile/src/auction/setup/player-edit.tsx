@@ -17,7 +17,7 @@ import { addAuctionPlayers, mergeAuctionPlayer, placeAuctionPlayer, removeAuctio
 import { useAim } from "~/components/auction/use-aim";
 import { auctionMessage, shortRefusal } from "~/lib/auction/errors";
 import { amountHint, typedAmount, unitSuffix } from "~/lib/auction/format";
-import { isAmount } from "~/lib/auction/rules";
+import { isAmount, tooDear } from "~/lib/auction/rules";
 import { categoryOf, describePlayer, statsLine } from "~/lib/auction/summary";
 import type { PoolPlayer } from "~/lib/auction/types";
 import { usePlayerSearch } from "~/lib/hooks/usePlayerSearch";
@@ -198,7 +198,7 @@ function Price({ now, player, send, busy, onClose }: StepOf) {
   const [typed, setTyped] = useState(player.base_price === null ? "" : String(player.base_price));
   const usual = amountOf(usualPrice(rules, player), rules);
   const price = typed.trim() ? typedAmount(typed) : null;
-  const wrong = typed.trim() !== "" && !isAmount(price);
+  const wrong = !typed.trim() ? null : !isAmount(price) ? "Enter a whole amount above 0" : price === player.base_price ? null : tooDear(price, rules);
   const save = () => void send("price", () => updateAuctionPlayer(now.id, player.id, { base_price: price }), () => {
     onClose();
     toast.success(`${player.name} starts at ${price === null ? `the usual ${usual}` : amountOf(price, rules)}`);
@@ -207,9 +207,9 @@ function Price({ now, player, send, busy, onClose }: StepOf) {
     <>
       <Field
         testID="own-price" label={`A price of their own (${unitSuffix(rules)})`} value={typed} onChangeText={setTyped} autoFocus selectTextOnFocus keyboardType="number-pad" maxLength={14} returnKeyType="done"
-        error={wrong ? "Enter a whole amount above 0" : null} hint={amountHint(typed, rules) ?? `Empty: ${usual}, the usual one`}
+        error={wrong} hint={amountHint(typed, rules) ?? `Empty: ${usual}, the usual one`}
       />
-      <Button testID="save-price" wide label={busy === "price" ? "Saving" : "Save"} busy={busy === "price"} disabled={wrong || busy !== null} onPress={() => (price === player.base_price ? onClose() : save())} />
+      <Button testID="save-price" wide label={busy === "price" ? "Saving" : "Save"} busy={busy === "price"} disabled={wrong !== null || busy !== null} onPress={() => (price === player.base_price ? onClose() : save())} />
     </>
   );
 }

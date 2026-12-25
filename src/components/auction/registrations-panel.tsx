@@ -21,7 +21,7 @@ import { Button } from "~/components/ds/button";
 import { Card } from "~/components/ds/card";
 import { Chip } from "~/components/ds/chip";
 import { Disclosure } from "~/components/ds/disclosure";
-import { SearchField } from "~/components/ds/field";
+import { Field, Input, SearchField } from "~/components/ds/field";
 import { ListCard, ListRow } from "~/components/ds/list";
 import { LocalDate } from "~/components/ds/local-date";
 import {
@@ -39,10 +39,16 @@ import { InviteShare } from "~/components/invite-share";
 import { useConfirm } from "~/components/ui/confirm-dialog";
 import { CouldNotLoad } from "~/components/ui/could-not-load";
 import { Skeleton } from "~/components/ui/skeleton";
-import { cameOf } from "~/lib/auction/setup-words";
+import {
+  cameOf,
+  NAMELESS,
+  nameless,
+  typedName,
+} from "~/lib/auction/setup-words";
 import {
   MAX_LISTED_DECIDED,
   MAX_LISTED_WAITING,
+  MAX_REGISTRATION_NAME,
   type AuctionRegistration,
 } from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
@@ -74,7 +80,8 @@ import { asideFigure, wrapLabel } from "./classes";
 
 /** What an organiser decides about one registration. */
 type Decision =
-  | { kind: "new" }
+  /** `name`: typed here, where none was sent in. */
+  | { kind: "new"; name?: string }
   | { kind: "existing"; player: FoundPlayer }
   | { kind: "reject" };
 
@@ -162,12 +169,14 @@ async function sendDecision(
     tournamentId,
     registration.id,
     decision.kind === "new"
-      ? { create: true }
+      ? { create: true, name: decision.name }
       : { player_id: decision.player.id },
   );
   if (res.error !== null) return { error: res.error };
   const name =
-    decision.kind === "new" ? registration.name : decision.player.name;
+    decision.kind === "new"
+      ? (decision.name ?? registration.name)
+      : decision.player.name;
   return {
     error: null,
     message:
@@ -338,25 +347,27 @@ function focusDialogItself(event: Event) {
  */
 function ExistingPlayerDialog({
   registration,
+  name,
   nameSearch,
   disabled,
   onClose,
   onPick,
 }: {
   registration: AuctionRegistration;
-  /** The search already made for the registered name. */
+  /** What they are called, and the search already made for it. */
+  name: string;
   nameSearch: PlayerSearchState;
   disabled: boolean;
   onClose: () => void;
   /** Resolves true once the registration is approved as this player. */
   onPick: (player: FoundPlayer) => Promise<boolean>;
 }) {
-  const [query, setQuery] = useState(registration.name);
+  const [query, setQuery] = useState(name);
   const [picked, setPicked] = useState<string | null>(null);
   const trimmed = query.trim();
   const searchable = (typedHandle(trimmed) ?? trimmed).length >= 2;
   // The registered name was searched when the row opened: not again.
-  const asRegistered = trimmed === registration.name;
+  const asRegistered = trimmed === name;
   const typed = usePlayerSearch(searchable && !asRegistered ? trimmed : "");
   const search = asRegistered ? nameSearch : typed;
   const off = disabled || picked !== null;
@@ -458,7 +469,7 @@ function FoundNote({
 function ReviewActions({
   lead,
   newLabel,
-  searching,
+  newOff,
   off,
   acting,
   onExisting,
@@ -468,7 +479,8 @@ function ReviewActions({
   /** The likelier decision, once the search has answered. */
   lead: "existing" | "new" | null;
   newLabel: string;
-  searching: boolean;
+  /** A new player waits for the search's answer, and for a name. */
+  newOff: boolean;
   off: boolean;
   acting: Decision["kind"] | null;
   onExisting: () => void;
@@ -486,12 +498,11 @@ function ReviewActions({
       >
         This is an existing player
       </Button>
-      {/* A new player waits for the search's answer. */}
       <Button
         type="button"
         variant={lead === "new" ? "soft" : "outline"}
         className={wrapLabel.md}
-        disabled={off || searching}
+        disabled={off || newOff}
         loading={acting === "new"}
         onClick={onNew}
       >
@@ -538,7 +549,9 @@ function Review({
   disabled: boolean;
   onDecide: Decide;
 }) {
-  const { name } = registration;
+  const [typed, setTyped] = useState("");
+  const unnamed = nameless(registration);
+  const name = unnamed ? typedName(typed) : registration.name;
   const search = usePlayerSearch(name);
   // The people found are on the screen: a shared first name counts too.
   const sameName = useSameNameCheck(name, search.players, search.players);
@@ -555,7 +568,7 @@ function Review({
   };
   const reject = async () => {
     const sure = await ask({
-      title: `Reject ${name}?`,
+      title: `Reject ${registration.name}?`,
       description: "They are not told. They can send in their name again.",
       confirmLabel: "Reject",
       destructive: true,
@@ -567,9 +580,22 @@ function Review({
     <div
       id={id}
       role="group"
-      aria-label={`Decide on ${name}`}
+      aria-label={`Decide on ${registration.name}`}
       className="mt-3 space-y-3 rounded-lg bg-muted/50 p-3"
     >
+      {unnamed && (
+        <Field label="Their name" hint={NAMELESS}>
+          {(control) => (
+            <Input
+              {...control}
+              autoComplete="off"
+              maxLength={MAX_REGISTRATION_NAME}
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+            />
+          )}
+        </Field>
+      )}
       <PlayerSearchNote
         search={{ status: search.status, retry: search.retry, more: false }}
         query={name}
@@ -587,13 +613,14 @@ function Review({
             ? `Yes, add a second “${name}”`
             : "Add as a new player"
         }
-        searching={search.status === "searching"}
+        newOff={!name || search.status === "searching"}
         off={off}
         acting={acting}
         onExisting={() => setPicking(true)}
         // Never a slip: with someone of that name found, the first tap asks.
         onNew={() => {
-          if (sameName.allow()) void run({ kind: "new" });
+          if (!sameName.allow()) return;
+          void run({ kind: "new", name: unnamed ? name : undefined });
         }}
         onReject={() => void reject()}
       />
@@ -601,6 +628,7 @@ function Review({
       {picking && (
         <ExistingPlayerDialog
           registration={registration}
+          name={name}
           nameSearch={search}
           disabled={off}
           onClose={() => setPicking(false)}
