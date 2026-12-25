@@ -38,7 +38,7 @@ export function matchTitle(score: ShareScore): string {
 
 /** What a match's title says beside the two names: "Semi-final 1", "Round 2", "Sunday tennis ball". */
 export function ownWords({ title, team1, team2 }: { title: string } & Record<"team1" | "team2", { name: string }>): string {
-  const bare = (text: string) => text.replace(/^[\s:(]+|[\s:)]+$/g, "");
+  const bare = (text: string) => text.replace(/^[\s:]+|[\s:]+$/g, "").replace(/^\(([^()]*)\)$/, "$1");
   // Typed by hand it is often "A v B".
   const rest = bare(title.replace(/ v /g, " vs ").replace(matchTitle({ team1: team1.name, team2: team2.name }), ""));
   // It keeps the name a side had when the match was made: "Semi-final 1: A vs B", "A vs B (Round 2)".
