@@ -63,9 +63,9 @@ function Scoring({ s }: { s: LoadedScreen }) {
   const inset = useSafeAreaInsets();
   const [tools, setTools] = useState(false);
   const [scorers, setScorers] = useState(false);
-  const asksWhere = useAsksWhere();
   // A page opened from here lies over this one, in the phone's own colours.
   const inFront = useIsFocused();
+  const asksWhere = useAsksWhere();
   const { match } = s;
   const live = match.status === "live";
   const keypad = live && s.isScorer;

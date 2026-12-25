@@ -21,8 +21,8 @@ import { AskDiscard } from "./ask";
 import { Tiles } from "./ball-sheets";
 import { afterRain, rainOf, type Rain } from "./rain";
 import { RainView } from "./rain-view";
-import { useAskRows } from "./shot-question";
 import { endTitle, toolGroups, type Tool } from "./tools";
+import { useAskRows } from "./shot-question";
 import { NO_SIGNAL, OTHER, whyAbandoned } from "./words";
 
 const teamsOf = (s: LoadedScreen) => [
