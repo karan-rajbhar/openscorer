@@ -273,7 +273,7 @@ export function countsForInnings(
 }
 
 /** Batted in the innings (a not-out batter who has not faced yet too). */
-function hasBatted(
+export function hasBatted(
   b: NonNullable<InningsRow["batting_performances"]>[number],
 ): boolean {
   return (
