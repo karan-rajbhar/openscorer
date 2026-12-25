@@ -42,10 +42,11 @@ export function TournamentEndedNotice({
   return (
     <div
       role="status"
-      className="mt-4 flex flex-col gap-3 rounded-xl bg-muted/60 p-4 text-sm sm:flex-row sm:items-center sm:justify-between lg:py-2"
+      // The choices stand beside the words, or under them where both have no room.
+      className="mt-4 flex flex-col gap-3 rounded-xl bg-muted/60 p-4 text-sm sm:flex-row sm:flex-wrap sm:items-center lg:py-2"
     >
-      <p className="text-foreground">{words}</p>
-      <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+      <p className="text-foreground sm:grow sm:basis-64">{words}</p>
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         {children}
         <Button
           type="button"

@@ -99,9 +99,9 @@ export function toPlanAgain(left: readonly PlannedMatch[]): MatchToPlan[] {
   }));
 }
 
-/** The pitches they name. */
+/** The pitches they name, and null if one of them names none. */
 const pitchesOf = (matches: readonly PlannedMatch[]) =>
-  new Set(matches.map((m) => pitchOf(m.venue))).size;
+  new Set(matches.map((m) => pitchOf(m.venue)));
 
 /** The number in the middle, the smaller of two. */
 const middle = (numbers: number[]) =>
@@ -135,7 +135,11 @@ export function presentWhen(
     ...first,
     every: !daysApart ? "once" : daysApart > 4 * 24 * 60 ? "week" : "day",
     minutes,
-    pitches: Math.min(MOST_PITCHES, pitchesOf(left)),
+    // A match without one, like a final made since, is on one of these.
+    pitches: Math.min(
+      MOST_PITCHES,
+      [...pitchesOf(left)].filter(Boolean).length || 1,
+    ),
     // Of one day nothing tells how many a day would take: a round's.
     perDay: daysApart
       ? Math.max(...days.map((d) => d.length))
@@ -150,7 +154,7 @@ export function againMoves(
   plan: TimetablePlan,
 ): MatchMove[] {
   // Where all are on one pitch now, that is part of the ground's own name.
-  const none = pitchesOf(left) > 1 ? null : undefined;
+  const none = pitchesOf(left).size > 1 ? null : undefined;
   return timetable(toPlanAgain(left), first, plan).map((time, i) => ({
     id: left[i]!.id,
     at: time.scheduled_at,

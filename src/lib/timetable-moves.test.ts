@@ -90,6 +90,13 @@ describe("planned again", () => {
     expect(presentWhen([...pairs(20), ...pairs(27)], CUP, new Date(2026, 11, 1))).toMatchObject({ every: "week", perDay: 6 });
   });
 
+  it("takes a match that names no pitch for one on those there are", () => {
+    // A final made after the others were given theirs.
+    const left = [match("AB", iso(26, 10), { venue: "Pitch 1" }), match("CD", iso(26, 10), { venue: "Pitch 2" }), match("AC", iso(26, 11), { venue: "Pitch 1" }), match("BD", iso(26, 12))];
+    expect(presentWhen(left, CUP, NOW).pitches).toBe(2);
+    expect(presentWhen(left.slice(2), CUP, NOW).pitches).toBe(1);
+  });
+
   it("fills in one that can be played where there is none: all of a round at the same minute", () => {
     const old = [match("AB", iso(26, 10)), match("CD", iso(26, 10)), match("AC", iso(27, 10)), match("BD", iso(27, 10)), match("AD", iso(28, 10)), match("BC", iso(28, 10))];
     const when = presentWhen(old, CUP, new Date(2026, 11, 25));

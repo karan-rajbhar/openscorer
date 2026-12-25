@@ -18,9 +18,11 @@ import { generateTournamentFixtures } from "~/app/tournaments/actions";
 import { createNextRound, previewNextRound, putThrough, type UndecidedMatch } from "~/app/tournaments/bracket-actions";
 import { fixtureRulesOf, isBracketFormat, meetingsOf } from "~/app/tournaments/rules";
 import { useWhen } from "~/lib/hooks/useWhen";
+import { finalByHand } from "~/lib/tournament-scheduler";
 import { toSend, usualWhen, type CupToPlan } from "~/lib/timetable-page";
 import type { CupMatch, TournamentPage } from "@/data/tournament";
 import { AfterLeague } from "./after-league";
+import { MarkFinal } from "./mark-final";
 import { teamsIn } from "./page";
 import { fixturesToMake, stillToMeet } from "./rounds";
 import { useSend } from "./send";
@@ -95,6 +97,7 @@ function WhoGoesOn({ tournamentId, match: m, busy, send, onClose }: WhoGoesOnOf)
 export function RoundView({ d, onClose, onTable }: { d: TournamentPage; onClose: () => void; onTable: () => void }) {
   const { id } = d.tournament;
   const league = !isBracketFormat(d.tournament.tournament_format);
+  const final = finalByHand(d.tournament, d.matches);
   const { busy, send } = useSend();
   const [groupCount, setGroups] = useState(2);
   // Not chosen: the server plans with its own number, and says which.
@@ -124,6 +127,7 @@ export function RoundView({ d, onClose, onTable }: { d: TournamentPage; onClose:
     <>
       {data.needsGroupCount ? <><T v="label">How many groups</T><Tiles across={4} items={UP_TO(Math.min(8, Math.floor(data.teamCount / 2)), 2)} value={groupCount} onChange={setGroups} /></> : null}
       {data.needsQualifiers && !league ? <><T v="label">How many of each group go on</T><Tiles across={4} items={UP_TO(4, 1)} value={through} onChange={setThrough} /></> : null}
+      {data.needsQualifiers && final ? <List><MarkFinal tournamentId={id} final={final} busy={busy} send={send} onClose={onClose} /></List> : null}
       {data.needsQualifiers && league ? <AfterLeague through={through} most={data.teamCount} onChange={setThrough} onTable={onTable} /> : null}
       {asked.map((m) => <WhoGoesOn key={m.id} tournamentId={id} match={m} busy={busy} send={send} onClose={onClose} />)}
       {data.message && !(asked.length > 0 && data.kind === "undecided") ? <T c="muted">{data.message}</T> : null}

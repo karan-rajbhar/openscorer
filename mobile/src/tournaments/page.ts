@@ -4,7 +4,7 @@ import { endedByDate, FORMAT_NOTES, isBracketFormat, isTournamentOver, meetingsO
 import type { TournamentViewer } from "~/app/tournaments/viewer";
 import { dateRange, shortDate } from "~/lib/dates";
 import { todayLocalDateInput } from "~/lib/local-datetime";
-import type { NextRound } from "~/lib/tournament-scheduler";
+import { finalByHand, type NextRound } from "~/lib/tournament-scheduler";
 import { fixturesToMake, nextRoundOf, stageOf } from "./rounds";
 
 /** What a tournament's page shows, to whom. No phone code: tested in `src/lib/app-tournaments`. */
@@ -106,7 +106,9 @@ function matchesToMake({ tournament: t, entries, matches }: TournamentPage, roun
   }
   if (round?.kind === "knockout" && round.left !== undefined) {
     // Of two teams nobody can tell which match is the last.
-    return round.left > 0 || teams.length < 3 ? null : { key: "round", title: "The league is over", note: "Make a final, or let the table decide" };
+    if (round.left > 0 || teams.length < 3) return null;
+    const last = finalByHand(t, matches)?.match;
+    return { key: "round", title: "The league is over", note: last ? `Was ${last.team1.name} v ${last.team2.name} the final?` : "Make a final, or let the table decide" };
   }
   if (round?.kind === "groups") return { key: "round", title: "Make the groups", note: `${teams.length} teams are in` };
   if (round?.kind === "undecided") {

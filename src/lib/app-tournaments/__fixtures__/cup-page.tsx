@@ -74,7 +74,7 @@ const page = new Proxy(own, {
 
 const PAGE = "app/tournaments/[id]/index";
 /** What is tried here, and what it works with. All else that they are made of is drawn as `page` has it. */
-const REAL = /^tournaments\/(sheet|page|rounds|table|matches|make-matches|after-league|when-fields|times|send-times|send|share)$|^data\/(tournament|pages|use-sending|under-way|list-query)$|^matches\/(more|list-parts)$|^ui\/load-state$/;
+const REAL = /^tournaments\/(sheet|page|rounds|table|matches|make-matches|mark-final|after-league|when-fields|times|send-times|send|share)$|^data\/(tournament|pages|use-sending|under-way|list-query)$|^matches\/(more|list-parts)$|^ui\/load-state$/;
 standIn([PAGE], REAL, page);
 
 const MODULES = "../../../../mobile/node_modules";

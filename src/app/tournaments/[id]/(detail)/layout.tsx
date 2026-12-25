@@ -734,6 +734,8 @@ export default async function TournamentLayout({
             words="The league is over. The first of the table can play a final or semi-finals. Or the table decides: then close the tournament."
             label="Close the tournament"
           >
+            {/* It may have been played already, made by hand. */}
+            {markFinalAction}
             {nextRound}
           </TournamentEndedNotice>
         ) : (
