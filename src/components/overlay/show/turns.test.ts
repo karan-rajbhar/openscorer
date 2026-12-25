@@ -91,6 +91,15 @@ describe("before the match", () => {
     expect(names(input(tossed, { doc: rules({ toss: { on: false, seconds: 15 } }) }))).not.toContain("toss");
   });
 
+  it("does not begin again when a squad changes", () => {
+    const innings = DEMO_MATCH_DETAILS.innings!.map((i) => (i.innings_number === 1 ? { ...i, created_at: iso(0) } : i));
+    const match: Match = { ...DEMO_MATCH_DETAILS, created_at: iso(-90), innings };
+    const again = (state: Partial<LiveMatchState>) => plan(input({ ...state, updated_at: iso(60) }, { match }), 60);
+    expect(again(pre)).toEqual(plan(input({ ...pre, updated_at: iso(-90) }, { match }), 60));
+    const tossed = { ...pre, status: "live", innings_number: 1, total_balls: 0, this_over_balls: "", toss_winner_team_id: DEMO_MATCH_DETAILS.team1_id, toss_decision: "bat" };
+    expect(again(tossed)).toEqual(plan(input(tossed, { match }), 60));
+  });
+
   it("leaves the openers the picture", () => {
     const named = { ...pre, status: "live", innings_number: 1, total_balls: 0, this_over_balls: "", striker_id: "a", striker_name: "A" };
     expect(plan(input(named))[0]).toMatch(/^30 to 45 /);

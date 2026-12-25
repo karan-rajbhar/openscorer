@@ -221,6 +221,7 @@ export interface Match {
   current_over: number;
   current_ball: number;
   venue?: string | null;
+  created_at?: string | null;
   scheduled_at?: string | null;
   actual_start_time?: string | null;
   actual_end_time?: string | null;
