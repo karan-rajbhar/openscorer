@@ -15,7 +15,7 @@ export const Code = ({ rows }: { rows: string[] }) => (
   </View>
 );
 
-const Step = ({ n, children }: { n: number; children: ReactNode }) => (
+export const Step = ({ n, children }: { n: number; children: ReactNode }) => (
   <View accessible style={{ flexDirection: "row", gap: 10 }}>
     <T v="strong" c="muted" figures style={{ minWidth: 20 }}>{`${n}.`}</T>
     <T style={{ flex: 1 }}>{children}</T>

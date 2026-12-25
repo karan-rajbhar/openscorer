@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { groupsOf, handful, inWords, onPicture, others, secondsLeft, type RemoteKey } from "../../../mobile/src/streams/remote-words";
-import { AT_THE_GROUND, leftOn, showNotice, switchThem } from "../../../mobile/src/streams/on-air";
+import { AT_THE_GROUND, leftOn, showNotice } from "../../../mobile/src/streams/on-air";
 import { DEMO_BREAK_STATE, DEMO_MATCH_DETAILS, DEMO_MATCH_STATE, DEMO_PRE_STATE, DEMO_RESULT_STATE } from "~/app/overlay/[matchId]/demo-data";
 import type { LiveMatchState } from "~/components/overlay/types";
+import { OVERLAY_THEMES } from "~/components/overlay/overlay-themes";
+import { switchThem } from "~/lib/overlay/choices";
 import { DESK } from "~/lib/overlay/desk";
 import { applyOverlayPatch, overlayPatchOf, type OverlayStateDoc } from "~/lib/overlay-state";
 
@@ -28,7 +30,7 @@ const hold = (id: string, doc: Doc = null) => after(doc, key(id, doc).hold!());
 describe("what is on the picture now", () => {
   it("is only the score, until somebody shows something", () => {
     expect(on(null)).toEqual([]);
-    expect(on(after(null, { type: "SET_THEME", theme: "world-event" }))).toEqual([]);
+    expect(on(after(null, { type: "SET_THEME", theme: OVERLAY_THEMES[1]!.id }))).toEqual([]);
   });
 
   it("is a line for its seconds, by the server's clock", () => {

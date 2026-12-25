@@ -1,4 +1,5 @@
 import { CloudRain, CupSoda, Eraser, Hand, MessageSquareText } from "lucide-react-native";
+import type { ReactNode } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { useSending } from "@/data/use-sending";
 import { Button } from "@/ui/button";
@@ -17,10 +18,10 @@ const ICON = { drinks: CupSoda, rain_delay: CloudRain };
 const TAP = "On the stream now. Tap to take it off";
 
 /** As high as what comes in its place. */
-export const OnStreamBone = () => <Bone height={350} />;
+export const OnStreamBone = () => <Bone height={410} />;
 
-/** While the match is on: the few things a scorer shows or takes off with one tap. */
-export function OnStream({ desk: { now, loaded, down, sending, tell }, onWords }: { desk: Desk; onWords: () => void }) {
+/** While the match is on: the way to the remote (`children`), and the few things a scorer shows or takes off with one tap. */
+export function OnStream({ desk: { now, loaded, down, sending, tell }, onWords, children }: { desk: Desk; onWords: () => void; children: ReactNode }) {
   const colors = useColors();
   if (!loaded) return down ? null : <OnStreamBone />;
   const on = noticeOn(now);
@@ -31,6 +32,7 @@ export function OnStream({ desk: { now, loaded, down, sending, tell }, onWords }
     <>
       <SectionTitle title="On the stream now" />
       <List>
+        {children}
         {AT_THE_GROUND.map(({ type, label }) => {
           const chosen = on?.type === type;
           return <Row key={type} testID={`notice-${type}`} icon={ICON[type]} title={label} note={chosen ? TAP : null} chosen={chosen} end={wait(label)} onPress={() => (chosen ? takeOff(label) : void tell(showNotice(type), label))} />;

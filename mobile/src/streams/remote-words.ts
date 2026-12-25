@@ -1,7 +1,7 @@
 import type { OverlayCommand } from "~/components/overlay/use-overlay-producer";
+import { byThemselves } from "~/lib/overlay/choices";
 import { deskOf, KIND_SAYS, onAir, type DeskKey, type DeskNow } from "~/lib/overlay/desk";
 import { sceneOf, type OverlayStateDoc } from "~/lib/overlay-state";
-import { byThemselves } from "./on-air";
 
 /**
  * The remote for a stream's graphics in words: what is on the picture now, and
