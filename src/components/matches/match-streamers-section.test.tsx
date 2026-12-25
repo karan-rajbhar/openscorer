@@ -46,30 +46,32 @@ describe("MatchStreamersSection", () => {
     actions.removeMatchStreamer.mockResolvedValue({ success: true, error: null });
   });
 
+  /** "Remove" by their name, and again in the question that follows. */
+  const removeSam = async () => {
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Remove Sam Stream from streamers",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+  };
+
   it("lists the match's streamers and removes one", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     render(<MatchStreamersSection matchId="m1" />);
     expect(await screen.findByText("Sam Stream")).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Remove Sam Stream from streamers" }),
-    );
+    await removeSam();
     await waitFor(() =>
       expect(actions.removeMatchStreamer).toHaveBeenCalledWith("m1", "s1"),
     );
   });
 
   it("goes on looking for a name that is typed while somebody is taken off", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     let taken!: (answer: object) => void;
     actions.removeMatchStreamer.mockReturnValue(
       new Promise((answer) => (taken = answer)),
     );
     render(<MatchStreamersSection matchId="m1" />);
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Remove Sam Stream from streamers",
-      }),
-    );
+    await removeSam();
     fireEvent.change(screen.getByLabelText("Add streamer by name or email"), {
       target: { value: "Uma" },
     });
@@ -124,7 +126,9 @@ describe("MatchStreamersSection", () => {
       "/matches/m1/stream?invite=new@gmail.com and",
     );
     // They are among those who are not here yet.
-    expect(actions.getInvitedStreamers).toHaveBeenCalledTimes(2);
+    await waitFor(() =>
+      expect(actions.getInvitedStreamers).toHaveBeenCalledTimes(2),
+    );
   });
 
   it("lists who has not signed in yet, to send the message again or withdraw the invite", async () => {

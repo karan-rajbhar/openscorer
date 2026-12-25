@@ -126,12 +126,5 @@ export const playersSaid = (n: number): string => `${n} ${n === 1 ? "player" : "
 /** What went in since the sheet was opened, the last first. */
 export const addedSaid = (names: readonly string[]): string => `Added${names.length > 1 ? ` ${names.length}` : ""}: ${someOf([...names].reverse(), 3)}`;
 
-/** Who was left out and why, those with the same reason together. */
-export function outSaid(skipped: readonly { name: string; reason: string }[]): string[] {
-  const names = new Map<string, string[]>();
-  for (const { name, reason } of skipped) names.set(reason, [...(names.get(reason) ?? []), name]);
-  return [...names].map(([reason, those]) => `Not added: ${those.join(", ")}. ${reason}`);
-}
-
 /** A pasted list, and what is said of a list of many: the same on the website. */
-export { AT_ONCE, byFirstName, fullSaid, heldBack, inOf, inSaid, isIn, keepSaid, lineSaid, listSaid, partSaid, pastedOf, toSend, twiceSaid, type Pasted } from "~/lib/auction/pasted";
+export { AT_ONCE, byFirstName, fullSaid, heldBack, inOf, inSaid, isIn, keepSaid, lineSaid, listSaid, outSaid, partSaid, pastedOf, toLookUp, toSend, twiceSaid, type Pasted } from "~/lib/auction/pasted";

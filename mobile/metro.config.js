@@ -60,6 +60,7 @@ const FILES = {
   "app/tournaments/actions.ts": here("bridge/actions/tournaments.js"),
   "app/tournaments/auction-actions.ts": here("bridge/actions/tournaments.js"),
   "app/tournaments/bracket-actions.ts": here("bridge/actions/tournaments.js"),
+  "app/tournaments/scorers.ts": here("bridge/actions/tournaments.js"),
 };
 
 const config = getDefaultConfig(APP);

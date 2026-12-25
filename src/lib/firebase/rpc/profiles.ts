@@ -18,6 +18,12 @@ import {
   userIdsByPhone,
 } from "../user-private";
 import { withoutContact } from "~/lib/auction/names";
+import {
+  MAX_NEW_AT_ONCE,
+  namesSent,
+  sortNewNames,
+  type HeldNames,
+} from "~/lib/auction/new-names";
 import { remapAuctionUser } from "~/lib/auction/remap";
 import {
   blockersOf,
@@ -27,6 +33,7 @@ import {
 } from "~/lib/blocks/store";
 import { followKey, renameFollowTarget } from "~/lib/follows/store";
 import { isHere } from "~/lib/former-player";
+import { sameNamePlayer } from "~/lib/player-search";
 import {
   SQUAD_REQUEST_ID,
   squadEntryIdOf,
@@ -319,8 +326,9 @@ export async function rewriteUserReferences(
       for (const row of rows) {
         const arr = row[ref.column];
         if (Array.isArray(arr) && arr.includes(oldId)) {
+          // Once, where both were on it.
           await ds.update(ref.table, row.id, {
-            [ref.column]: arr.map((v) => (v === oldId ? newId : v)),
+            [ref.column]: [...new Set(arr.map((v) => (v === oldId ? newId : v)))],
           });
         }
       }
@@ -951,24 +959,107 @@ export async function addTeamPlayers(
     }
   });
   const fresh = added.filter((p) => !inSquad.has(p.user_id));
-  if (fresh.length > 0) {
-    const now = new Date().toISOString();
-    await ds.insert(
-      "team_players",
-      fresh.map((p) => ({
-        id: squadEntryIdOf(teamId, p.user_id),
-        team_id: teamId,
-        user_id: p.user_id,
-        jersey_number: null,
-        batting_order: null,
-        is_playing_xi: true,
-        role_in_team: null,
-        added_by: callerId,
-        created_at: now,
-      })),
+  await putInSquad(ds, callerId, teamId, fresh);
+  return { added, refused };
+}
+
+/** Each once: the entry's id is worked out from the team and the player. */
+async function putInSquad(
+  ds: DataSource,
+  callerId: string,
+  teamId: string,
+  players: readonly { user_id: string }[],
+): Promise<void> {
+  if (players.length === 0) return;
+  const now = new Date().toISOString();
+  await ds.insert(
+    "team_players",
+    players.map((p) => ({
+      id: squadEntryIdOf(teamId, p.user_id),
+      team_id: teamId,
+      user_id: p.user_id,
+      jersey_number: null,
+      batting_order: null,
+      is_playing_xi: true,
+      role_in_team: null,
+      added_by: callerId,
+      created_at: now,
+    })),
+  );
+}
+
+/**
+ * Adds several people who are not on OpenScorer to a squad, from a pasted
+ * list of names. As for an auction, whoever may be somebody known is held
+ * back, with why (`sortNewNames`). One who is in the squad by that very name
+ * counts as added: the list goes round again as it grows, or was sent again
+ * as no answer came. Under the same `requestId` it makes nobody twice.
+ */
+export async function createTeamPlayers(
+  ds: DataSource,
+  callerId: string | null,
+  teamId: string,
+  list: readonly string[],
+  requestId: string,
+  /** Who on OpenScorer may be meant, the club's members first. It throws when it could not look. */
+  similarTo: (
+    name: string,
+    clubId: string | null,
+  ) => Promise<{ id: string; name: string } | null>,
+  /** Takes them from the caller's allowance for today, or throws. */
+  spend: (count: number) => Promise<void> = async () => undefined,
+): Promise<{
+  added: { user_id: string; full_name: string }[];
+  held: HeldNames;
+}> {
+  if (!callerId) throw new DbQueryError("Authentication required", "42501");
+  if (!SQUAD_REQUEST_ID.test(requestId)) {
+    throw new DbQueryError("Not a valid request id for new players", "22023");
+  }
+  const names = namesSent(list);
+  if (names.length === 0) {
+    throw new DbQueryError("Enter at least one name", "22023");
+  }
+  if (names.length > MAX_NEW_AT_ONCE) {
+    throw new DbQueryError(
+      `Add up to ${MAX_NEW_AT_ONCE} names at a time`,
+      "22023",
     );
   }
-  return { added, refused };
+  await assertMayAddPlayers(ds, callerId, teamId, null);
+  // Now that it is a real list of somebody who may: each name costs a look-up.
+  await spend(names.length);
+
+  const team = (await ds.getById(
+    "teams",
+    teamId,
+  )) as unknown as TeamsRow | null;
+  const squad = (team?.roster ?? []).flatMap(({ user_id, user }) =>
+    user_id ? [{ id: user_id, name: user?.full_name ?? "" }] : [],
+  );
+  const idOf = (name: string) =>
+    squadPlayerIdOf(teamId, `${requestId}:${name.toLowerCase()}`);
+  const { fresh, held } = await sortNewNames(
+    names.filter((name) => !sameNamePlayer(name, squad)),
+    squad,
+    "the team",
+    async (name) => {
+      const twin = await similarTo(name, team?.club_id ?? null);
+      // Not whom this list has made itself, in a try that ended half way.
+      return twin && twin.id !== idOf(name) ? twin.name : null;
+    },
+  );
+  const added = names.flatMap((name) => {
+    const there = sameNamePlayer(name, squad);
+    return there ? [{ user_id: there.id, full_name: there.name }] : [];
+  });
+  const made: { user_id: string; full_name: string }[] = [];
+  for (const name of fresh) {
+    const { userId } = await createPlaceholderProfile(ds, name, {}, idOf(name));
+    made.push({ user_id: userId, full_name: name });
+  }
+  await putInSquad(ds, callerId, teamId, made);
+  return { added: [...added, ...made], held };
 }
 
 /**

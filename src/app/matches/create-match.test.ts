@@ -8,10 +8,11 @@ vi.mock("~/lib/firebase/server", () => ({
   createServerClient: async () => state.client,
 }));
 
+import { setBlock } from "~/lib/blocks/store";
 import type { AppUser } from "~/lib/firebase/auth-types";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { serverClientFor } from "~/lib/firebase/server-client";
-import { createMatch } from "./mutations";
+import { createMatch, getMatchScorers } from "./mutations";
 
 let ds: MemoryDataSource;
 
@@ -66,6 +67,17 @@ describe("createMatch", () => {
       team1_snapshot: { id: "t1", name: "Lions", short_name: "LIO" },
       team2_snapshot: { id: "t2", name: "Tigers", short_name: "TIG" },
     });
+  });
+
+  it("stores the rules that a match before had switched off or on", async () => {
+    const made = async (more: object) =>
+      ds.getById("matches", (await createMatch({ ...base, ...more })).data!.id as string);
+    expect(
+      await made({ freeHit: false, noBallCountsAsBallFaced: false, maxBallsPerOver: 8, lastManStands: true }),
+    ).toMatchObject({ free_hit: false, noball_counts_as_ball_faced: false, max_balls_per_over: 8, last_man_stands: true });
+    // Not said, they are on: nothing is stored that says otherwise.
+    expect(await made({})).toMatchObject({ free_hit: null, noball_counts_as_ball_faced: null });
+    expect((await createMatch({ ...base, freeHit: "no" as never })).error).toMatch(/free hit/);
   });
 
   it("keeps a title the user typed", async () => {
@@ -313,5 +325,93 @@ describe("createMatch: what it is sent", () => {
       max_balls_per_over: null,
       last_man_stands: true,
     });
+  });
+});
+
+describe("who scored a match with them and scores the next one too", () => {
+  beforeEach(async () => {
+    await ds.insert("users", [
+      { id: "per", full_name: "Per Dal" },
+      { id: "noor", full_name: "Noor Iqbal" },
+      { id: "stranger", full_name: "Somebody Else" },
+      { id: "guest", full_name: "Guest", is_placeholder: true },
+      { id: "gone", full_name: "Former player", is_former: true },
+    ]);
+    await ds.insert("matches", [
+      { id: "last", status: "completed", created_by: "u1", match_admins: ["u1", "per", "noor", "guest", "gone"] },
+      { id: "theirs", status: "completed", created_by: "stranger", match_admins: ["stranger", "per"] },
+      { id: "helped", status: "completed", created_by: "stranger", match_admins: ["u1", "per"] },
+    ]);
+  });
+  /** Who scores the match that was made, or why it was not. */
+  const scorers = async (scorerIds: string[], scorersOf: string | undefined = "last") => {
+    const { data, error } = await createMatch({ ...base, scorerIds, scorersOf });
+    return error ?? (await ds.getById("matches", data!.id as string))!.match_admins;
+  };
+  const NOT_WITH_YOU = "Somebody here did not score the last match with you. Take them off and try again.";
+
+  it("may do so from the first moment", async () => {
+    expect(await scorers(["per", "noor"])).toEqual(["u1", "per", "noor"]);
+    // Each once, and whoever makes it does in any case.
+    expect(await scorers(["per", "u1", "per"])).toEqual(["u1", "per"]);
+    expect(await scorers([])).toEqual(["u1"]);
+    // Whoever made that one scored it too.
+    expect(await scorers(["stranger", "per"], "helped")).toEqual(["u1", "stranger", "per"]);
+  });
+
+  it("also when their own right to score that match came from their club", async () => {
+    await ds.insert("clubs", [{ id: "home", name: "Riverside CC", owner_id: "u1" }]);
+    await ds.insert("matches", [{ id: "ours", status: "completed", created_by: "noor", match_admins: ["noor"], club_id: "home" }]);
+    expect(await scorers(["noor"], "ours")).toEqual(["u1", "noor"]);
+  });
+
+  it("is nobody who did not score with them, and then no match is made", async () => {
+    const before = ds.all("matches").length;
+    expect(await scorers(["per", "stranger"])).toBe(NOT_WITH_YOU);
+    // Without an account nobody scores, nor once theirs is deleted.
+    expect(await scorers(["guest"])).toBe(NOT_WITH_YOU);
+    expect(await scorers(["gone"])).toBe(NOT_WITH_YOU);
+    // A match that others scored says nothing, nor one that is not there.
+    expect(await scorers(["per"], "theirs")).toBe(NOT_WITH_YOU);
+    expect(await scorers(["per"], "nowhere")).toBe(NOT_WITH_YOU);
+    expect((await createMatch({ ...base, scorerIds: ["per"] })).error).toBe(NOT_WITH_YOU);
+    expect(ds.all("matches")).toHaveLength(before);
+  });
+
+  it("is nobody who blocked them: it says whom to take off, not why", async () => {
+    await setBlock(ds, "per", "u1", true);
+    expect(await scorers(["noor", "per"])).toBe("Per Dal cannot be added. Take them off and try again.");
+    expect(await scorers(["noor"])).toEqual(["u1", "noor"]);
+  });
+
+  it("come from a match that says whose tournament it was", async () => {
+    await ds.update("matches", "helped", { tournament_id: "cup" });
+    expect((await getMatchScorers("helped")).data).toMatchObject({ createdBy: { id: "stranger" }, matchAdmins: [{ id: "u1" }, { id: "per" }], tournamentId: "cup" });
+    expect((await getMatchScorers("last")).data!.tournamentId).toBeNull();
+  });
+
+  it("is a list of people, and no long one", async () => {
+    const TOO_MANY = "Choose up to 20 people who score it too";
+    for (const sent of ["per", [5], [{ id: "per" }], Array(21).fill("per")]) {
+      expect(await scorers(sent as never)).toBe(TOO_MANY);
+    }
+  });
+
+  it("is asked about once: sent again after a lost answer, it is the match that was made", async () => {
+    const sent = { ...base, scorerIds: ["per"], scorersOf: "last" };
+    const make = () => createMatch(sent, "1766000000000_ab12cd3");
+    const first = await make();
+    await setBlock(ds, "per", "u1", true);
+    expect((await make()).data!.id).toBe(first.data!.id);
+  });
+
+  it("scores the match also when a first try, whose answer was lost, did not name them yet", async () => {
+    const make = (more: object = {}) => createMatch({ ...base, ...more }, "1766000000000_ab12cd3");
+    const id = (await make()).data!.id as string;
+    expect((await make({ scorerIds: ["per", "noor"], scorersOf: "last" })).data!.id).toBe(id);
+    expect((await ds.getById("matches", id))!.match_admins).toEqual(["u1", "per", "noor"]);
+    // Nobody comes in this way who could not before.
+    expect((await make({ scorerIds: ["stranger"], scorersOf: "last" })).data!.id).toBe(id);
+    expect((await ds.getById("matches", id))!.match_admins).toEqual(["u1", "per", "noor"]);
   });
 });

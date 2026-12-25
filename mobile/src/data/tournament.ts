@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRegistrableTeams } from "~/app/tournaments/actions";
+import { getTournamentScorers } from "~/app/tournaments/scorers";
 import type { TournamentViewer } from "~/app/tournaments/viewer";
 import { useAuth } from "~/lib/auth";
 import { createClient } from "~/lib/firebase/client";
@@ -113,6 +114,8 @@ export interface TournamentPage {
     auction_status?: "setup" | "live" | "paused" | "finished" | null;
     knockout_seeds?: string[] | null;
     knockout_made_at?: string | null;
+    /** Who scores all its matches, besides the organisers. */
+    scorer_ids?: string[] | null;
     club: { id: string; name: string } | null;
   };
   table: Standing[];
@@ -189,4 +192,15 @@ export const useRegistrableTeams = (id: string, enabled: boolean) =>
       return data;
     },
     enabled,
+  });
+
+/** The names of those (`scorer_ids`). */
+export const useTournamentScorers = (id: string) =>
+  useQuery({
+    queryKey: ["app", "tournament-scorers", id],
+    queryFn: async () => {
+      const { data, error } = await getTournamentScorers(id);
+      if (!data) throw new Error(error ?? "Not found");
+      return data;
+    },
   });

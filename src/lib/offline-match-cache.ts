@@ -82,24 +82,39 @@ export async function hasMatchCache(matchId: string): Promise<boolean> {
 }
 
 const SCORER_KEY_PREFIX = 'cric_scorer_';
+const LAST_SCORED_KEY = 'cric_last_scored';
 
 /**
  * Remember that this user may score this match, so the scoring screen can
  * open offline (the permission check needs the network). The server still
- * checks every queued action when it syncs.
+ * checks every queued action when it syncs. It is the last one they made or
+ * scored here too ({@link lastScored}).
  */
 export function rememberScorer(matchId: string, userId: string): void {
   if (!isLocalStorageAvailable()) return;
   try {
     window.localStorage.setItem(`${SCORER_KEY_PREFIX}${matchId}`, userId);
+    window.localStorage.setItem(LAST_SCORED_KEY, JSON.stringify({ matchId, userId }));
   } catch {
     // Storage full or blocked: offline access is then unavailable.
+  }
+}
+
+/** The match this user made or scored last on this device: New match goes on from it. */
+export function lastScored(userId: string): string | null {
+  try {
+    const last = JSON.parse(window.localStorage.getItem(LAST_SCORED_KEY) ?? '{}') as { matchId?: string; userId?: string };
+    return (last.userId === userId && last.matchId) || null;
+  } catch {
+    return null;
   }
 }
 
 export function forgetScorer(matchId: string): void {
   if (!isLocalStorageAvailable()) return;
   try {
+    const user = window.localStorage.getItem(`${SCORER_KEY_PREFIX}${matchId}`);
+    if (user && lastScored(user) === matchId) window.localStorage.removeItem(LAST_SCORED_KEY);
     window.localStorage.removeItem(`${SCORER_KEY_PREFIX}${matchId}`);
   } catch {
     // Ignore.
@@ -372,6 +387,7 @@ const SCORER_DATA_PREFIXES = [
   CACHE_KEY_PREFIX,
   CONFIRMED_KEY_PREFIX,
   SCORER_KEY_PREFIX,
+  LAST_SCORED_KEY,
   UNDO_KEY_PREFIX,
 ];
 

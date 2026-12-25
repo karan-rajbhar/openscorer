@@ -85,6 +85,19 @@ export function ownerInviteMessage(
   );
 }
 
+/** For somebody who is to score every match of a tournament: they land on its page. */
+export function tournamentScorerMessage(
+  inviter: string | undefined,
+  email: string,
+  tournament: { id: string; name: string },
+): string {
+  const who = inviter?.trim() || "Someone";
+  return (
+    `${who} asks you to score ${tournament.name} on OpenScorer\n` +
+    `Open ${inviteLink(email, `/tournaments/${tournament.id}`)} and sign in with Google using ${email}.`
+  );
+}
+
 /**
  * For somebody who runs the graphics of a match's stream and does not score:
  * they land on its stream page.

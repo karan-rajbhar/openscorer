@@ -9,6 +9,7 @@ import { leadersKey } from "@/data/leaders";
 import { LIVE_MS } from "@/data/matches";
 import { useTournamentPage, useTournamentViewer, useViewerQuery, type TournamentPage } from "@/data/tournament";
 import { FollowButton } from "@/follow/follow-button";
+import { InvitedToScoreAll } from "@/invite/invited";
 import { Leaders } from "@/leaders/leaders";
 import { tournamentItem } from "@/search/items";
 import { Matches } from "@/tournaments/matches";
@@ -51,7 +52,7 @@ function Page({ d, asked, refetch }: { d: TournamentPage; asked?: string; refetc
   return (
     <>
       <Stack.Screen options={{ headerRight: () => <><FollowButton kind="tournament" id={id} name={name} /><IconButton icon={Ellipsis} label="More for this tournament" onPress={() => openSheet("menu")} /></> }} />
-      <TabbedPage head={<Head d={d} />} tabs={tabs} value={tab} onChange={openTab} refresh={refresh}>
+      <TabbedPage head={<View style={{ gap: 12 }}><InvitedToScoreAll tournament={d.tournament} onIn={() => { openTab("matches"); void refresh(); }} /><Head d={d} /></View>} tabs={tabs} value={tab} onChange={openTab} refresh={refresh}>
         {tab === "matches" ? <Matches d={d} organiser={viewer.organiser} onView={openSheet} />
           : tab === "table" ? <TableTab d={d} onView={openSheet} />
           : tab === "stats" ? <Leaders scope="tournament" id={id} name={name} />

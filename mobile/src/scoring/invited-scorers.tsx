@@ -9,8 +9,9 @@ import { List, Row, SectionTitle } from "@/ui/list";
 import { CouldNotLoad } from "@/ui/states";
 import { useColors } from "@/ui/theme";
 import { getInvitedScorers, getInvitedStreamers, takeScorerInviteBack, takeStreamerInviteBack } from "~/app/invitations/actions";
+import { getInvitedTournamentScorers, takeTournamentScorerInviteBack } from "~/app/tournaments/scorers";
 import { cardDate } from "~/lib/dates";
-import { inviteMessage, streamerInviteMessage, type InviteMatch } from "~/lib/invite-message";
+import { inviteMessage, streamerInviteMessage, tournamentScorerMessage, type InviteMatch } from "~/lib/invite-message";
 
 /** Who was asked to score a match and has not signed in yet. `from`: who the message says it is from. */
 export const InvitedScorers = ({ match, from, offline }: { match: InviteMatch; from?: string; offline: boolean }) => (
@@ -23,10 +24,15 @@ export const InvitedStreamers = ({ matchId, from }: { matchId: string; from?: st
   <NotHereYet queryKey={["app", "streamers", matchId, "invited"]} load={() => getInvitedStreamers(matchId)} takeBack={(id) => takeStreamerInviteBack(id, matchId)} message={(email) => streamerInviteMessage(from, email, matchId)} offline={!useOnline()} />
 );
 
+/** Who was asked to score every match of a tournament. */
+export const InvitedTournamentScorers = ({ tournament, from }: { tournament: { id: string; name: string }; from?: string }) => (
+  <NotHereYet queryKey={["app", "tournament-scorers", tournament.id, "invited"]} load={() => getInvitedTournamentScorers(tournament.id)} takeBack={(id) => takeTournamentScorerInviteBack(id, tournament.id)} message={(email) => tournamentScorerMessage(from, email, tournament)} offline={!useOnline()} />
+);
+
 interface Asked {
   queryKey: string[];
   load: () => ReturnType<typeof getInvitedScorers>;
-  /** Of this match alone: what else they are invited to stays. */
+  /** Of this one alone: what else they are invited to stays. */
   takeBack: (id: string) => ReturnType<typeof takeScorerInviteBack>;
   message: (email: string) => string;
   offline: boolean;

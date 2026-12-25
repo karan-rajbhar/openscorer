@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
-import { View } from "react-native";
+import { ClipboardList, ClipboardPaste } from "lucide-react-native";
+import { useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { Clipboard, View } from "react-native";
 import { toast } from "@/bridge/toast";
 import { FoundRow } from "@/teams/found-players";
 import { Avatar } from "@/ui/avatar";
@@ -8,15 +9,71 @@ import { Chip } from "@/ui/chip";
 import { Field } from "@/ui/field";
 import { List, Row } from "@/ui/list";
 import { T } from "@/ui/text";
-import { addNewAuctionPlayer, addNewAuctionPlayers } from "~/app/tournaments/auction-actions";
+import { ToTop } from "@/ui/to-top";
 import { useAim } from "~/components/auction/use-aim";
 import { MAX_PASTED_NAMES, namesFrom, twiceIn } from "~/lib/auction/names";
+import type { Into } from "~/lib/auction/pasted";
 import { keepPastedText, pastedText } from "~/lib/auction/pasted-text";
-import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import type { MyPlayer } from "~/lib/my-players";
+import { NETWORK_ERROR_MESSAGE, whyNotDone } from "~/lib/network-error";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import { foundPlayerHint, type FoundPlayer } from "~/lib/player-search";
-import { addKnown, requests, Rows, Tick, type AddOf, type Shown } from "./add-parts";
-import { AT_ONCE, fullSaid, heldBack, inOf, inSaid, isIn, keepSaid, lineSaid, listSaid, partSaid, pastedOf, playersSaid, toSend, twiceSaid, type Pasted } from "./players-words";
+import { addKnown, requests, Rows, Tick, type AddOf, type Shown, type Skipped } from "./add-parts";
+import { AT_ONCE, fullSaid, heldBack, inOf, inSaid, isIn, keepSaid, lineSaid, listSaid, outSaid, partSaid, pastedOf, playersSaid, toLookUp, toSend, twiceSaid, type Pasted } from "./players-words";
+
+/** The way to a list of names, where nothing is typed. `waiting`: how many of it are not in yet. */
+export const PasteRow = ({ waiting, onPress }: { waiting: number; onPress: () => void }) =>
+  <Row testID="way-paste" icon={ClipboardList} title="Paste a list of names" note={waiting ? `${waiting} ${waiting === 1 ? "name is" : "names are"} waiting there` : "From WhatsApp or a note"} onPress={onPress} />;
+
+/** What a list is given: who is there already, and how the others get there. */
+interface PasteOf extends Pick<AddOf, "people" | "send" | "busy" | "went"> {
+  into: Into;
+  /** Its members are found first. */
+  clubId: string | null | undefined;
+  /** The people one plays with: the one of that very name is who the list means. */
+  mine?: readonly MyPlayer[];
+  /** The page is read again after it. An auction's documents, and a new match, know by themselves who came in. */
+  reads?: boolean;
+}
+
+const NOBODY: readonly Skipped[] = [];
+
+/** It stands at the top of the sheet: whoever has ticked people further down is taken there. */
+function LeftOut({ skipped }: { skipped: readonly Skipped[] }) {
+  const toTop = useEffectEvent(useContext(ToTop));
+  useEffect(() => { if (skipped.length) toTop(); }, [skipped]);
+  return outSaid(skipped).map((said) => <T key={said} v="small" c="danger" accessibilityLiveRegion="polite">{said}</T>);
+}
+
+/**
+ * Who could not be added to a team, and why, for as long as its sheet is open:
+ * a toast is gone before anybody notices that one of fifteen is missing. With
+ * the sheet closed by then a toast says it, and the sheet when it is opened again.
+ */
+export function useLeftOut(open: boolean, busy: boolean): Pick<AddOf, "went"> & { leftOut: ReactNode } {
+  const [skipped, setSkipped] = useState(NOBODY);
+  /** What of it could be read before the sheet was closed: nothing of a list that is still going in. */
+  const [read, setRead] = useState(NOBODY);
+  const [was, setWas] = useState(open);
+  if (was !== open) {
+    setWas(open);
+    if (!open) setRead(busy ? NOBODY : skipped);
+    else if (!busy && skipped === read) setSkipped(NOBODY);
+  }
+  const up = useRef(open);
+  useEffect(() => {
+    up.current = open;
+    return () => { up.current = false; };
+  }, [open]);
+  return {
+    leftOut: <LeftOut skipped={skipped} />,
+    went: (_names, out = []) => {
+      if (!out.length) return;
+      setSkipped((is) => [...is.filter((s) => out.every((again) => again.id !== s.id)), ...out]);
+      if (!up.current) for (const said of outSaid(out)) toast.error(said);
+    },
+  };
+}
 
 /**
  * A list of names, as it goes round in a chat. Each is looked up first; who
@@ -25,9 +82,9 @@ import { AT_ONCE, fullSaid, heldBack, inOf, inSaid, isIn, keepSaid, lineSaid, li
  * the phone: the sheet may be pulled down, or the page left, by mistake.
  * `waiting`: how many names are not in yet.
  */
-export function usePaste({ now, club, people, send, busy, went }: AddOf, open: boolean, leave: () => void): Shown & { waiting: number } {
-  const [text, setOwnText] = useState(() => pastedText(now.id));
-  const setText = (text: string) => { setOwnText(text); keepPastedText(now.id, text); };
+export function usePaste({ into, clubId, mine = [], people, send, busy, went, reads = false }: PasteOf, open: boolean, leave: () => void): Shown & { waiting: number } {
+  const [text, setOwnText] = useState(() => pastedText(into.id));
+  const setText = (text: string) => { setOwnText(text); keepPastedText(into.id, text); };
   /** What becomes of each name; null until they were looked up. */
   const [lines, setLines] = useState<Pasted[] | null>(null);
   /** The list is typed or changed, and not looked through. */
@@ -49,15 +106,15 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
   const mark = (is: (line: Pasted) => boolean, as: Partial<Pasted>) => setLines((all) => all && all.map((line) => (is(line) ? { ...line, ...as } : line)));
   const asked = turn && lines?.find((line) => line.name === turn.names[turn.at]);
   // The buttons of one question stand where those of the next will: a tap meant for the one must not answer the other.
-  const aim = useAim(typing ? "the text" : asked ? asked.name : "the list");
+  const aim = useAim(typing ? "the text" : asked ? `${asked.name} ${asked.like.length}` : "the list");
   /** What a tap here does was read here. */
   const goes = (go: () => void) => { if (aim.mayGo() === "go") go(); };
 
-  const lookUp = async (name: string) => void looked.current.set(name, (await lookUpPlayers(name, { clubId: club?.id })).players);
-  const likeOf = (these: string[]) => pastedOf(these, people, (name) => looked.current.get(name) ?? []);
+  const lookUp = async (name: string) => void looked.current.set(name, (await lookUpPlayers(name, { clubId })).players);
+  const likeOf = (these: string[]) => pastedOf(these, people, (name) => looked.current.get(name) ?? [], mine);
   /** Five at a time. Those that have been looked up stay so: after a failure it goes on from there. */
   const check = () => {
-    const left = names.filter((name) => !looked.current.has(name));
+    const left = toLookUp(names, people, mine, clubId).filter((name) => !looked.current.has(name));
     setCount({ done: names.length - left.length, of: names.length });
     void send("look up", async () => {
       let lost = 0;
@@ -82,12 +139,21 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
     }, true);
   };
 
+  /** Somebody you play with was taken without a look-up: who else has the name is looked up now, as it may be them. */
+  const askAgain = (name: string) => {
+    const now = (as: Partial<Pasted>) => mark((line) => line.name === name, as);
+    setTurn({ names: [name], at: 0 });
+    if (looked.current.has(name)) return;
+    now({ looking: true });
+    void lookUp(name).catch((e) => toast.error(whyNotDone(e))).then(() => now({ looking: false, like: likeOf([name])[0]!.like }));
+  };
+
   const there = inOf(people);
   const rest = (lines ?? []).filter((line) => !isIn(line, there));
   const asks = rest.filter((line) => line.as === "ask").map((line) => line.name);
   const { known, fresh, apart } = toSend(rest);
   const coming = known.length + fresh.length + apart.length;
-  const full = fullSaid(people.length, coming);
+  const full = into.place === "the team" ? null : fullSaid(people.length, coming);
   const landed = (lines ?? []).filter((line) => goal?.includes(line.name) && isIn(line, there)).length;
   const change = () => { setGoal(null); setTyping(true); };
   // Whom this list has made is on OpenScorer from now on: the next one is looked up anew.
@@ -101,7 +167,7 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
     };
     setGoal(goal ?? [...known.map((k) => k.name), ...fresh, ...apart]);
     const work = async (): Promise<{ error: string | null }> => {
-      const answer = await addKnown(now.id, known.map((k) => k.player), (players, skipped) => {
+      const answer = await addKnown(into, known.map((k) => k.player), (players, skipped) => {
         const ids = new Set(players.map((p) => p.id));
         const why = new Map(skipped.map((s) => [s.id, s.reason]));
         setLines((all) => all && all.map((line) => (typeof line.as !== "object" ? line : ids.has(line.as.id) ? { ...line, went: true } : why.has(line.as.id) ? { ...line, as: "out", why: why.get(line.as.id)! } : line)));
@@ -111,8 +177,10 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
       if (answer.error) return answer;
       for (let at = 0; at < fresh.length; at += AT_ONCE.fresh) {
         const part = fresh.slice(at, at + AT_ONCE.fresh);
-        const { data, error } = await addNewAuctionPlayers(now.id, part);
+        const asked = `${into.id} ${part.join()}`;
+        const { data, error } = await into.fresh(part, requests.of(asked));
         if (!data) return { error };
+        requests.done(asked);
         const like = new Map(heldBack(data.held).map(({ name, why }) => [name, why]));
         held += like.size;
         // Whoever it is came to OpenScorer after the list was looked up: found now, they can be tapped.
@@ -122,9 +190,10 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
         areIn(part.filter((name) => !like.has(name)));
       }
       for (const name of apart) {
-        const { data, error } = await addNewAuctionPlayer(now.id, name, requests.of(name));
+        const asked = `${into.id} ${name}`;
+        const { data, error } = await into.apart(name, requests.of(asked));
         if (!data) return { error };
-        requests.done(name);
+        requests.done(asked);
         mark((line) => line.name === name, { went: true });
         areIn([name]);
       }
@@ -133,8 +202,15 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
     void send("add list", work, () => {
       if (done) toast.success(`${playersSaid(done)} added`);
       if (!held) finish();
-    }, true);
+    }, !reads);
   };
+
+  const paste = () => void Clipboard.getString().catch(() => "").then((copied) => {
+    // Where it is a picture, Android says "null".
+    if (!copied.trim() || copied === "null") return void toast("Nothing to paste. Copy the names first");
+    // Beside what is typed already, and a second tap adds nothing.
+    if (!text.includes(copied.trim())) setText(text.trim() ? `${text.trimEnd()}\n${copied}` : copied);
+  });
 
   const waiting = typing ? names.length : rest.length;
   if (typing) {
@@ -144,9 +220,10 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
       waiting, back: leave, title: "Paste a list of names",
       body: (
         <>
+          <Button testID="paste" wide look="soft" icon={ClipboardPaste} label="Paste" disabled={looks} onPress={paste} />
           <Field
             testID="names" label="One name on each line" value={text} onChangeText={setText} editable={!looks} multiline textAlignVertical="top" autoCapitalize="words" autoCorrect={false} spellCheck={false} style={{ minHeight: 180 }}
-            hint="Hold a finger here to paste. Numbers and dots fall away. Nobody goes in before you have seen the list." error={tooMany ? `Paste up to ${MAX_PASTED_NAMES} names at a time` : null}
+            hint="Numbers and dots fall away. Nobody goes in before you have seen the list." error={tooMany ? `Paste up to ${MAX_PASTED_NAMES} names at a time` : null}
           />
           {/* Not beside the other one: with the keyboard up a small phone has no room for both. */}
           <Button testID="back" wide look="ghost" label="Back" onPress={leave} />
@@ -171,7 +248,7 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
             <>
               <T v="label" c="muted">{asked.like.length > 1 ? "Tap them if it is one of these" : "Tap them if it is this one"}</T>
               <List>
-                {asked.like.slice(0, 20).map((p) => <FoundRow key={p.id} player={p} hint={[there.ids.has(p.id) ? "In the auction" : null, foundPlayerHint(p)].filter(Boolean).join(" · ")} end={<View />} onPress={() => say(p)} />)}
+                {asked.like.slice(0, 20).map((p) => <FoundRow key={p.id} player={p} hint={[there.ids.has(p.id) ? `In ${into.place}` : null, foundPlayerHint(p)].filter(Boolean).join(" · ")} end={<View />} onPress={() => say(p)} />)}
               </List>
             </>
           ) : null}
@@ -179,7 +256,7 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
       ),
       footer: (
         <>
-          <Button testID="as-new" wide look="outline" label={asked.like.length > 1 ? "None of them: add as new" : "Somebody else: add as new"} onPress={() => say("new")} />
+          <Button testID="as-new" wide look="outline" busy={asked.looking} label={asked.like.length > 1 ? "None of them: add as new" : "Somebody else: add as new"} onPress={() => say("new")} />
           <Button testID="leave-out" wide look="ghost" label="Do not add" onPress={() => say("out")} />
         </>
       ),
@@ -194,7 +271,7 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
     waiting, back: off ? undefined : change, title: "Who comes in?", note: listSaid(rest) || undefined,
     body: (
       <>
-        {inside.length && rest.length ? <T v="small" c="muted">{inSaid(inside)}</T> : null}
+        {inside.length && rest.length ? <T v="small" c="muted">{inSaid(inside, into.place)}</T> : null}
         {twice.length ? <T v="small" c="muted">{twiceSaid(twice)}</T> : null}
         {rest.length ? (
           <Rows
@@ -206,12 +283,12 @@ export function usePaste({ now, club, people, send, busy, went }: AddOf, open: b
                 <Row
                   key={line.name} testID={`line-${line.name}`} title={who?.name ?? line.name} note={lineSaid(line)} noteLines={0} lead={<Avatar name={who?.name ?? line.name} url={who?.photo} size={36} />}
                   end={line.as === "ask" ? <Chip tone="warn" label="Decide" /> : asksAgain ? undefined : <Tick on={line.as !== "out"} />} disabled={off}
-                  onPress={() => goes(() => (asksAgain ? setTurn({ names: [line.name], at: 0 }) : mark((is) => is.name === line.name, { as: line.as === "out" ? "new" : "out", said: true })))}
+                  onPress={() => goes(() => (asksAgain ? askAgain(line.name) : mark((is) => is.name === line.name, { as: line.as === "out" ? "new" : "out", said: true })))}
                 />
               );
             }}
           />
-        ) : <T center style={{ paddingVertical: 20 }}>Everybody on this list is in the auction.</T>}
+        ) : <T center style={{ paddingVertical: 20 }}>{`Everybody on this list is in ${into.place}.`}</T>}
       </>
     ),
     footer: (

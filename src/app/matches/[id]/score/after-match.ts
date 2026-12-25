@@ -4,6 +4,8 @@
  */
 
 import { oversFromBalls, rankPlayersByImpact } from "~/lib/cricket";
+import { cardDate, timeOfDay } from "~/lib/dates";
+import { leadsTeam } from "~/lib/firebase/who-may";
 import type { Match } from "~/lib/match-types";
 import { isTwoInningsMatch } from "~/lib/multi-innings";
 
@@ -76,4 +78,58 @@ export function potmChoices(
         Number(b.suggested) - Number(a.suggested) ||
         b.impactPoints - a.impactPoints,
     );
+}
+
+/** On what only the server can do. */
+export const NO_SIGNAL = "Needs a signal: try again later";
+
+/** "The same two teams, 8 overs": what "Play again" begins with. */
+export function againWords(match: Match): string {
+  const overs = match.overs_per_innings;
+  const length = isTwoInningsMatch(match)
+    ? "two innings each"
+    : overs
+      ? `${overs} ${overs === 1 ? "over" : "overs"}`
+      : "the same rules";
+  return `The same two teams, ${length}`;
+}
+
+/** New match with this one's teams, rules, club, ground and scorers filled in. */
+export const againPath = (matchId: string) => `/matches/create?again=${matchId}`;
+
+/**
+ * Whether "Play again" is there for `uid`: they scored the match, or lead or
+ * play in one of its teams. Anybody else could choose neither. A tournament's
+ * matches are made on its own page.
+ */
+export function mayPlayAgain(
+  match: Match,
+  uid: string | undefined,
+  scorer: boolean,
+): boolean {
+  const over = match.status === "completed" || match.status === "abandoned";
+  if (!over || match.tournament_id || !uid) return false;
+  return (
+    scorer ||
+    match.created_by === uid ||
+    [match.team1, match.team2].some(
+      (team) =>
+        leadsTeam(team, uid) ||
+        team?.team_players?.some((p) => p.user_id === uid),
+    )
+  );
+}
+
+/** "Today, 09:50"; with its ground when that is not `venue`. */
+export function whenNext(
+  next: { scheduled_at?: string | null; venue?: string | null },
+  venue: string | null | undefined,
+  now = new Date(),
+): string {
+  const day = cardDate(next.scheduled_at, now);
+  const when = day
+    ? `${day === cardDate(now, now) ? "Today" : day}, ${timeOfDay(next.scheduled_at)}`
+    : "No time yet";
+  const ground = next.venue?.trim();
+  return ground && ground !== venue?.trim() ? `${when} · ${ground}` : when;
 }

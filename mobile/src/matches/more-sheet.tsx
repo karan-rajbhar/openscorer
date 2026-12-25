@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient, type Query } from "@tanstack/react-query";
 import { router, useNavigationContainerRef, type Href } from "expo-router";
-import { CalendarClock, Ellipsis, FileText, Flag, MessageCircle, Share2, Shield, Trash2, UserCog, UserPen, UserX, Video, Wrench } from "lucide-react-native";
+import { CalendarClock, Ellipsis, FileText, Flag, MessageCircle, RotateCcw, Share2, Shield, Trash2, UserCog, UserPen, UserX, Video, Wrench } from "lucide-react-native";
 import { useState } from "react";
 import { Share, View } from "react-native";
 import { SITE_URL } from "@/bridge/env";
@@ -22,6 +22,7 @@ import { loadState } from "@/ui/load-state";
 import { Bone } from "@/ui/states";
 import { T } from "@/ui/text";
 import { radius } from "@/ui/theme";
+import { againPath, mayPlayAgain } from "~/app/matches/[id]/score/after-match";
 import { setMatchClub } from "~/app/matches/club";
 import { guessClubSide, type MyClub } from "~/app/matches/club-data";
 import { deleteMatch, getMatchScorers } from "~/app/matches/mutations";
@@ -62,7 +63,7 @@ export function MatchScorers({ match }: { match: Match }) {
   return <ScorersSheet s={{ matchId: match.id, match, user, isOffline }} open={open} onClose={() => useMatchSheet.setState({ scorers: null })} />;
 }
 
-const ICON = { report: FileText, wrong: MessageCircle, flag: Flag, fix: Wrench, replace: UserCog, stream: Video, scorers: UserPen, when: CalendarClock, noShow: UserX, club: Shield, delete: Trash2 };
+const ICON = { again: RotateCcw, report: FileText, wrong: MessageCircle, flag: Flag, fix: Wrench, replace: UserCog, stream: Video, scorers: UserPen, when: CalendarClock, noShow: UserX, club: Shield, delete: Trash2 };
 
 const leaveFor = (path: string) => {
   closeMatchSheet();
@@ -87,9 +88,11 @@ export function More({ match }: { match: Match }) {
     organiser: organiser || asking,
     // There while their clubs load: a row that comes later moves the others from under the finger.
     club: clubs.offer || ((organiser || asking) && clubs.loading && !match.tournament_id),
+    again: mayPlayAgain(match, user?.id, scorer),
   });
   const choose = ({ key }: MoreItem) => {
-    if (key === "fix") leaveFor(`/matches/${match.id}/score`);
+    if (key === "again") leaveFor(againPath(match.id));
+    else if (key === "fix") leaveFor(`/matches/${match.id}/score`);
     else if (key === "replace") leaveFor(replacePath(match.id));
     else if (key === "scorers") openScorers(match);
     else if (key === "stream") leaveFor(`/matches/${match.id}/stream`);

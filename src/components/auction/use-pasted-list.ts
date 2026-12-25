@@ -2,11 +2,6 @@
 
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import {
-  addAuctionPlayers,
-  addNewAuctionPlayer,
-  addNewAuctionPlayers,
-} from "~/app/tournaments/auction-actions";
 import { playersText } from "~/lib/auction/format";
 import { namesFrom } from "~/lib/auction/names";
 import { keepPastedText, pastedText } from "~/lib/auction/pasted-text";
@@ -17,41 +12,48 @@ import {
   isIn,
   keepSaid,
   pastedOf,
+  toLookUp,
   toSend,
+  type Into,
   type Pasted,
 } from "~/lib/auction/pasted";
+import type { MyPlayer } from "~/lib/my-players";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import type { FoundPlayer } from "~/lib/player-search";
-import { attempt } from "./attempt";
+import { attempt, type Result } from "./attempt";
 import { newRequestId } from "./send-command";
 
 /**
- * A pasted list of names from the text to the pool: each name is looked up,
- * whoever may be somebody known is asked about, and only then does anybody go
- * in, as a new name becomes a page everybody can see. Kept while the page is
- * open, and its text on the device: a dialog or a page is soon left by mistake.
+ * A pasted list of names from the text to an auction's pool or a team: each
+ * name is looked up, whoever may be somebody known is asked about, and only
+ * then does anybody go in, as a new name becomes a page everybody can see.
+ * Kept while the page is open, and its text on the device: a dialog or a page
+ * is soon left by mistake.
  */
 export function usePastedList({
-  tournamentId,
+  into,
   clubId,
+  mine = [],
   people,
   onBusy,
   onDone,
 }: {
-  tournamentId: string;
+  into: Into;
   clubId: string | null;
-  /** Who is in the pool. */
+  /** The people the user plays with: the one of that very name is who the list means. */
+  mine?: readonly MyPlayer[];
+  /** Who is there already. */
   people: readonly FoundPlayer[];
   onBusy: (busy: string | null) => void;
   /** All of it is in, and what was typed is gone. */
   onDone: () => void;
 }) {
   // Drawn in an open dialog alone, never on the server.
-  const [text, setOwnText] = useState(() => pastedText(tournamentId));
+  const [text, setOwnText] = useState(() => pastedText(into.id));
   const setText = (text: string) => {
     setOwnText(text);
-    keepPastedText(tournamentId, text);
+    keepPastedText(into.id, text);
   };
   /** What becomes of each name; null until they were looked up. */
   const [lines, setLines] = useState<Pasted[] | null>(null);
@@ -63,7 +65,7 @@ export function usePastedList({
   /** The names it set out to put in: one list, however often it goes on. */
   const [goal, setGoal] = useState<readonly string[] | null>(null);
   const found = useRef(new Map<string, FoundPlayer[]>());
-  /** One id for each name sent by itself: a second try is no second player. */
+  /** One id for what is sent, until it is answered: a second try is no second player. */
   const requests = useRef(new Map<string, string>());
 
   const names = namesFrom(text);
@@ -90,11 +92,13 @@ export function usePastedList({
     found.current.set(name, players);
   };
   const likely = (some: string[]) =>
-    pastedOf(some, people, (name) => found.current.get(name) ?? []);
+    pastedOf(some, people, (name) => found.current.get(name) ?? [], mine);
 
   /** A few at a time. Who has been looked up stays so: a second try goes on. */
   const check = async () => {
-    const left = names.filter((name) => !found.current.has(name));
+    const left = toLookUp(names, people, mine, clubId).filter(
+      (name) => !found.current.has(name),
+    );
     let lost = 0;
     onBusy("look up");
     setLookedUp(names.length - left.length);
@@ -121,6 +125,24 @@ export function usePastedList({
     setTyping(false);
   };
 
+  /**
+   * Asks who a name is. Somebody the user plays with was taken without a
+   * look-up: who else has the name is looked up now, as it may be them.
+   */
+  const ask = (name: string | null) => {
+    setAsking(name);
+    if (name === null || found.current.has(name)) return;
+    const now = (as: Partial<Pasted>) =>
+      mark(
+        (line) => line.name === name,
+        () => as,
+      );
+    now({ looking: true });
+    void lookUp(name)
+      .catch(() => toast.error(NETWORK_ERROR_MESSAGE))
+      .then(() => now({ looking: false, like: likely([name])[0]!.like }));
+  };
+
   /** Says who the name asked about is, and asks about the next one. */
   const say = (as: Pasted["as"]) => {
     mark(
@@ -144,17 +166,28 @@ export function usePastedList({
     onDone();
   };
 
-  const inPool = (lines ?? []).filter((line) => isIn(line, there));
-  const landed = inPool.filter((line) => goal?.includes(line.name)).length;
+  const inside = (lines ?? []).filter((line) => isIn(line, there));
+  const landed = inside.filter((line) => goal?.includes(line.name)).length;
+
+  const asOne = async <T>(
+    what: string,
+    work: (requestId: string) => Promise<Result<T>>,
+  ): Promise<T | null> => {
+    const id = requests.current.get(what) ?? newRequestId();
+    requests.current.set(what, id);
+    const result = await attempt(() => work(id));
+    if (result) requests.current.delete(what);
+    return result;
+  };
 
   /** Sends all that is decided, as the server takes it. False: it stopped. */
   const send = async (
     went: (count: number) => void,
     stays: (count: number) => void,
   ): Promise<boolean> => {
-    for (let at = 0; at < known.length; at += AT_ONCE.known) {
-      const ids = known.slice(at, at + AT_ONCE.known).map((k) => k.player.id);
-      const result = await attempt(() => addAuctionPlayers(tournamentId, ids));
+    for (let at = 0; at < known.length; at += into.atOnce) {
+      const ids = known.slice(at, at + into.atOnce).map((k) => k.player.id);
+      const result = await attempt(() => into.known(ids));
       if (!result) return false;
       const why = new Map(result.skipped.map((s) => [s.id, s.reason]));
       for (const id of ids) {
@@ -169,9 +202,7 @@ export function usePastedList({
     }
     for (let at = 0; at < fresh.length; at += AT_ONCE.fresh) {
       const part = fresh.slice(at, at + AT_ONCE.fresh);
-      const result = await attempt(() =>
-        addNewAuctionPlayers(tournamentId, part),
-      );
+      const result = await asOne(part.join(), (id) => into.fresh(part, id));
       if (!result) return false;
       const held = new Map(heldBack(result.held).map((h) => [h.name, h.why]));
       // Whoever it is came to OpenScorer after the list was looked up.
@@ -193,13 +224,8 @@ export function usePastedList({
       stays(held.size);
     }
     for (const name of apart) {
-      const request = requests.current.get(name) ?? newRequestId();
-      requests.current.set(name, request);
-      const result = await attempt(() =>
-        addNewAuctionPlayer(tournamentId, name, request),
-      );
+      const result = await asOne(name, (id) => into.apart(name, id));
       if (!result) return false;
-      requests.current.delete(name);
       mark(
         (line) => line.name === name,
         () => ({ went: true }),
@@ -220,27 +246,28 @@ export function usePastedList({
     );
     onBusy(null);
     if (!all) return;
-    if (done > 0) toast.success(`${playersText(done)} added to the pool`);
+    if (done > 0) toast.success(`${playersText(done)} added to ${into.place}`);
     // Whoever did not come in stays, with why.
     if (left === 0) finish();
   };
 
   return {
+    place: into.place,
     text,
     setText,
     names,
     typing,
     check,
     lookedUp,
-    /** Those of the list who are not in the pool. */
+    /** Those of the list who are not in yet. */
     rest,
     undecided,
     coming: known.length + fresh.length + apart.length,
-    inPool: inPool.map(({ name, as }) =>
+    inside: inside.map(({ name, as }) =>
       typeof as === "object" ? as.name : name,
     ),
     asked: rest.find((line) => line.name === asking) ?? null,
-    ask: setAsking,
+    ask,
     say,
     /** Leaves somebody new out, or takes them in again. */
     turn: (name: string) =>

@@ -1,15 +1,62 @@
 "use client";
 
 import Link from "next/link";
+import { ListCard, ListRow } from "~/components/ds/list";
 import { Button } from "~/components/ui/button";
 import { ClubSuggestionCard } from "~/components/matches/club-suggestion";
-import { Loader2, Award, Play, Eye, Share2, Pencil } from "lucide-react";
+import {
+  Loader2,
+  Award,
+  CirclePlay,
+  ListOrdered,
+  Play,
+  Eye,
+  RotateCcw,
+  Share2,
+  Pencil,
+} from "lucide-react";
 import { LiveIndicator } from "~/components/matches/live-indicator";
 import { formatMatchResult, rankPlayersByImpact } from "~/lib/cricket";
+import { cn } from "~/lib/utils";
 import { totalsLine } from "../after-match";
 import { scorecardMatchOf } from "../scoring-views";
 import { matchSidesOf } from "./match-sides";
+import { useNextStep, type NextStep } from "./use-next-step";
 import type { LoadedScreen } from "./use-scoring-screen";
+
+const STEP_ICON = { match: CirclePlay, table: ListOrdered, again: RotateCcw };
+
+/** What a scorer goes on to: a link, unless its note says what it waits for. */
+function NextStepCard({ step }: { step: NextStep }) {
+  const Icon = step.busy ? Loader2 : STEP_ICON[step.kind];
+  return (
+    <ListCard>
+      <ListRow
+        leading={
+          <Icon
+            className={cn(
+              "h-5 w-5 shrink-0 text-muted-foreground",
+              step.busy && "animate-spin",
+            )}
+            aria-hidden="true"
+          />
+        }
+        title={
+          <span className="whitespace-normal wrap-anywhere">{step.title}</span>
+        }
+        subtitle={
+          step.note && (
+            <span className="block whitespace-normal wrap-anywhere">
+              {step.note}
+            </span>
+          )
+        }
+        href={step.path ?? undefined}
+        onClick={step.retry}
+      />
+    </ListCard>
+  );
+}
 
 /** Notices for a match not started, finished, or watched. */
 export function MatchNotices({ s }: { s: LoadedScreen }) {
@@ -26,6 +73,7 @@ export function MatchNotices({ s }: { s: LoadedScreen }) {
     battingTeamPlayers,
     bowlingTeamPlayers,
   } = s;
+  const step = useNextStep(s);
   // The finished card's line: each side's total, then who was named best.
   const totals = totalsLine(match);
   const potm = match.player_of_the_match_id;
@@ -116,6 +164,7 @@ export function MatchNotices({ s }: { s: LoadedScreen }) {
           </div>
         </div>
       )}
+      {step && <NextStepCard step={step} />}
       {/* A finished match whose players play for the scorer's club: told by
           the squads, which this screen's match comes without. */}
       <ClubSuggestionCard

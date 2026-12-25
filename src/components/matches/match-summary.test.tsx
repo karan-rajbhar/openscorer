@@ -666,6 +666,20 @@ describe("MatchLivePanel between and before innings", () => {
     ).toBeDefined();
   });
 
+  it("speaks of one over as one, before the chase and in it", () => {
+    const chaseOf = (balls: number) =>
+      makeMatch({
+        innings: [first, { ...chase, target_runs: 9, total_runs: 0, total_balls: balls }],
+        dls_revision: { innings_number: 2, target_runs: 9, overs: 1 },
+      });
+    const { rerender } = render(<MatchSummary match={chaseOf(0)} />);
+    expect(screen.getByText(/need 9 runs to win in 1 over\./)).toBeDefined();
+    rerender(<MatchSummary match={chaseOf(3)} />);
+    expect(
+      screen.getByText("Target revised by the DLS method: 9 runs in 1 over."),
+    ).toBeDefined();
+  });
+
   it("shows phones the first key moments, then all of them on request", () => {
     const wickets = Array.from({ length: 7 }, (_, i) => ({
       id: `w${i}`,

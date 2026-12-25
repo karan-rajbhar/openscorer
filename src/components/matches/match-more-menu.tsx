@@ -11,6 +11,7 @@ import {
   Flag,
   MessageCircle,
   MoreHorizontal,
+  RotateCcw,
   Trash2,
   Wrench,
   Shield,
@@ -20,6 +21,7 @@ import {
   UserX,
 } from "lucide-react";
 import { Button } from "~/components/ui/button";
+import { againPath, mayPlayAgain } from "~/app/matches/[id]/score/after-match";
 import { ActionMenu } from "~/components/ds/action-menu";
 import { useAuth } from "~/lib/auth";
 import { googleEventLink } from "~/lib/calendar/ics";
@@ -71,8 +73,8 @@ interface MatchMoreMenuProps {
   };
   /**
    * The full match: the DLS calculator's defaults (live matches), the
-   * ball-by-ball download (finished ones), the sides of one that a side did
-   * not turn up for.
+   * ball-by-ball download and who is in its teams (finished ones), the sides
+   * of one that a side did not turn up for.
    */
   dlsMatch?: Match;
   /** Whether the DLS calculator may set the target (scorers). */
@@ -88,8 +90,8 @@ const ENDED = new Set(["completed", "abandoned", "cancelled"]);
  * The match page's "More" menu: the tools few people need (streaming the
  * match, which leads on to the control room; a match to come in Google
  * Calendar; inviting scorers until it ends;
- * the DLS calculator while live; a finished match's ball-by-ball data;
- * Report, for everybody) and, for its organisers (who may delete it),
+ * the DLS calculator while live; a finished match once more, for its scorers
+ * and players, and its ball-by-ball data; Report, for everybody) and, for its organisers (who may delete it),
  * Reschedule before the start and Delete match. Its scorers say here, before
  * the start, that a side did not turn up.
  *
@@ -178,6 +180,13 @@ export function MatchMoreMenu({
         groups={[
           {
             items: [
+              dlsMatch !== undefined &&
+                mayPlayAgain(dlsMatch, user?.id, isAdmin === true) && {
+                  key: "again",
+                  label: "Play again",
+                  icon: RotateCcw,
+                  href: againPath(match.id),
+                },
               canStream && {
                 key: "stream",
                 label: "Stream this match",

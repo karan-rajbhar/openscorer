@@ -11,6 +11,7 @@ import {
   Share2,
   TriangleAlert,
 } from "lucide-react";
+import { PasteButton } from "~/components/auction/paste-names";
 import { Avatar, TeamCrest } from "~/components/ds/avatar";
 import { BallChip, KeypadButton } from "~/components/ds/ball";
 import { Button } from "~/components/ds/button";
@@ -286,8 +287,13 @@ function AddPlayer() {
     <Specimen
       id="spec-add-player"
       title="Adding or picking a player"
-      usage="One order for a typed name: who is in the squad (however it is spelt), who is on OpenScorer already, then a new player. Someone who exists has a face or initials and Add; a new player has a dashed outline and says it is new. Someone who cannot be used stays in the list with the reason. The search says where it stands. A name like someone's is a question with an answer to tap either way. The pieces are components/players/player-choices. (P1, S1)"
+      usage="One order for a typed name: who is in the squad (however it is spelt), who is on OpenScorer already, then a new player. Someone who exists has a face or initials and Add; a new player has a dashed outline and says it is new. Someone who cannot be used stays in the list with the reason. The search says where it stands. A name like someone's is a question with an answer to tap either way. With nothing typed, a whole list of names can be pasted: whoever may be somebody known is asked about, and only then does anybody go in. The pieces are components/players/player-choices and components/auction/paste-names. (P1, S1)"
+      bodyClassName="space-y-4"
     >
+      <PhoneBox className="space-y-3">
+        <SearchField aria-label="Search players" placeholder="Name or @username" />
+        <PasteButton waiting={0} />
+      </PhoneBox>
       <PhoneBox className="space-y-2">
         <SearchField aria-label="Search players" defaultValue="mi" />
         <PeopleGroup

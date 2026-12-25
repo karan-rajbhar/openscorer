@@ -63,7 +63,7 @@ export function Row({ title, note, titleLines = 2, noteLines = 2, lead, icon: Ic
 }
 
 /** A setting that is on or off: the whole row turns it, not the switch alone. */
-export function SwitchRow({ on, onToggle, title, ...row }: Pick<RowProps, "title" | "note" | "noteLines" | "icon" | "testID"> & { on: boolean; onToggle: () => void }) {
+export function SwitchRow({ on, onToggle, title, ...row }: Pick<RowProps, "title" | "note" | "titleLines" | "noteLines" | "icon" | "testID"> & { on: boolean; onToggle: () => void }) {
   return (
     <Press unstable_pressDelay={SCROLL_DELAY} onPress={() => { onToggle(); play(on ? "off" : "on"); }} testID={row.testID} accessibilityRole="switch" accessibilityState={{ checked: on }} accessibilityLabel={[title, row.note].filter(Boolean).join(", ")}>
       <Row {...row} title={title} end={<View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden><Toggle on={on} /></View>} />

@@ -5,6 +5,7 @@ import {
   ownerInviteMessage,
   scoringLinkMessage,
   streamerInviteMessage,
+  tournamentScorerMessage,
 } from "./invite-message";
 
 describe("inviteMessage", () => {
@@ -50,6 +51,12 @@ describe("ownerInviteMessage", () => {
       /^Open https?:\/\/[^/]+\/tournaments\/t1\/auction\?invite=ravi@example\.com and sign in with Google using ravi@example\.com\.$/,
     );
   });
+});
+
+it("tournamentScorerMessage names the tournament and leads to its page, which the site and the app have", () => {
+  const [first, second] = tournamentScorerMessage("Asha", "ravi@example.com", { id: "t1", name: "Kettle Cup" }).split("\n");
+  expect(first).toBe("Asha asks you to score Kettle Cup on OpenScorer");
+  expect(second).toMatch(/^Open https?:\/\/[^/]+\/tournaments\/t1\?invite=ravi@example\.com and sign in with Google using ravi@example\.com\.$/);
 });
 
 it("streamerInviteMessage leads to the match's stream page, which the site and the app have", () => {
