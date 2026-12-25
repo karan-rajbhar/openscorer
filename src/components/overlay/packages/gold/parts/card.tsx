@@ -8,12 +8,12 @@
 
 import { createContext, memo, type CSSProperties, type ReactNode } from "react";
 import { cn } from "~/lib/utils";
-import type { CardFoot, CardProps, SideNo, StarMark } from "../../parts";
+import type { CardFoot, CardProps, Forms, SideNo, StarMark } from "../../parts";
 import { Fit, nameForms, Numbers } from "../../shared";
 import { g, inkOf } from "../colours";
 import { Crest } from "../crest";
 import { Art, enamel, glass, slab, SPOT } from "../draw";
-import { Name } from "../letters";
+import { inTwo, Name } from "../letters";
 import { Root } from "../root";
 import { apart, Figure, Ticked } from "./figure";
 import css from "./parts.module.css";
@@ -114,6 +114,14 @@ function Score({ value, note, label }: Plate) {
   );
 }
 
+/** What the card is: on one line, or on two where even its shortest form has no room (two long names, beside a score). */
+function Title({ forms, room, max }: { forms: Forms; room: number; max: number }) {
+  const last = [forms].flat().at(-1)!;
+  const lines = wide(last, 0.56) * 36 > room ? inTwo(last) : [];
+  if (lines.length < 2) return <Name forms={forms} max={max} min={36} wide={84} className={css.title} />;
+  return lines.map((line) => <Name key={line} forms={line} max={40} min={30} wide={76} className={css.title} />);
+}
+
 /** The sheet under everything: from behind the head to the foot, whose lower right corner the cut takes off. */
 const Sheet = ({ top, foot }: { top: number; foot: boolean }) => (
   <div className={css.sheet} style={{ top }}>
@@ -190,12 +198,12 @@ export function Shell({ label, side, width, eyebrow, title, sub, crest, figure, 
               <Head width={width} side={side} cut={cut} plate={plate} />
             </div>
             {eyebrow && (
-              <div className={css.eyebrow} style={{ left: from, width: width - from - 20 - (plateOf ? plateOf + 20 : 0) }}>
-                <Ticked forms={eyebrow} max={26} min={22} />
+              <div className={css.eyebrow} style={{ left: from, width: width - from - (plateOf ? plateOf - 4 : 20) }}>
+                <Ticked forms={eyebrow} max={26} min={22} two />
               </div>
             )}
             <div className={css.titles} style={{ left: from, width: cut - from - (plate === null ? 40 : 60) }}>
-              <Name forms={title} max={sub ? 66 : 74} min={36} wide={84} className={css.title} />
+              <Title forms={title} room={cut - from - (plate === null ? 40 : 60)} max={sub ? 66 : 74} />
               {sub && <Ticked forms={sub} max={27} min={22} className={css.sub} />}
             </div>
             {figure && (
