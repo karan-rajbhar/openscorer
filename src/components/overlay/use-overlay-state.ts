@@ -101,7 +101,7 @@ export interface OverlayLayers {
   scene: OverlayScene;
   sting: ActiveEventSting | null;
   strap: ActiveLowerThirdStrap | null;
-  /** A card or a view, never both: the producer's own, else one that came by itself. */
+  /** One of card, view and strap, and none beside a sting: the producer's own, else what came by itself. */
   card: PresentationCardType;
   view?: BroadcastViewId | null;
   /** The tournament's data, for the cards that show it. */

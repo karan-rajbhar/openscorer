@@ -21,13 +21,19 @@ import {
 } from "react";
 import { surnameOf } from "~/lib/surname";
 import { cn } from "~/lib/utils";
-import { shortName } from "./derive";
 import { teamCode } from "./facts";
 
-/** A person's name, then shorter: "Venkatanarasimha Raghavan", "V. Raghavan", "Raghavan". */
+/**
+ * A person's name, then shorter: "Arun Kumar Raghavan", "A. K. Raghavan",
+ * "A. Raghavan", "Raghavan". None of them is cut: `Fit` does that, where even
+ * the last has no room.
+ */
 export function nameForms(name: string | null | undefined): string[] {
   const full = (name ?? "").trim().replace(/\s+/g, " ");
-  return distinct([full, shortName(full, 18), shortName(full, 14), surnameOf(full)]);
+  const last = surnameOf(full);
+  const initials = full.slice(0, full.length - last.length).split(" ").filter(Boolean).map((word) => `${word[0]!.toUpperCase()}.`);
+  const short = [initials.join(" "), initials[0]].map((first) => (first ? `${first} ${last}` : ""));
+  return distinct([full, ...short, last]);
 }
 
 /** A team's name, then its code. */
@@ -49,6 +55,9 @@ export function namesInLine(names: readonly string[]): string[][] {
   });
   return names.join() === last.join() ? [last, ...fewer] : [[...names], last, ...fewer];
 }
+
+/** Of the room, for the letters: they do not shrink quite evenly, and what they take is told in whole pixels. */
+const LETTERS = 0.99;
 
 /** The first form that fits at `min` or more, as large as it may be; else the last, at `min`. */
 export function fitOf(
@@ -91,7 +100,7 @@ export function Fit({
   // Before the first paint, and again when the place or the fonts change.
   useLayoutEffect(() => {
     const measure = () => {
-      const room = box.current?.clientWidth ?? 0;
+      const room = (box.current?.clientWidth ?? 0) * LETTERS;
       const ruler = probe.current;
       if (!room || !ruler) return;
       const widths = key.split("\n").map((text) => {

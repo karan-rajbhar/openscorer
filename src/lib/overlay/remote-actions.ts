@@ -13,6 +13,7 @@ export const REMOTE_ACTIONS = [
   { id: "batting-card", label: "Batting card" },
   { id: "bowling-card", label: "Bowling card" },
   { id: "partnership", label: "Partnership" },
+  { id: "comparison", label: "Both sides at this stage" },
   { id: "ticker-on", label: "Ticker on" },
   { id: "ticker-off", label: "Ticker off" },
   { id: "next-sponsor", label: "Next sponsor" },
@@ -32,8 +33,8 @@ export function isRemoteAction(value: string): value is RemoteActionId {
 /**
  * The producer command for `action`, in the overlay state's terms
  * (`~/lib/overlay-state`). The batting and bowling cards are the
- * scorecard card, which shows the innings in play (batting and bowling) and
- * stays up until cleared, like the control room's.
+ * scorecard card, which shows the innings in play (batting and bowling).
+ * A card stays up until it is cleared: a deck has a button for that.
  */
 export function remoteCommandFor(
   action: RemoteActionId,
@@ -52,6 +53,8 @@ export function remoteCommandFor(
       return { ...base, type: "SHOW_CARD", card: "scorecard" };
     case "partnership":
       return { ...base, type: "SHOW_CARD", card: "partnership" };
+    case "comparison":
+      return { ...base, type: "SET_BROADCAST_VIEW", broadcastView: "48" };
     case "ticker-on":
       return { ...base, type: "TOGGLE_TICKER", visible: true };
     case "ticker-off":

@@ -6,6 +6,7 @@ import {
 import { OVERLAY_PACKAGES } from "~/components/overlay/packages/registry";
 import {
   OVERLAY_ELEMENTS,
+  type BroadcastPackage,
   type OverlayElementProps,
   type PackageElements,
 } from "~/components/overlay/packages/types";
@@ -33,22 +34,25 @@ const PARTS = Object.fromEntries(
   OVERLAY_ELEMENTS.map((id) => [id, Says]),
 ) as unknown as PackageElements;
 
+const SAYS: BroadcastPackage = {
+  id: DEFAULT_OVERLAY_THEME,
+  palette: ({ colours }) => ({
+    ...STANDARD_PALETTE,
+    ...(colours && { bar: colours.primary, accent: colours.accent }),
+  }),
+  elements: PARTS,
+};
+
 /**
  * For tests of what stands around the looks (the stage, the pages): in place
  * of the look a stream starts with, one whose parts say what they are given.
- * How the real ones draw it is for their own tests.
+ * How the real ones draw it is for their own tests. Any id that no look has
+ * finds it too.
  */
-export function withPlainLook() {
+export function withPlainLook(look = SAYS) {
   const real = OVERLAY_PACKAGES[DEFAULT_OVERLAY_THEME]!;
   beforeEach(() => {
-    OVERLAY_PACKAGES[DEFAULT_OVERLAY_THEME] = {
-      id: DEFAULT_OVERLAY_THEME,
-      palette: ({ colours }) => ({
-        ...STANDARD_PALETTE,
-        ...(colours && { bar: colours.primary, accent: colours.accent }),
-      }),
-      elements: PARTS,
-    };
+    OVERLAY_PACKAGES[DEFAULT_OVERLAY_THEME] = look;
   });
   afterEach(() => {
     OVERLAY_PACKAGES[DEFAULT_OVERLAY_THEME] = real;

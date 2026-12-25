@@ -124,9 +124,19 @@ export interface TableRow {
   person?: PersonMark | null;
 }
 
+/**
+ * How high a row may be, px, so that all of them have room in a card with
+ * the table's head and a line under them. `most`: as high as the look would
+ * have it. Eleven bat as a rule, but a side may have fifteen.
+ */
+export const rowHeight = (rows: number, most: number): number =>
+  Math.min(most, Math.floor(CARD_BODY.height / (rows + 2)));
+
 export interface TableProps {
   label: string;
+  /** Where none of them has a label the table needs no head. */
   columns: readonly TableColumn[];
+  /** Their height: `rowHeight`. */
   rows: readonly TableRow[];
   /** More than nine rows, or two tables side by side. */
   dense?: boolean;
@@ -182,7 +192,7 @@ export interface LookParts {
   Hero: ComponentType<HeroProps>;
   /** `row`: in a lower third; `grid`: a card is about them. `label`: what all of them are of ("This innings"): a lower third may have two such rows. */
   Facts: ComponentType<{ label?: string | null; items: readonly FactItem[]; layout?: "row" | "grid"; side?: SideNo | null }>;
-  /** Two sides facing each other, large, in a card. */
+  /** Two sides facing each other, large, in a card: at one height, also where only one of them has batted. */
   Versus: ComponentType<{ left: VersusHalf; right: VersusHalf; middle?: string }>;
   /** One line cut in two: the chances of both sides, what each batter made of a stand. `part` is the left one's, 0 to 100. Both may be of one side: then the look sets the right one off from the left. */
   Share: ComponentType<{

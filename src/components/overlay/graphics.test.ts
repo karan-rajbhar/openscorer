@@ -73,6 +73,7 @@ describe("a view", () => {
     ["21", "full", "runsPerOver", {}],
     ["22", "full", "worm", {}],
     ["41", "full", "runRates", {}],
+    ["48", "full", "comparison", {}],
     ["42", "full", "winPredictor", { variant: "card" }],
     ["20", "full", "pointsTable", { table: snapshots.pointsTable }],
     ["43", "full", "leaderboard", { board: snapshots.leaderboard }],
@@ -110,7 +111,8 @@ describe("a view", () => {
     ]
   > = [
     ["an innings", { state: { innings_number: null } }, ["2", "3", "4", "5", "8", "14"]],
-    ["a second innings", { state: { innings_number: 1 } }, ["4", "5", "14"]],
+    ["a second innings", { state: { innings_number: 1 } }, ["4", "5", "14", "48"]],
+    ["a ball in it", { state: { total_balls: 0 } }, ["48"]],
     ["a wicket", { state: { total_wickets: 0, last_wicket: null } }, ["45", "19", "27", "39"]],
     ["the other side's name", { state: { team2_name: null } }, ["13"]],
     ["a striker", { state: { striker_name: null, striker_id: null } }, ["16", "24", "36", "23", "40"]],

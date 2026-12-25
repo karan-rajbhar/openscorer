@@ -110,6 +110,7 @@ const group = (id: string, title: string, entries: Entry[]) => ({
   parts: [{ title: null, entries }] as Part[],
 });
 
+/** What is used most comes first: a laptop shows that much without scrolling. */
 export const DESK: { id: string; title: string; parts: Part[] }[] = [
   {
     id: "players",
@@ -132,12 +133,6 @@ export const DESK: { id: string; title: string; parts: Part[] }[] = [
     { id: "over_summary", label: "This over", puts: ["card:over_summary", "strap:over_end"], why: "No ball in this over yet" },
     { id: "summary", label: "Both innings", puts: ["view:8"], why: NOT_STARTED },
   ]),
-  group("charts", "Charts", [
-    { id: "runs_per_over", label: "Runs per over", puts: ["view:21"], why: FIRST_OVER },
-    { id: "worm", label: "Worm", puts: ["view:22"], why: FIRST_OVER },
-    { id: "run_rates", label: "Run rates", puts: ["view:41"], why: FIRST_OVER },
-    { id: "wagon_wheel", label: "Wagon wheel", puts: ["view:40"], why: "Nobody on strike has runs yet", who: (live) => live.striker_name },
-  ]),
   group("match", "The match", [
     { id: "intro", label: "Match intro", puts: ["view:13"], why: "The teams are not known yet" },
     { id: "toss", label: "Toss", puts: ["card:toss"], why: "No toss yet" },
@@ -151,10 +146,17 @@ export const DESK: { id: string; title: string; parts: Part[] }[] = [
     { id: "result", label: "Result", puts: ["card:result"], why: "There is no result yet" },
     { id: "player_of_the_match", label: "Player of the match", puts: ["view:29"], why: "Nobody is chosen yet" },
   ]),
+  group("charts", "Charts", [
+    { id: "runs_per_over", label: "Runs per over", puts: ["view:21"], why: FIRST_OVER },
+    { id: "worm", label: "Worm", puts: ["view:22"], why: FIRST_OVER },
+    { id: "run_rates", label: "Run rates", puts: ["view:41"], why: FIRST_OVER },
+    { id: "comparison", label: "At this stage", puts: ["view:48"], why: "Once the 2nd innings starts" },
+    { id: "wagon_wheel", label: "Wagon wheel", puts: ["view:40"], why: "Nobody on strike has runs yet", who: (live) => live.striker_name },
+  ]),
   group("tournament", "Tournament", [
     { id: "points_table", label: "Points table", puts: ["view:20"], why: "Nothing in the table yet" },
-    { id: "leaders", label: "Most runs", puts: ["view:43"], why: "No runs in the tournament yet" },
-    { id: "most_wickets", label: "Most wickets", puts: ["view:47"], why: "No wickets in the tournament yet" },
+    { id: "leaders", label: "Most runs", puts: ["view:43"], why: "No tournament runs yet" },
+    { id: "most_wickets", label: "Most wickets", puts: ["view:47"], why: "No tournament wickets yet" },
     { id: "next_match", label: "Next match", puts: ["view:44"], why: "No other match is planned" },
   ]),
   group("breaks", "Breaks", [
