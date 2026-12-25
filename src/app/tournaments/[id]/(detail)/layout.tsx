@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { RegisterTeamDialog } from "~/components/tournaments/register-team-dialog";
 import { TournamentManageDialog } from "~/components/tournaments/tournament-manage-dialog";
+import { TournamentScorersDialog } from "~/components/tournaments/tournament-scorers-dialog";
 import { tournamentFormatLabel } from "~/app/matches/create/match-setup";
 import { RescheduleMatchDialog } from "~/components/matches/reschedule-match-dialog";
 import { EmptyState } from "~/components/ui/empty-state";
@@ -372,6 +373,11 @@ export default async function TournamentLayout({
       </Link>
     </Button>
   );
+  const scorers = isTournamentAdmin && (
+    <TournamentScorersDialog
+      tournament={{ id: tournament.id, name: tournament.name }}
+    />
+  );
   const sponsors = isTournamentAdmin && (
     <SponsorLogosDialog scope="tournament" scopeId={tournament.id} />
   );
@@ -465,6 +471,7 @@ export default async function TournamentLayout({
                 name={tournament.name}
                 only="calendar"
               />
+              {scorers}
               {sponsors}
               {manage}
               <ReportButton kind="tournament" id={tournament.id} />
@@ -541,6 +548,7 @@ export default async function TournamentLayout({
             <ActionsSheet title={tournament.name} label="Tournament tools">
               {hasTeams && maySchedule && registerTeamWith("outline")}
               {auctionAction()}
+              {scorers}
               {sponsors}
               {manage}
               <ReportButton kind="tournament" id={tournament.id} />
