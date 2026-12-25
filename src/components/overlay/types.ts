@@ -194,6 +194,7 @@ export interface ProducerCommand {
   layout?: LayoutMode;
   stingType?: "four" | "six" | "wicket" | "milestone" | "free_hit";
   sponsorText?: string;
+  /** SHOW_CARD, SET_BROADCAST_VIEW: goes by itself after so long; absent: it stays. */
   durationMs?: number;
   strap?: ActiveLowerThirdStrap;
   tickerText?: string;

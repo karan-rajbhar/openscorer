@@ -74,8 +74,14 @@ export interface OverlayScene {
   sponsors: SponsorItem[];
   /** Moves on with each "next sponsor" (Stream Deck): who is shown first. */
   sponsorIndex: number;
-  /** The card the producer put up, until taken off (never beside a `view`). */
+  /** The card the producer put up (never beside a `view`). */
   card: PresentationCardType;
+  /**
+   * When that card or view goes by itself (server time, ms); null: it stays
+   * until it is taken off. Read it through {@link pictureEndsAt}: it is left
+   * as it was when nothing is up any more.
+   */
+  until: number | null;
   /** The OBS scene replays play in ("": save the clip only). */
   replayScene: string;
   /** Holding while the score is corrected (`HoldScreen`); null: on air. */
@@ -99,6 +105,7 @@ export const DEFAULT_SCENE: OverlayScene = {
   sponsors: [],
   sponsorIndex: 0,
   card: "none",
+  until: null,
   replayScene: "Replay",
   hold: null,
 };
@@ -491,9 +498,24 @@ export function snapshotsOf(v: unknown): OverlaySnapshots | null | undefined {
   return out;
 }
 
-/** The scene fields a command sets, validated; null when it sets none. */
+/** How long the producer's card or view may be asked to stay. */
+const LONGEST_PICTURE_MS = 30 * 60 * 1000;
+
+/** `durationMs` of a card or view as the time it goes; absent: it stays. */
+const untilOf = (cmd: OverlayCommandInput, now: number): number | null =>
+  typeof cmd.durationMs === "number" &&
+  Number.isFinite(cmd.durationMs) &&
+  cmd.durationMs > 0
+    ? now + clamp(Math.round(cmd.durationMs), 1000, LONGEST_PICTURE_MS)
+    : null;
+
+/**
+ * The scene fields a command sets, validated (`now`: server time in ms);
+ * null when it sets none.
+ */
 export function scenePatchOf(
   cmd: OverlayCommandInput,
+  now: number,
 ): Partial<OverlayScene> | null {
   switch (cmd.type) {
     case "SET_THEME":
@@ -551,10 +573,12 @@ export function scenePatchOf(
     case "SET_BROADCAST_VIEW":
       if (cmd.broadcastView === null) return { view: null };
       return isOneOf(VIEW_IDS, cmd.broadcastView)
-        ? { view: cmd.broadcastView, card: "none" }
+        ? { view: cmd.broadcastView, card: "none", until: untilOf(cmd, now) }
         : null;
     case "SHOW_CARD":
-      return isOneOf(CARDS, cmd.card) ? { card: cmd.card, view: null } : null;
+      return isOneOf(CARDS, cmd.card)
+        ? { card: cmd.card, view: null, until: untilOf(cmd, now) }
+        : null;
     case "HIDE_CARD":
       return { card: "none" };
     case "SET_REPLAY_SCENE": {
@@ -580,7 +604,7 @@ export function overlayPatchOf(
   now: number,
 ): OverlayStatePatch | null {
   const patch: OverlayStatePatch = {};
-  const scene = scenePatchOf(cmd);
+  const scene = scenePatchOf(cmd, now);
   if (scene) patch.scene = scene;
   switch (cmd.type) {
     case "TRIGGER_STING":
@@ -751,6 +775,7 @@ function parseScene(raw: unknown): Partial<OverlayScene> {
   if (isOneOf(CARDS, r.card)) out.card = r.card;
   // One at a time, whatever was stored before that was so.
   if (out.card && out.card !== "none") out.view = null;
+  if (typeof r.until === "number" && Number.isFinite(r.until)) out.until = r.until;
   const replayScene = text(r.replayScene, 80);
   if (replayScene !== undefined) out.replayScene = replayScene;
   if (r.hold === null || isOneOf(HOLDS, r.hold)) out.hold = r.hold;
@@ -806,6 +831,23 @@ export function automaticRules(current: AutoRules = DEFAULT_AUTO_RULES): AutoRul
         : { ...(current[id] ?? DEFAULT_AUTO_RULES[id]!), on: true },
     ]),
   );
+}
+
+/**
+ * When the producer's card or view goes by itself, in server time; null: it
+ * stays until taken off, or there is none.
+ */
+export const pictureEndsAt = (
+  scene: Pick<OverlayScene, "card" | "view" | "until">,
+): number | null =>
+  scene.card !== "none" || scene.view ? scene.until : null;
+
+/** The scene at server time `now`: a card or view whose time is up is off. */
+export function sceneAt(scene: OverlayScene, now: number): OverlayScene {
+  const ends = pictureEndsAt(scene);
+  return ends !== null && now >= ends
+    ? { ...scene, card: "none", view: null }
+    : scene;
 }
 
 /** How long an event card may be replayed after it was sent. */
