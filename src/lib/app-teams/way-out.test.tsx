@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
 import type { AppUser } from "~/lib/firebase/auth-types";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
+import { failReads, failWrites } from "~/lib/firebase/scoring/__fixtures__/failing";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { parts } from "../app-auction/__fixtures__/parts";
 
@@ -14,6 +15,7 @@ import { parts } from "../app-auction/__fixtures__/parts";
  */
 await builtinEnvironments.jsdom.setup(globalThis, {});
 const { act, cleanup, fireEvent, render } = await import("@testing-library/react");
+const { useLayoutEffect, useState } = await import("react");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 
 vi.mock("server-only", () => ({}));
@@ -44,11 +46,31 @@ const overTheLine = (actions: object) =>
   }]));
 vi.doMock("~/app/teams/actions", async () => overTheLine(await vi.importActual("~/app/teams/actions")));
 
+interface Bar { headerRight?: () => ReactNode }
+let sayOfBar: (said: Bar) => void;
+/** The bar at the top. As on a phone, what a page said of it stays there when that part of the page is gone. */
+function TopBar() {
+  const [bar, setBar] = useState<Bar>({});
+  useLayoutEffect(() => { sayOfBar = (said) => setBar((was) => ({ ...was, ...said })); }, []);
+  return <header>{bar.headerRight?.()}</header>;
+}
+function Screen({ options }: { options: Bar }) {
+  useLayoutEffect(() => sayOfBar(options));
+  return null;
+}
+/** Where they were led. `alone`: the page was opened by a link, and nothing lies under it. */
+const went: string[] = [];
+let alone = false;
+
 const APP = "../../../mobile";
 const own: Record<string, unknown> = {
   toast: { success: (words: string) => void said.push(words), error: (words: string) => void said.push(words) },
   useAuth: () => ({ user: uid ? { id: uid } : null, loading: false }),
   useLocalSearchParams: () => ({ id: "t1", tab: "squad" }),
+  useNavigation: () => ({ isFocused: () => true }),
+  router: { canGoBack: () => !alone, back: () => void went.push("back"), replace: (path: string) => void went.push(path) },
+  Stack: { Screen },
+  CouldNotLoad: ({ what, onRetry }: { what: string; onRetry: () => void }) => <button type="button" data-testid="again" onClick={onRetry}>Could not load {what}</button>,
   callAction: () => async (id: string) => (await import("~/app/teams/team-viewer")).getTeamViewer(id),
   useUserManagedClubsQuery: () => ({ data: [] }),
   useToAnswer: () => ({ data: [] }),
@@ -69,12 +91,13 @@ for (const file of [
   "@/follow/follow-button", "@/invite/invited", "@/links/calendar", "@/reports/report-view", "@/search/items", "@/search/opened", "@/teams/team-head", "@/teams/team-record", "@/teams/team-stats",
   "~/app/clubs/club-teams", "~/lib/auth", "~/lib/hooks/useMatchQueries",
 ]) vi.doMock(file, () => all);
-for (const file of ["data/list-query", "data/team", "data/use-act", "teams/name-form", "teams/squad", "teams/team", "teams/team-sheet", "ui/detail"]) vi.doMock(`@/${file}`, () => vi.importActual(`${APP}/src/${file}`));
+for (const file of ["data/list-query", "data/team", "data/use-act", "teams/name-form", "teams/squad", "teams/team", "teams/team-sheet", "ui/detail", "ui/load-state"]) vi.doMock(`@/${file}`, () => vi.importActual(`${APP}/src/${file}`));
 for (const name of ["react", "zustand/esm/index.mjs"]) vi.doMock(`${APP}/node_modules/${name}`, () => vi.importActual(name.split("/")[0]!));
 const { default: TeamPage } = (await import(`${APP}/src/app/teams/[id]` as string)) as { default: ComponentType };
 
 beforeEach(() => {
-  said.length = 0;
+  said.length = went.length = 0;
+  alone = false;
   line = "up";
   const people = ["maker", "cap", "bat", "sec"];
   ds = new MemoryDataSource({
@@ -97,7 +120,7 @@ const then = async <T,>(work: () => T): Promise<T> => {
 async function look(who: string | null) {
   uid = who;
   queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const page = await then(() => render(<QueryClientProvider client={queries}><TeamPage /></QueryClientProvider>));
+  const page = await then(() => render(<QueryClientProvider client={queries}><TopBar /><TeamPage /></QueryClientProvider>));
   const find = (id: string) => page.queryByTestId(id);
   const tap = (id: string) => then(() => fireEvent.click(find(id) ?? page.getByText(id)));
   return { find, tap, text: () => page.container.textContent, more: () => tap("More for this team") };
@@ -169,5 +192,105 @@ describe("leaving a team", () => {
       expect(other.find("Share the team")).not.toBeNull();
       expect(other.find("Leave the team")).toBeNull();
     }
+  });
+});
+
+describe("deleting a team", () => {
+  const PLAYED = "It is in 2 matches. A team that has played stays.";
+  const match = (id: string, status: string) => ({ id, status, team1_id: "t1", team2_id: "t2" });
+  /** Said a moment later, once its page has slid away: until then the page sends nothing else. */
+  const isSaid = () => vi.waitFor(() => expect(said.at(-1)).toBe("Lions is deleted"), 2000);
+
+  it.each(["maker", "sec"])("is asked once nothing needs it, by %s who made it or runs its club, and leads away from its page", async (who) => {
+    const { find, tap, text, more } = await look(who);
+    await more();
+    await tap("Delete the team");
+    expect(text()).toContain("This removes Lions with its squad and its photo, and players without an account who are in no other team and in no match. It cannot be undone.");
+    await tap("Keep it");
+    expect(find("sheet")).toBeNull();
+    expect(ds.all("teams")).toHaveLength(1);
+    await more();
+    await tap("Delete the team");
+    await tap("delete-team");
+    expect(ds.all("teams")).toEqual([]);
+    expect(ds.all("team_players")).toEqual([]);
+    expect(find("sheet")).toBeNull();
+    expect(went).toEqual(["back"]);
+    // Not read again before the page has slid away: it would say that there is no such team.
+    expect(text()).toContain("Lions");
+    await isSaid();
+  });
+
+  it("leads to its club when the page was opened by a link", async () => {
+    alone = true;
+    const { tap, more } = await look("maker");
+    await more();
+    await tap("Delete the team");
+    await tap("delete-team");
+    expect(went).toEqual(["/clubs/c1"]);
+    await isSaid();
+  });
+
+  it("says what needs it before anything is asked, each time anew", async () => {
+    await ds.insert("matches", [match("m1", "completed"), match("m2", "scheduled")]);
+    const { find, tap, text, more } = await look("maker");
+    await more();
+    await tap("Delete the team");
+    expect(text()).toContain(PLAYED);
+    expect(find("delete-team")).toBeNull();
+    await tap("Back");
+    for (const id of ["m1", "m2"]) await ds.delete("matches", id);
+    await tap("Delete the team");
+    expect(find("delete-team")).not.toBeNull();
+    // Made on another phone while they thought about it.
+    await ds.insert("matches", [match("m1", "live"), match("m2", "scheduled")]);
+    await tap("delete-team");
+    expect(said).toEqual([PLAYED]);
+    expect(went).toEqual([]);
+    expect(ds.all("teams")).toHaveLength(1);
+  });
+
+  it("waits for a signal, and finishes what stopped half way", async () => {
+    const { find, tap, text, more } = await look("maker");
+    await more();
+    line = "down";
+    await tap("Delete the team");
+    expect(text()).toContain("Could not load its matches");
+    expect(find("delete-team")).toBeNull();
+    line = "up";
+    failReads(ds, "matches");
+    await tap("again");
+    expect(find("delete-team")).toBeNull();
+    await tap("again");
+    line = "down";
+    await tap("delete-team");
+    expect(said).toEqual([NETWORK_ERROR_MESSAGE]);
+    line = "up";
+    failWrites(ds, "teams");
+    await tap("delete-team");
+    expect(said[1]).toContain("Delete it again to finish.");
+    await tap("delete-team");
+    expect(ds.all("teams")).toEqual([]);
+    expect(went).toEqual(["back"]);
+    await isSaid();
+  });
+
+  it("is there for nobody else: not for its captain", async () => {
+    for (const who of ["cap", "bat", "visitor", null]) {
+      const { find, more } = await look(who);
+      await more();
+      expect(find("Share the team")).not.toBeNull();
+      expect(find("Delete the team")).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("leaves a page that lies open somewhere else without buttons that do nothing", async () => {
+    const { find, text } = await look("cap");
+    expect(find("More for this team")).not.toBeNull();
+    await ds.delete("teams", "t1");
+    await then(() => queries.invalidateQueries());
+    expect(text()).toContain("This team does not exist It may have been removed.");
+    expect(find("More for this team")).toBeNull();
   });
 });

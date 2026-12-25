@@ -235,7 +235,7 @@ Two parts the club and tournament pages share.
 
 ## Making something on a weak signal
 
-An action is given up after 30 seconds, and what it asked for may be there all the same. Nobody can delete a second team or club. So:
+An action is given up after 30 seconds, and what it asked for may be there all the same. A team or a club made twice has its matches in two places, and nobody can delete a club. So:
 
 - **One request makes one thing.** A new team, club, tournament, match or player goes with a request id (`data/one-request.ts`), and with the same one when it is asked for again after a lost answer. The server knows it (`src/lib/made-once.ts`). A season and an honour go without one: the server refuses the same one again, and says that it is there.
 - **What is changed between two tries**: a form for a team, a club or a tournament stays one request, and what the first try may have made gets the new words (`data/use-making.ts`). In a sheet each name is a request of its own. A match with something changed is another match: one too many can be deleted.
@@ -256,7 +256,9 @@ The pages are `app/clubs` and `app/teams`; their parts `mobile/src/clubs` and `m
 - **Matches** (`data/match-pages.ts`, for clubs and teams): a team is on either side of a match and no query asks for both. Each side is read by itself, and what is older than the side read least far waits. The first page reads on until five matches are over, for the form. A fixture hours past its time stands with the results. An old season is looked for back to its first day.
 - **A list of matches that was read on stays as it is** when the app comes back: ten pages would be read again each time. Pulled down, it begins again with its first page (`readAgain`). Its key begins with "matches", as what changes under "app" (a member, a player, a season) changes no match.
 - **A squad** is read with its team, from the team's own document: two reads, not two for each player. Behind the "⋯" it goes to the group as a message with the names, or as a picture (`teams/squad-picture.tsx`).
-- **Leaving a team** is the last row behind its "⋯", for who is in the squad. Before it is done it says who still runs the team: who made it or runs its club does (`owns` of `getTeamViewer`), its captain no longer.
+- **Leaving a team** is at the end behind its "⋯", for who is in the squad. Before it is done it says who still runs the team: who made it or runs its club does (`owns` of `getTeamViewer`), its captain no longer.
+- **Deleting a team** is below it, for `owns` only (`teams/delete-team.tsx`). The sheet asks the server first what needs the team: a match, a tournament, an auction. If something does it says so and asks nothing. The page slides away before the lists are read again, or it would say that there is no such team.
+- **A page of something that was deleted** says so once it is read again, without the star and the "⋯" it had. Options given to `Stack.Screen` stay when that part of the page is gone, so `Detail` (`ui/detail.tsx`) takes them away.
 - **The lists of what one runs** are the site's, with keys of their own: `userManagedClubs`, `myClubs`, `matchWizardData`, `matchWizardScope`. Whoever makes or changes a club or a team has them read again, or it is missing there for five minutes. After a name or a picture was changed that is `readNamesAgain` (`data/list-query.ts`): the match from which somebody came here lies open under the page, and would keep the old one.
 - **A team's record** is counted by the database until all its matches are read. If that fails it says "Last 20 matches", never a part as if it were all.
 - **The lists** (`clubs/directory.tsx`): one's own on top, then all by name, page by page. A search asks the database, so "Nothing found" is true. `?q=` fills it in.

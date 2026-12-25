@@ -1,5 +1,5 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import { useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";
 import { useEffect, type ReactNode } from "react";
 import type { Item } from "@/search/items";
@@ -27,6 +27,8 @@ export function Detail<D>({ query, what, icon, whole = false, asItem, children }
   if (whole && query.data) return children(query.data);
   return (
     <Screen refreshControl={pull}>
+      {/* What stood there was for the thing that is gone, and stays by itself. */}
+      {state === "missing" ? <Stack.Screen options={{ headerRight: undefined }} /> : null}
       {query.data ? children(query.data)
         : state === "loading" ? <><Bone height={76} /><Bone height={150} /><Bone height={150} /></>
         : state === "failed" ? <CouldNotLoad what={what} error={query.error} onRetry={() => void query.refetch()} />

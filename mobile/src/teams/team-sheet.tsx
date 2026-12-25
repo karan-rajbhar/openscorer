@@ -8,6 +8,7 @@ import type { ClaimToAnswer } from "~/lib/claims/types";
 import { formatPlayerRole } from "~/lib/cricket";
 import { leaveNote } from "~/lib/team-way-out";
 import { useAddPlayers } from "./add-players";
+import { DeleteTeam } from "./delete-team";
 import { FindKeeper, MergePlayers, type Person } from "./merge-player";
 import { ClaimProfile, CorrectName, DropPlayer, nameOf, PlayerMenu } from "./player-views";
 import { SquadPicture } from "./squad-picture";
@@ -15,7 +16,7 @@ import { LeaveClub, LeaveTeam, MoveClub, TeamMenu } from "./team-menu";
 
 /** What a team's sheet shows. */
 export type TeamView =
-  | { at: "menu" | "picture" | "add" | "club" | "leave-club" | "leave" }
+  | { at: "menu" | "picture" | "add" | "club" | "leave-club" | "leave" | "delete" }
   | { at: "player" | "name" | "drop-player" | "claim"; player: SquadPlayer }
   /** The first is asked about, the others after it. */
   | { at: "answer"; claims: ClaimToAnswer[] }
@@ -41,6 +42,7 @@ function shownOf(view: TeamView, p: ViewProps, add: Pick<Shown, "body" | "footer
     case "club": return { title: "Which club?", body: <MoveClub {...p} /> };
     case "leave-club": return { title: `Take ${team.name} out of ${team.club?.name ?? "its club"}?`, note: "Its squad and matches stay as they are. It is no longer among the club's teams, until one of its admins adds it again.", body: <LeaveClub {...p} /> };
     case "leave": return { title: `Leave ${team.name}?`, note: leaveNote(p.viewer), body: <LeaveTeam {...p} /> };
+    case "delete": return { title: "Delete the team", note: team.name, body: <DeleteTeam {...p} /> };
     case "player": return { title: nameOf(view.player), note: formatPlayerRole(view.player.role_in_team), body: <PlayerMenu {...p} player={view.player} /> };
     case "name": return { title: "Correct the name", note: nameOf(view.player), body: <CorrectName {...p} player={view.player} /> };
     case "drop-player": return { title: `Remove ${nameOf(view.player)} from the squad?`, note: "Their past matches stay.", body: <DropPlayer {...p} player={view.player} /> };
