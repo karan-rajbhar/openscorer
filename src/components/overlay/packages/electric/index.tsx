@@ -8,6 +8,7 @@ import { electricVars } from "./colour";
 import { Event } from "./event";
 import { Opener } from "./opener";
 import { PARTS } from "./parts";
+import { FACES } from "./parts/faces";
 import { SponsorCorner, Ticker } from "./sponsor";
 
 const mona = Mona_Sans({ subsets: ["latin", "latin-ext"], style: ["normal", "italic"], axes: ["wdth"], display: "swap", preload: false, variable: "--electric-font" });
@@ -22,6 +23,6 @@ export const ELECTRIC: BroadcastPackage = {
   vars: electricVars,
   fonts: packageFonts({ display: mona }, "'Arial Narrow', sans-serif"),
   // What is not drawn yet is plain.
-  parts: { ...base.parts!, ...PARTS },
+  parts: { ...base.parts!, ...PARTS, ...FACES },
   elements: { ...base.elements, scoreBug: ScoreBar, sting: Event, matchIntro: Opener, sponsors: SponsorCorner, ticker: Ticker },
 };
