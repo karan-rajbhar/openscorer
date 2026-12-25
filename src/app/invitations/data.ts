@@ -4,6 +4,11 @@ import type { InvitationsRow, SourceName } from "~/lib/firebase/types";
 /** Most invites a user sees on /invitations (newest first). */
 export const SENT_INVITES_LIMIT = 50;
 
+interface Named {
+  id: string;
+  name: string;
+}
+
 export interface SentInvite {
   id: string;
   email: string;
@@ -16,15 +21,12 @@ export interface SentInvite {
     username: string | null;
   } | null;
   scorer_matches: { id: string; title: string | null }[];
+  /** The tournaments they are to score every match of. */
+  scorer_tournaments: Named[];
   /** The match whose stream graphics they are to run. */
   stream_match: string | null;
   /** The team they are to bid for in a tournament's auction. */
   auction_team: { team: string; tournament: { id: string; name: string } } | null;
-}
-
-interface Named {
-  id: string;
-  name: string;
 }
 
 /** Rows by their id. Without an id nothing is read. */
@@ -42,8 +44,9 @@ async function rowsOf<T extends { id: string }>(
 
 /**
  * Invites `uid` sent, newest first: one indexed query (invited_by +
- * created_at desc, limited), then by id who accepted, the matches to score,
- * and the team and the tournament of an auction. Reads no more than those.
+ * created_at desc, limited), then by id who accepted, the matches and the
+ * tournaments to score, and the team and the tournament of an auction. Reads
+ * no more than those.
  */
 export async function listSentInvitations(
   db: Pick<ServerClient, "from">,
@@ -53,7 +56,7 @@ export async function listSentInvitations(
   const { data, error } = await db
     .from("invitations")
     .select(
-      "id, email, status, accepted_by, scorer_match_ids, streamer_match_ids, auction_owner_keys, created_at, updated_at",
+      "id, email, status, accepted_by, scorer_match_ids, scorer_tournament_ids, streamer_match_ids, auction_owner_keys, created_at, updated_at",
     )
     .eq("invited_by", uid)
     .order("created_at", { ascending: false })
@@ -79,7 +82,10 @@ export async function listSentInvitations(
       db,
       "tournaments",
       "id, name",
-      auctions.map((of) => of?.[0]),
+      [
+        ...auctions.map((of) => of?.[0]),
+        ...invites.flatMap((i) => i.scorer_tournament_ids ?? []),
+      ],
     ),
     rowsOf<Named>(
       db,
@@ -109,6 +115,9 @@ export async function listSentInvitations(
       : null,
     scorer_matches: (i.scorer_match_ids ?? []).map(
       (id) => matchById.get(id) ?? { id, title: null },
+    ),
+    scorer_tournaments: (i.scorer_tournament_ids ?? []).flatMap(
+      (id) => tournamentById.get(id) ?? [],
     ),
     stream_match: i.streamer_match_ids?.[0] ?? null,
     auction_team: auctionTeam(auctions[at]),

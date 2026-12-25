@@ -65,33 +65,48 @@ export async function changeMatchStreamer(
   });
 }
 
-/** The matches of an invite: those to score, or those whose graphics to run. */
-export type InviteList = "scorer_match_ids" | "streamer_match_ids";
+/**
+ * What an invite is to: matches to score, matches whose graphics to run, or
+ * tournaments to score all of (`./tournament-scorers`).
+ */
+export type InviteList =
+  | "scorer_match_ids"
+  | "streamer_match_ids"
+  | "scorer_tournament_ids";
 
 /**
- * Whether an email has a pending invite; with `matchId`, that match is in it
- * now. As the invite is then, like a match's scorers: a match taken out of it
- * meanwhile came back, or this one went into an invite that had just ended.
+ * Whether an invite still waits for its email. It says who has signed in to
+ * it before it gives them anything, and stays pending until all is given.
+ */
+export const isWaiting = (
+  invite: Pick<InvitationsRow, "status" | "accepted_by">,
+): boolean => invite.status === "pending" && !invite.accepted_by;
+
+/**
+ * Whether an email has a pending invite; with `id`, that match or tournament
+ * is in it now. As the invite is then, like a match's scorers: a match taken
+ * out of it meanwhile came back, or this one went into an invite that had
+ * just ended.
  */
 export async function addToPendingInvite(
   ds: DataSource,
   email: string,
   list: InviteList,
-  matchId?: string | null,
+  id?: string | null,
 ): Promise<boolean> {
   const pending = (
     (await ds.query("invitations", [
       { field: "email", op: "==", value: email },
     ])) as unknown as InvitationsRow[]
-  ).find((i) => i.status === "pending");
+  ).find(isWaiting);
   if (!pending) return false;
   return runScoringTransaction({ ds }, async (t) => {
     const invite = await t.doc<InvitationsRow>("invitations", pending.id);
-    if (invite?.status !== "pending") return false;
-    const matchIds = invite[list] ?? [];
-    if (matchId && !matchIds.includes(matchId)) {
+    if (!invite || !isWaiting(invite)) return false;
+    const ids = invite[list] ?? [];
+    if (id && !ids.includes(id)) {
       t.patch("invitations", invite.id, {
-        [list]: [...matchIds, matchId],
+        [list]: [...ids, id],
         updated_at: new Date().toISOString(),
       });
     }

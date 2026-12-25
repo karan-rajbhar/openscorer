@@ -88,6 +88,22 @@ describe("listSentInvitations", () => {
     expect(plain).toMatchObject({ stream_match: null, auction_team: null });
   });
 
+  it("knows which tournaments they are to score, reading each once", async () => {
+    const { ds, db } = setup();
+    await ds.insert("tournaments", [{ id: "t1", name: "Kettle Cup" }]);
+    await ds.insert("invitations", [
+      invite(20, { scorer_tournament_ids: ["t1"] }),
+      // One of them is gone.
+      invite(21, { scorer_tournament_ids: ["t1", "t2"] }),
+    ]);
+    const before = ds.billedReads;
+    const rows = await listSentInvitations(db, "me", 3);
+    const cup = { id: "t1", name: "Kettle Cup" };
+    expect(rows.map((r) => r.scorer_tournaments)).toEqual([[cup], [cup], []]);
+    // 3 invites and the 2 tournaments they name.
+    expect(ds.billedReads - before).toBe(5);
+  });
+
   it("reads only the page it shows (indexed, limited)", async () => {
     const { ds, db } = setup();
     const before = ds.billedReads;

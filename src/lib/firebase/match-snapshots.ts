@@ -5,6 +5,11 @@
  * (schema `CARRIED_SNAPSHOTS`). Kept in step by the server write hooks:
  * a match whose tournament / club changes gets new copies, and renaming a
  * tournament or club refreshes its matches.
+ *
+ * The tournament is read for it once the match is there, so this is also where
+ * a match that comes into a tournament gets those who score all its matches
+ * (`rpc/tournament-scorers.ts`): somebody put on that list, or taken off it,
+ * at the same moment is found here or by that change.
  */
 
 import type { DataSource, Doc } from "./datasource";
@@ -14,6 +19,7 @@ import {
   pickSnapshot as parentSnapshot,
 } from "./derive.mjs";
 import type { WriteEvent } from "./query-builder";
+import { beginWithScorers } from "./rpc/tournament-scorers";
 
 /**
  * Server write hook. Never throws; a failure leaves the old copy (the
@@ -28,17 +34,20 @@ export async function syncMatchParentSnapshots(
     if (!after) return;
     if (table === "matches") {
       const patch: Record<string, unknown> = {};
+      let cup: Doc | null = null;
       for (const s of SPECS) {
         const id = after[s.local];
         const snap = after[s.field] as Doc | null | undefined;
         const want = typeof id === "string" && id ? id : null;
         if ((snap?.id ?? null) === want && s.field in after) continue;
-        patch[s.field] = want
-          ? parentSnapshot(await ds.getById(s.table, want), s.columns)
-          : null;
+        const parent = want ? await ds.getById(s.table, want) : null;
+        patch[s.field] = parentSnapshot(parent, s.columns);
+        if (s.table === "tournaments") cup = parent;
       }
       if (Object.keys(patch).length)
         await ds.update("matches", after.id, patch);
+      if (cup && before?.tournament_id !== after.tournament_id)
+        await beginWithScorers(ds, after, cup);
       return;
     }
     const spec = SPECS.find((s) => s.table === table);

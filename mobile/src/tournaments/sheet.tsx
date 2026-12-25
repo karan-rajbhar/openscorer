@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, CircleCheckBig, Flag, Gavel, Handshake, Pencil, Plus, RotateCcw, Share2, Swords, Trash2, UserPlus, type LucideIcon } from "lucide-react-native";
+import { CalendarPlus, CircleCheckBig, Flag, Gavel, Handshake, Pencil, Plus, RotateCcw, Share2, Swords, Trash2, UserPen, UserPlus, type LucideIcon } from "lucide-react-native";
 import { router, useNavigation } from "expo-router";
 import type { ReactNode } from "react";
 import { toast } from "@/bridge/toast";
@@ -21,6 +21,7 @@ import { AddTeamsView } from "./add-teams";
 import { FixturesView, MoveView, RoundView } from "./make-matches";
 import { roundTitle, teamsIn } from "./page";
 import { fixturesToMake, stillToMeet } from "./rounds";
+import { ScorersView } from "./scorers";
 import { useSend } from "./send";
 import { shareTournament } from "./share";
 import { nameOf, NO_GROUP, tablesOf } from "./table";
@@ -28,7 +29,7 @@ import { ChancesView, TablePictureView } from "./table-views";
 import { TeamView } from "./team-view";
 
 /** What the sheet shows: a page of it, a team of the table, a match to be moved, or a report. */
-export type SheetView = "menu" | "add" | "fixtures" | "round" | "close" | "delete" | "chances" | "picture" | { team: string } | { move: string } | ReportStep;
+export type SheetView = "menu" | "add" | "scorers" | "fixtures" | "round" | "close" | "delete" | "chances" | "picture" | { team: string } | { move: string } | ReportStep;
 
 interface SheetOf {
   open: boolean;
@@ -42,7 +43,7 @@ interface SheetOf {
 /** All that opens over a tournament's page: one sheet, as a phone will not open a second while the first closes. */
 export function TournamentSheet({ open, onClose, ...of }: SheetOf) {
   const { title, note, body } = shown({ ...of, onClose });
-  return <Sheet open={open && body !== null} onClose={onClose} tall={of.view === "add"} title={title} note={note}>{body}</Sheet>;
+  return <Sheet open={open && body !== null} onClose={onClose} tall={of.view === "add" || of.view === "scorers"} title={title} note={note}>{body}</Sheet>;
 }
 
 /** No body: what it was about is gone, or no longer to be changed (a match that has begun). */
@@ -67,6 +68,7 @@ function shown({ view, onView, onClose, d, viewer }: Omit<SheetOf, "open">): { t
   switch (view) {
     case "menu": return { title: d.tournament.name, body: <Menu d={d} viewer={viewer} onView={onView} onClose={onClose} /> };
     case "add": return { title: viewer.organiser ? "Add teams" : "Register a team", body: <AddTeamsView d={d} viewer={viewer} /> };
+    case "scorers": return { title: "Scorers", body: <ScorersView tournament={d.tournament} /> };
     case "fixtures": return { title: "Make the matches", body: <FixturesView d={d} onClose={onClose} /> };
     case "round": return { title: roundTitle(d), body: <RoundView d={d} onClose={onClose} /> };
     case "chances": return { title: "Who can still qualify", body: <ChancesView d={d} /> };
@@ -117,6 +119,7 @@ function Menu({ d, viewer, onView, onClose }: Omit<SheetOf, "open" | "view">) {
       {organiser ? (
         <List>
           {row(Pencil, "Edit details", leave(() => go(`/tournaments/edit?id=${t.id}`)))}
+          {row(UserPen, "Scorers", () => onView("scorers"), "They score every match")}
           {row(Handshake, "Sponsors", leave(() => go(`/sponsors/tournament/${t.id}`)))}
           {over
             ? <Row icon={RotateCcw} title="Open it again" note="For more teams and matches" disabled={busy !== null} onPress={reopen} />

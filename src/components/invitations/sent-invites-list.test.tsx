@@ -24,6 +24,7 @@ const pending: SentInvite = {
   updated_at: null,
   accepted_by: null,
   scorer_matches: [],
+  scorer_tournaments: [],
   stream_match: null,
   auction_team: null,
 };
@@ -54,6 +55,17 @@ describe("SentInvitesList (N36)", () => {
     const message = screen.getByLabelText<HTMLTextAreaElement>("Invite message").value;
     expect(message).toContain(`Asha Rao invited you ${what}`);
     expect(message).toContain(`${page}invite=sam@example.com`);
+  });
+
+  it("sends an invite to score a tournament again with its page, and says that it is to that", () => {
+    const cup = { id: "t1", name: "Kettle Cup" };
+    render(<SentInvitesList invites={[{ ...pending, scorer_tournaments: [cup] }]} inviterName="Asha Rao" />);
+    expect(screen.getByText(/^Scorer for/)).toHaveTextContent("Scorer for Kettle Cup");
+    expect(screen.getByRole("link", { name: "Kettle Cup" })).toHaveAttribute("href", "/tournaments/t1");
+    fireEvent.click(screen.getByRole("button", { name: "Send message again" }));
+    const message = screen.getByLabelText<HTMLTextAreaElement>("Invite message").value;
+    expect(message).toContain("Asha Rao asks you to score Kettle Cup");
+    expect(message).toContain("/tournaments/t1?invite=sam@example.com");
   });
 
   it("offers an invite from the empty list, under an h2", () => {
