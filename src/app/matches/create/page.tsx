@@ -1,6 +1,7 @@
 "use client";
 
 import { ScreenBar } from "~/components/ds/screen";
+import { CouldNotLoad } from "~/components/ui/could-not-load";
 import { SignInRequired } from "~/components/ui/sign-in-required";
 import {
   useId,
@@ -30,6 +31,7 @@ import { PageContainer } from "~/components/layout/page";
 import { useAuth } from "~/lib/auth";
 import {
   useClubRecordsQuery,
+  useMatchBeforeQuery,
   useMatchWizardDataQuery,
   useMatchWizardScopeQuery,
   useTournamentRegistrationsQuery,
@@ -43,6 +45,7 @@ import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { teammatesOf } from "~/lib/player-search";
 import type { MatchFormat } from "../types";
 import {
+  beforeWords,
   defaultTitle,
   fieldError,
   FORMAT_PRESETS,
@@ -50,11 +53,15 @@ import {
   LIMITS,
   loadSetup,
   looksLikeOutsideOpponent,
+  mayPlayForClub,
   saveSetup,
+  setupAfter,
   setupBlocker,
+  sidesAfter,
   teamGroups,
   TEST_DAYS_DEFAULT,
   tournamentRules,
+  type MatchBefore,
   type SetupTeam,
   type TournamentRulesSource,
 } from "./match-setup";
@@ -78,7 +85,14 @@ interface ClubOption {
 /** A full side: below this the form offers to add players inline. */
 const FULL_SQUAD = 11;
 
-function MatchSetupForm({ userId }: { userId: string }) {
+/** `before`: the match this one goes by ("Play again"), if any. */
+function MatchSetupForm({
+  userId,
+  before,
+}: {
+  userId: string;
+  before?: MatchBefore | null;
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const urlTournamentId = searchParams.get("tournamentId") ?? "";
@@ -102,7 +116,7 @@ function MatchSetupForm({ userId }: { userId: string }) {
 
   // Mounted only on the client (after auth resolves), so reading
   // localStorage in the initializer cannot cause a hydration mismatch.
-  const [stored] = useState(loadSetup);
+  const [stored] = useState(() => setupAfter(before, loadSetup()));
   const [team1Id, setTeam1Id] = useState(stored.lastTeam1Id);
   const [team2Id, setTeam2Id] = useState("");
   const [matchFormat, setMatchFormat] = useState<MatchFormat>(
@@ -128,11 +142,11 @@ function MatchSetupForm({ userId }: { userId: string }) {
   const [when, setWhen] = useState<"now" | "later">("now");
   const [scheduledAt, setScheduledAt] = useState("");
   const [title, setTitle] = useState("");
-  const [venue, setVenue] = useState("");
+  const [venue, setVenue] = useState(before?.venue ?? "");
   const [umpire1, setUmpire1] = useState("");
   const [umpire2, setUmpire2] = useState("");
   const [tournamentId, setTournamentId] = useState(urlTournamentId);
-  const [clubId, setClubId] = useState(urlClubId);
+  const [clubId, setClubId] = useState(urlClubId || (before?.club_id ?? ""));
   const [moreOpen, setMoreOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -167,7 +181,7 @@ function MatchSetupForm({ userId }: { userId: string }) {
   );
 
   // The selected tournament's and club's teams, and those documents.
-  const { data: scopeData } = useMatchWizardScopeQuery({
+  const { data: scopeData, isLoading: scopeLoading } = useMatchWizardScopeQuery({
     tournamentId,
     clubId,
     tournamentTeamIds: [...tournamentTeamIds],
@@ -274,6 +288,25 @@ function MatchSetupForm({ userId }: { userId: string }) {
   );
   const eligible1 = new Set(groups.team1.flatMap((g) => g.teams.map((t) => t.id)));
   const eligible2 = new Set(groups.team2.flatMap((g) => g.teams.map((t) => t.id)));
+  // The match before: both its teams, once it is known which may be chosen,
+  // and its club only for someone who may put a match in it.
+  const [again, setAgain] = useState(before);
+  if (again && wizardData && !wizardData.error && !scopeLoading) {
+    const sides = sidesAfter(again, eligible1, eligible2);
+    const first = teams.find((t) => t.id === sides.team1Id);
+    if (clubId && !mayPlayForClub(clubId, first, clubAdminIds)) {
+      // Asked once more, now that other teams may be chosen.
+      setClubId("");
+    } else {
+      setAgain(null);
+      setTeam1Id(sides.team1Id);
+      setTeam2Id(sides.team2Id);
+      setSideChoice({
+        key: `${clubId}:${sides.team1Id}:${sides.team2Id}`,
+        side: sides.clubSide,
+      });
+    }
+  }
   // A remembered team only counts while it is still eligible.
   const effectiveTeam1 = eligible1.has(team1Id) ? team1Id : "";
   const team1 = teams.find((t) => t.id === effectiveTeam1);
@@ -343,7 +376,8 @@ function MatchSetupForm({ userId }: { userId: string }) {
   const oversLimit = isTest ? null : oversNum;
   const wicketsNum = Number(wickets);
   const ballsNum = Number(ballsPerOver);
-  const teamsLoading = wizardLoading && teams.length === 0;
+  const teamsLoading =
+    (wizardLoading && teams.length === 0) || Boolean(again && scopeLoading);
   const loadError =
     (wizardQueryError instanceof Error ? wizardQueryError.message : null) ||
     wizardData?.error ||
@@ -466,6 +500,12 @@ function MatchSetupForm({ userId }: { userId: string }) {
         wideCountsAsBallFaced,
         wideRunsToBatsman,
         noballExtrasToBatsman,
+        // No fields here: as the match before had them, if there is one.
+        lastManStands: stored.lastManStands,
+        goldenBall: stored.goldenBall,
+        maxBallsPerOver: stored.maxBallsPerOver,
+        freeHit: stored.freeHit,
+        noBallCountsAsBallFaced: stored.noBallCountsAsBallFaced,
         team1Id: effectiveTeam1,
         team2Id,
         venue: venue.trim() || undefined,
@@ -540,6 +580,11 @@ function MatchSetupForm({ userId }: { userId: string }) {
       {context && (
         <p className="mt-2 text-center text-sm text-muted-foreground">
           For {context}
+        </p>
+      )}
+      {before && !again && (
+        <p className="mt-2 text-center text-sm text-muted-foreground">
+          {beforeWords(before, [effectiveTeam1, team2Id])}
         </p>
       )}
 
@@ -1055,6 +1100,7 @@ const subscribeNever = () => () => {};
 
 function CreateMatchGate() {
   const { user, loading } = useAuth();
+  const before = useMatchBeforeQuery(useSearchParams().get("again"));
   // The form reads the last setup from localStorage as it mounts, so it is
   // drawn in the browser only: a signed-in visitor's page is rendered on the
   // server too, which knows no last setup (a Test there would not match).
@@ -1063,7 +1109,7 @@ function CreateMatchGate() {
     () => true,
     () => false,
   );
-  if (loading || (user && !inBrowser)) {
+  if (loading || (user && (!inBrowser || before.isLoading))) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center" role="status">
         <Loader2 className="h-8 w-8 shrink-0 animate-spin text-link" aria-hidden="true" />
@@ -1079,7 +1125,26 @@ function CreateMatchGate() {
       />
     );
   }
-  return <MatchSetupForm userId={user.id} />;
+  if (before.error) {
+    return (
+      <PageContainer size="form" stack={false}>
+        <ScreenBar backHref="/matches" title="New match" />
+        <CouldNotLoad
+          what="the last match"
+          onRetry={() => void before.refetch()}
+          className="mt-5"
+        />
+      </PageContainer>
+    );
+  }
+  // By the match it goes by: without a signal that comes later than the form.
+  return (
+    <MatchSetupForm
+      key={before.data?.id}
+      userId={user.id}
+      before={before.data}
+    />
+  );
 }
 
 /** Each id once, the first copy kept. */

@@ -13,27 +13,34 @@ import { Tiles } from "@/scoring/ball-sheets";
 import { Button } from "@/ui/button";
 import { Dock } from "@/ui/dock";
 import { List, Row, SectionTitle } from "@/ui/list";
+import { loadState } from "@/ui/load-state";
 import { Screen } from "@/ui/screen";
 import { Bone, CouldNotLoad } from "@/ui/states";
 import { T } from "@/ui/text";
 import { radius } from "@/ui/theme";
+import { beforeWords, type MatchBefore } from "~/app/matches/create/match-setup";
 import { useAuth } from "~/lib/auth";
+import { useMatchBeforeQuery } from "~/lib/hooks/useMatchQueries";
 
 /**
  * Two teams and the overs: that is a match. It begins as the last one was, so
  * the same two teams again are two taps. The rest is in one quiet row. Opened
- * from a tournament or a club (`?tournamentId=`, `?clubId=`), it is for that.
+ * from a tournament or a club (`?tournamentId=`, `?clubId=`), it is for that;
+ * from a finished match (`?again=`), it is that one again.
  */
 export default function NewMatch() {
   const { user, loading } = useAuth();
-  const asked = useLocalSearchParams<{ tournamentId?: string; clubId?: string }>();
+  const asked = useLocalSearchParams<{ tournamentId?: string; clubId?: string; again?: string }>();
+  const before = useMatchBeforeQuery(asked.again);
+  const state = asked.again ? loadState(before) : "missing";
   if (!loading && !user) return <Redirect href="/sign-in" />;
-  if (!user) return <Screen><Bone height={160} round={radius.lg} /><Bone height={200} round={radius.lg} /></Screen>;
-  return <Form key={`${asked.tournamentId} ${asked.clubId}`} uid={user.id} asked={asked} />;
+  if (state === "failed") return <Screen><CouldNotLoad what="the last match" error={before.error} onRetry={() => void before.refetch()} /></Screen>;
+  if (!user || state === "loading") return <Screen><Bone height={160} round={radius.lg} /><Bone height={200} round={radius.lg} /></Screen>;
+  return <Form key={`${asked.tournamentId} ${asked.clubId} ${asked.again}`} uid={user.id} asked={asked} before={before.data} />;
 }
 
-function Form({ uid, asked }: { uid: string; asked: { tournamentId?: string; clubId?: string } }) {
-  const m = useNewMatch(uid, asked);
+function Form({ uid, asked, before }: { uid: string; asked: { tournamentId?: string; clubId?: string }; before?: MatchBefore | null }) {
+  const m = useNewMatch(uid, asked, before);
   const [sheet, setSheet] = useState<null | "team" | "players" | "overs" | "details">(null);
   const [side, setSide] = useState<Side>(1);
   const { 1: team1, 2: team2 } = m.sides;
@@ -55,6 +62,7 @@ function Form({ uid, asked }: { uid: string; asked: { tournamentId?: string; clu
     <>
       <Screen contentContainerStyle={{ paddingBottom: 16 }}>
         {m.tournament || m.club ? <T v="small" c="muted">{`For ${(m.tournament ?? m.club)?.name}${m.club && only ? `. Only the stats of ${only} count for it.` : ""}`}</T> : null}
+        {before && m.ready ? <T v="small" c="muted">{beforeWords(before, [team1?.id, team2?.id])}</T> : null}
         {m.trouble ? <CouldNotLoad what="your teams" error={m.trouble} onRetry={m.retry} /> : <Sides m={m} onTeam={(n) => show("team", n)} onPlayers={(n) => show("players", n)} />}
         <Overs m={m} onOther={() => show("overs")} />
         <List><Row testID="details" icon={SlidersHorizontal} {...detailWords(m.rules, m.details)} onPress={() => show("details")} /></List>

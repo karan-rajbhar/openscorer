@@ -68,6 +68,17 @@ describe("createMatch", () => {
     });
   });
 
+  it("stores the rules that a match before had switched off or on", async () => {
+    const made = async (more: object) =>
+      ds.getById("matches", (await createMatch({ ...base, ...more })).data!.id as string);
+    expect(
+      await made({ freeHit: false, noBallCountsAsBallFaced: false, maxBallsPerOver: 8, lastManStands: true }),
+    ).toMatchObject({ free_hit: false, noball_counts_as_ball_faced: false, max_balls_per_over: 8, last_man_stands: true });
+    // Not said, they are on: nothing is stored that says otherwise.
+    expect(await made({})).toMatchObject({ free_hit: null, noball_counts_as_ball_faced: null });
+    expect((await createMatch({ ...base, freeHit: "no" as never })).error).toMatch(/free hit/);
+  });
+
   it("keeps a title the user typed", async () => {
     const res = await createMatch({ ...base, title: "  Final  " });
     const match = await ds.getById("matches", res.data!.id as string);

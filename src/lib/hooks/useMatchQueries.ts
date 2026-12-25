@@ -24,6 +24,7 @@ import {
   offerAddToClub,
 } from "~/app/matches/club-data";
 import {
+  fetchMatchBefore,
   fetchWizardBase,
   fetchWizardScope,
   hasClubRecords,
@@ -127,6 +128,16 @@ export function useMatchWizardScopeQuery(scope: WizardScope) {
     ),
     staleTime: 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
+  });
+}
+
+/** The match a new one goes by ("Play again", `fetchMatchBefore`), read once. */
+export function useMatchBeforeQuery(matchId?: string | null) {
+  return useQuery({
+    queryKey: ["matchBefore", matchId ?? ""],
+    queryFn: () => fetchMatchBefore(createClient(), matchId!),
+    enabled: Boolean(matchId),
+    staleTime: Infinity,
   });
 }
 

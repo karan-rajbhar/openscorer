@@ -362,6 +362,8 @@ export async function createMatch(sent: MatchFormData, requestId?: string) {
         wide_counts_as_ball_faced: formData.wideCountsAsBallFaced ?? false,
         wide_runs_to_batsman: formData.wideRunsToBatsman ?? false,
         noball_extras_to_batsman: formData.noballExtrasToBatsman ?? false,
+        free_hit: formData.freeHit ?? null,
+        noball_counts_as_ball_faced: formData.noBallCountsAsBallFaced ?? null,
         team1_id: formData.team1Id,
         team2_id: formData.team2Id,
         team1_snapshot: teamSnapshot(team1),

@@ -75,6 +75,8 @@ const rules = {
   wideCountsAsBallFaced: optional(yesNo("wides as balls faced")),
   wideRunsToBatsman: optional(yesNo("wides to the batter")),
   noballExtrasToBatsman: optional(yesNo("no-balls to the batter")),
+  freeHit: optional(yesNo("free hit")),
+  noBallCountsAsBallFaced: optional(yesNo("no-balls as balls faced")),
   clubSide: optional(
     z.enum(["both", "team1", "team2"], {
       error: "Choose which side plays for the club",
@@ -125,8 +127,6 @@ export const matchSettingsInput = z.object({
   oversPerInnings: optional(overs),
   // Null: not set. A target's own rule (`isTargetRuns`) is the action's.
   targetRuns: z.number({ error: "The target must be at least 1 run" }).nullish(),
-  freeHit: optional(yesNo("free hit")),
-  noBallCountsAsBallFaced: optional(yesNo("no-balls as balls faced")),
 } satisfies Fields<MatchSettingsUpdate>, NOTHING_SENT);
 
 const cleared = <T extends z.ZodType<string>>(schema: T) =>

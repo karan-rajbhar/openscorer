@@ -6,7 +6,7 @@ import { noteRuns } from "@/claims/kept";
 import { requestIds } from "@/data/one-request";
 import { useGoOn } from "@/data/use-making";
 import { useSending } from "@/data/use-sending";
-import { loadSetup, looksLikeOutsideOpponent, mayPlayForClub, saveSetup, setupBlocker, type SetupTeam } from "~/app/matches/create/match-setup";
+import { loadSetup, looksLikeOutsideOpponent, mayPlayForClub, saveSetup, setupAfter, setupBlocker, sidesAfter, type MatchBefore, type SetupTeam } from "~/app/matches/create/match-setup";
 import { createMatch } from "~/app/matches/mutations";
 import { createTeamQuick } from "~/app/teams/actions";
 import { createTournamentTeam } from "~/app/tournaments/actions";
@@ -27,17 +27,18 @@ const each = <V extends { id: string }>(...lists: (readonly V[] | undefined)[]):
 
 /**
  * A match being put together: what is chosen, what may be, and what is still
- * missing. It begins as the last one was. Everything is kept until the match
- * is there, whatever the signal does meanwhile.
+ * missing. It begins as the last one was, or as the one it goes by (`before`:
+ * "Play again"). Everything is kept until the match is there, whatever the
+ * signal does meanwhile.
  */
-export function useNewMatch(uid: string, asked: { tournamentId?: string; clubId?: string }) {
+export function useNewMatch(uid: string, asked: { tournamentId?: string; clubId?: string }, before?: MatchBefore | null) {
   const queries = useQueryClient();
   const online = useOnline();
-  const [{ recentTeamIds, lastTeam1Id, ...last }] = useState(loadSetup);
+  const [{ recentTeamIds, lastTeam1Id, ...last }] = useState(() => setupAfter(before, loadSetup()));
   const [rules, setRules] = useState<Rules>(last);
-  const [details, setDetails] = useState(NOTHING_SET);
+  const [details, setDetails] = useState({ ...NOTHING_SET, venue: before?.venue ?? "" });
   const [tournamentId, setTournamentId] = useState(asked.tournamentId ?? "");
-  const [askedClub, setAskedClub] = useState(asked.clubId ?? "");
+  const [askedClub, setAskedClub] = useState(asked.clubId ?? before?.club_id ?? "");
   // For a club, last time's team may be another's: it is offered, not filled in.
   const [ids, setIds] = useState<Record<Side, string>>({ 1: asked.clubId ? "" : lastTeam1Id, 2: "" });
   /** Teams made here, each with the tournament it was entered in as it was made. */
@@ -101,7 +102,16 @@ export function useNewMatch(uid: string, asked: { tournamentId?: string; clubId?
   const lost = Boolean(scope.data && (tournamentId
     ? !tournament || (entered.data?.size && !scope.data.teams.length)
     : askedClub && !scope.data.clubs.some((c) => c.id === askedClub)));
-  const ready = Boolean(mine && !mine.error && !lost && (!tournamentId || scope.data));
+  const [again, setAgain] = useState(before);
+  const ready = Boolean(mine && !mine.error && !lost && (scope.data || !(tournamentId || (again && askedClub))));
+  // Both teams of the match before, now that it is known which may still be chosen.
+  if (again && ready) {
+    setAgain(null);
+    const [may1, may2] = [new Set(may[1].map((t) => t.id)), new Set(may[2].map((t) => t.id))];
+    const { team1Id, team2Id, clubSide: side } = sidesAfter(again, may1, may2);
+    setIds({ 1: team1Id, 2: team2Id });
+    setCounted({ pair: `${clubId} ${team1Id} ${team2Id}`, side });
+  }
   const retry = useCallback(() => {
     // One that is still on its way is left to arrive.
     for (const area of ["matchWizardData", "tournamentRegistrations", "matchWizardScope"]) void queries.invalidateQueries({ queryKey: [area] }, { cancelRefetch: false });

@@ -34,6 +34,9 @@ export interface MatchFormData {
   wideCountsAsBallFaced?: boolean;
   wideRunsToBatsman?: boolean;
   noballExtrasToBatsman?: boolean;
+  /** Both on unless switched off, as in the match's settings. */
+  freeHit?: boolean;
+  noBallCountsAsBallFaced?: boolean;
 }
 
 export type ExtraType =

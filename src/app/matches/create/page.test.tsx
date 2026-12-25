@@ -36,10 +36,13 @@ vi.mock("~/lib/hooks/useMatchQueries", () => ({
   }),
   useTournamentRegistrationsQuery: () => ({ data: undefined }),
   useMatchWizardScopeQuery: () => ({ data: undefined }),
+  useMatchBeforeQuery: (id: string) => (id ? before : { data: undefined }),
   useClubRecordsQuery: (clubId: string, ids: string[]) => ({
     data: clubId && ids.length ? ids.some((id) => knownToClub.has(id)) : undefined,
   }),
 }));
+/** The match a new one goes by (`?again=`), as its query stands. */
+let before: { data?: object | null; isLoading?: boolean; error?: Error; refetch?: () => void } = {};
 /** Players who have played in the club (`hasClubRecords`). */
 let knownToClub = new Set<string>();
 // The user's own regulars (the tick list has tests of its own).
@@ -82,6 +85,7 @@ describe("New match form", () => {
     wizard.clubs = [];
     wizard.clubAdminIds = [];
     wizard.teams = [...TEAMS];
+    before = {};
     knownToClub = new Set();
     vi.mocked(lookUpPlayers).mockResolvedValue({ players: [], more: false });
   });
@@ -427,6 +431,128 @@ describe("New match form", () => {
     expect(
       within(screen.getByRole("dialog")).queryByRole("button", { name: /new team/i }),
     ).not.toBeInTheDocument();
+  });
+
+  describe("the same match again", () => {
+    /** Eight overs between two teams of theirs, by rules of their own. */
+    const played = {
+      id: "m0",
+      match_format: "Custom",
+      overs_per_innings: 8,
+      wickets_per_innings: 7,
+      balls_per_over: 5,
+      wide_runs_to_batsman: true,
+      last_man_stands: true,
+      free_hit: false,
+      team1_id: "t2",
+      team2_id: "t1",
+      team1_snapshot: { id: "t2", name: "Tigers" },
+      team2_snapshot: { id: "t1", name: "Lions" },
+      venue: "Green Park",
+      club_id: null,
+    };
+    const again = (more: object = {}) => {
+      search = new URLSearchParams("again=m0");
+      before = { data: { ...played, ...more } };
+      vi.mocked(createMatch).mockResolvedValue({ data: { id: "m1" }, error: null } as never);
+      return render(<CreateMatchPage />);
+    };
+    const side = (name: RegExp) => screen.getByRole("button", { name });
+    const sent = async () => {
+      fireEvent.click(startButton());
+      await waitFor(() => expect(createMatch).toHaveBeenCalled());
+      return vi.mocked(createMatch).mock.calls[0]![0];
+    };
+
+    it("has both teams, the rules and the ground filled in, and makes nothing by itself", async () => {
+      // What the device remembers comes second.
+      window.localStorage.setItem(
+        SETUP_STORAGE_KEY,
+        JSON.stringify({ matchFormat: "ODI", oversPerInnings: 50, lastTeam1Id: "t3", recentTeamIds: ["t3"] }),
+      );
+      again();
+      expect(screen.getByText("Filled in from Tigers v Lions.")).toBeInTheDocument();
+      expect(side(/your team/i)).toHaveTextContent("Tigers");
+      expect(side(/opponent/i)).toHaveTextContent("Lions");
+      expect(screen.getByLabelText("Overs per side")).toHaveValue(8);
+      expect(screen.getByLabelText("Wickets per side")).toHaveValue(7);
+      expect(screen.getByLabelText("Venue (optional)")).toHaveValue("Green Park");
+      expect(createMatch).not.toHaveBeenCalled();
+      expect(await sent()).toMatchObject({
+        team1Id: "t2",
+        team2Id: "t1",
+        matchFormat: "Custom",
+        oversPerInnings: 8,
+        wicketsPerInnings: 7,
+        ballsPerOver: 5,
+        wideRunsToBatsman: true,
+        lastManStands: true,
+        freeHit: false,
+        venue: "Green Park",
+      });
+    });
+
+    it("lets everything be changed", async () => {
+      again();
+      chooseTeam(/opponent/i, "Hawks");
+      fireEvent.change(screen.getByLabelText("Overs per side"), { target: { value: "6" } });
+      expect(await sent()).toMatchObject({ team1Id: "t2", team2Id: "t3", oversPerInnings: 6 });
+    });
+
+    it("leaves out a team that is not theirs, and says so until another is chosen", () => {
+      again({ team1_id: "t9", team1_snapshot: { id: "t9", name: "Strangers" } });
+      // The one that is theirs is "Your team", whichever side it was on.
+      expect(side(/your team/i)).toHaveTextContent("Lions");
+      expect(startButton()).toHaveAccessibleDescription("Choose the opponent");
+      expect(screen.getByText(/Strangers is not one of your teams, so it is left out/)).toBeInTheDocument();
+      expect(screen.getByLabelText("Overs per side")).toHaveValue(8);
+      chooseTeam(/opponent/i, "Hawks");
+      expect(screen.queryByText(/left out/)).toBeNull();
+    });
+
+    it("stays in its club, with whose stats counted", async () => {
+      wizard.clubs = [{ id: "c1", name: "Riverside CC" }] as never;
+      wizard.clubAdminIds = ["c1"] as never;
+      again({ club_id: "c1", club_side: "team1" });
+      expect(screen.getByText("For Riverside CC")).toBeInTheDocument();
+      expect(await sent()).toMatchObject({ clubId: "c1", clubSide: "team1" });
+    });
+
+    it("leaves a club in which this person may not put a match", async () => {
+      again({ club_id: "c1" });
+      expect(side(/your team/i)).toHaveTextContent("Tigers");
+      expect(side(/opponent/i)).toHaveTextContent("Lions");
+      expect((await sent()).clubId).toBeUndefined();
+    });
+
+    it("waits for the match before anything is filled in", () => {
+      search = new URLSearchParams("again=m0");
+      before = { isLoading: true };
+      const { rerender } = render(<CreateMatchPage />);
+      expect(screen.getByRole("status")).toHaveTextContent("Loading");
+      expect(screen.queryByRole("button", { name: "Start match" })).toBeNull();
+      before = { data: played };
+      rerender(<CreateMatchPage />);
+      expect(screen.getByLabelText("Overs per side")).toHaveValue(8);
+    });
+
+    it("says when it could not be read, and tries again", () => {
+      search = new URLSearchParams("again=m0");
+      const refetch = vi.fn();
+      before = { error: new Error("offline"), refetch };
+      render(<CreateMatchPage />);
+      expect(screen.getByText("Could not load the last match")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(refetch).toHaveBeenCalled();
+    });
+
+    it("is a new match like any other when that one is gone", () => {
+      search = new URLSearchParams("again=m0");
+      before = { data: null };
+      render(<CreateMatchPage />);
+      expect(screen.getByLabelText("Overs per side")).toHaveValue(20);
+      expect(screen.queryByText(/Filled in/)).toBeNull();
+    });
   });
 
   describe("a club match", () => {
