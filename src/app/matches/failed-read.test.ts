@@ -120,6 +120,17 @@ describe("a scorer whose rights could not be read", () => {
     },
   );
 
+  it.each(["team_players", "innings"])(
+    "is asked to try again, not told that a player is of neither side, when %s did not answer",
+    async (table) => {
+      const { side } = await clubMatch();
+      const outage = failReads(side.ds, table, 1000);
+      expect((await setPlayerOfTheMatch("M", "a1")).error).toMatch(TRY_AGAIN);
+      outage.left = 0;
+      expect((await setPlayerOfTheMatch("M", "a1")).error).toBeNull();
+    },
+  );
+
   it("may score when one check says yes and the other did not answer", async () => {
     const { side, runs } = await clubMatch();
     failReads(side.ds, "tournaments", 1000);
