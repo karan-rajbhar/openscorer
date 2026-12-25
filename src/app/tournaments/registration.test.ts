@@ -630,6 +630,12 @@ describe("generateTournamentFixtures", () => {
       expect(await made()).toEqual([0, 60, 120, week, week + 60, week + 120].map((m) => `${at(m)} null`));
     });
 
+    it("begins each week at the same hour by the clock of whoever makes it", async () => {
+      // From half past five in the morning in London, a week before summer time ends there.
+      await generateTournamentFixtures("tour", "2026-10-18T04:30:00.000Z", "week", { every: "week", minutes: 60, pitches: 1, perDay: 3, zone: "Europe/London" });
+      expect((await made()).filter((_, i) => i % 3 === 0)).toEqual(["2026-10-18T04:30:00.000Z null", "2026-10-25T05:30:00.000Z null"]);
+    });
+
     it("takes none that cannot be played", async () => {
       const plan = { every: "once", minutes: 45, pitches: 1 } as const;
       for (const wrong of [
@@ -639,6 +645,7 @@ describe("generateTournamentFixtures", () => {
         { ...plan, pitches: 1.5 },
         { ...plan, perDay: 0 },
         { ...plan, every: "hour" },
+        { ...plan, zone: { a: 1 } },
         "soon",
       ])
         expect(await generateTournamentFixtures("tour", FIRST, "day", wrong as never)).toEqual({

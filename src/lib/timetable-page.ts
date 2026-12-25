@@ -23,7 +23,7 @@ import {
 } from "./timetable";
 
 /** The answers as they stand. `minutes` is 0 while a number is typed, `perDay` where it is not asked. */
-export interface When extends Required<TimetablePlan> {
+export interface When extends Required<Omit<TimetablePlan, "zone">> {
   day: string;
   time: string;
 }
@@ -162,9 +162,9 @@ export function toSend(when: When): Ready {
   if (minutes < min || minutes > max)
     return { missing: `Type ${min} to ${max} minutes` };
   const plan = { every, minutes, pitches };
-  return every === "once" || !perDay
-    ? { at, plan }
-    : { at, plan: { ...plan, perDay } };
+  if (every === "once") return { at, plan };
+  const { timeZone: zone } = Intl.DateTimeFormat().resolvedOptions();
+  return { at, plan: { ...plan, zone, ...(perDay ? { perDay } : {}) } };
 }
 
 /** What comes out, a line a day. None as long as something is missing. */
@@ -185,9 +185,14 @@ export const leagueToPlan = (
 ): MatchToPlan[] =>
   lacks.map((f) => ({ teams: [f.homeTeamId, f.awayTeamId], round: f.turn }));
 
-/** What a match may take, with what is usual for its overs. */
+/**
+ * What a match may take, with what is usual for its overs. A number that was
+ * still being typed when the fields came anew may be none.
+ */
 export const minuteChoices = (usual: number): number[] =>
-  [...new Set([30, 45, 60, 90, usual])].sort((a, b) => a - b);
+  [...new Set([30, 45, 60, 90, usual])]
+    .filter((m) => m >= MATCH_MINUTES.min && m <= MATCH_MINUTES.max)
+    .sort((a, b) => a - b);
 
 /** "45 min", "2 hours", "3 h 15". */
 export function lasts(minutes: number): string {

@@ -19,9 +19,11 @@ const match = (id: string, scheduled_at: string, more: Partial<PlannedMatch> = {
 /** What is left of a morning on which four teams play, a match every 45 minutes. */
 const LEFT = [match("CD", iso(26, 10, 45)), match("AC", iso(26, 11, 30)), match("BD", iso(26, 12, 15)), match("AD", iso(26, 13)), match("BC", iso(26, 13, 45))];
 
+const dialog = (matches: PlannedMatch[], organiser = true) => <TimesDialog tournament={{ id: "t1", name: "Mill Cup" }} matches={matches} cup={{ start: "2026-12-26", end: "2026-12-26", overs: 5, made: matches }} organiser={organiser} />;
 function open(matches = LEFT, organiser = true) {
-  render(<TimesDialog tournament={{ id: "t1", name: "Mill Cup" }} matches={matches} cup={{ start: "2026-12-26", end: "2026-12-26", overs: 5, made: matches }} organiser={organiser} />);
+  const page = render(dialog(matches, organiser));
   fireEvent.click(screen.getByRole("button", { name: organiser ? "Times" : "Send the times" }));
+  return page;
 }
 const tap = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 const choose = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
@@ -89,6 +91,34 @@ describe("Later", () => {
     expect(await screen.findByText("Not all of them were moved. Please try again")).toBeInTheDocument();
     expect(refresh).toHaveBeenCalled();
     expect(screen.getByRole("radio", { name: "15 minutes" })).toBeChecked();
+  });
+});
+
+describe("sent again after only some of them went", () => {
+  /** The page has the first of them at another time by then; all that were sent, each time. */
+  const twice = async (key: string, after: PlannedMatch[], again = key) => {
+    vi.mocked(rescheduleMatches).mockResolvedValueOnce({ moved: 1, error: "Not all of them were moved. Please try again" });
+    tap(key);
+    await screen.findByRole("alert");
+    page.rerender(dialog([{ ...after[0]!, scheduled_at: iso(26, 11, 15) }, ...after.slice(1)]));
+    tap(again);
+    await waitFor(() => expect(rescheduleMatches).toHaveBeenCalledTimes(2));
+    return vi.mocked(rescheduleMatches).mock.calls.map(([, moves]) => moves);
+  };
+  let page: ReturnType<typeof open>;
+  beforeEach(() => void (page = open()));
+
+  it("moves nothing twice, and not what has begun", async () => {
+    choose("30 minutes");
+    const [first, second] = await twice("Move 5 matches 30 minutes later", LEFT.slice(0, 4), "Move 4 matches 30 minutes later");
+    expect(second).toEqual(first!.slice(0, 4));
+  });
+
+  it("plans the same again", async () => {
+    tap("Plan again");
+    choose("2");
+    const [first, second] = await twice("Move 5 matches", [LEFT[4]!, ...LEFT.slice(0, 4)]);
+    expect(second).toEqual(first);
   });
 });
 

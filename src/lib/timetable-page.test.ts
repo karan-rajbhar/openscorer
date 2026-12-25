@@ -121,8 +121,10 @@ describe("what is sent, and what it comes to", () => {
   it("sends how many a day only where that was asked", () => {
     const at = new Date(2026, 11, 26, 10).toISOString();
     expect(toSend(when)).toEqual({ at, plan: { every: "once", minutes: 45, pitches: 1 } });
-    expect(toSend({ ...when, every: "week" })).toEqual({ at, plan: { every: "week", minutes: 45, pitches: 1, perDay: 2 } });
-    expect(toSend({ ...when, every: "day", perDay: 0 })).toEqual({ at, plan: { every: "day", minutes: 45, pitches: 1 } });
+    // And by whose clock its days go, as they are not all of 24 hours.
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    expect(toSend({ ...when, every: "week" })).toEqual({ at, plan: { every: "week", minutes: 45, pitches: 1, perDay: 2, zone } });
+    expect(toSend({ ...when, every: "day", perDay: 0 })).toEqual({ at, plan: { every: "day", minutes: 45, pitches: 1, zone } });
   });
 
   it("says what is missing", () => {
@@ -136,6 +138,8 @@ describe("how long a match takes, in words", () => {
     expect(minuteChoices(60)).toEqual([30, 45, 60, 90]);
     expect(minuteChoices(75)).toEqual([30, 45, 60, 75, 90]);
     expect(minuteChoices(195)).toEqual([30, 45, 60, 90, 195]);
+    // A number that is still being typed is none.
+    for (const typed of [0, 4, 999]) expect(minuteChoices(typed)).toEqual([30, 45, 60, 90]);
   });
   it("is in minutes as long as those are easily read", () => {
     expect([30, 90, 120, 195, 480].map(lasts)).toEqual(["30 min", "90 min", "2 hours", "3 h 15", "8 hours"]);

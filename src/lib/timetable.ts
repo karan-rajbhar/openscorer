@@ -15,6 +15,11 @@ export interface TimetablePlan {
   pitches: number;
   /** For every day or week. Without it, as many as there are pitches. */
   perDay?: number;
+  /**
+   * By whose clock every day begins at the same hour ("Europe/London").
+   * Without it a day has 24 hours.
+   */
+  zone?: string;
 }
 
 export interface MatchToPlan {
@@ -163,6 +168,37 @@ function bestOf(task: Task, teams: number): Draft {
   return drafts[0]!;
 }
 
+/** A clock there; none where nobody has told, or knows, the place. */
+function clockIn(timeZone?: string): Intl.DateTimeFormat | null {
+  if (!timeZone) return null;
+  try {
+    const hour = { hour: "2-digit", minute: "2-digit" } as const;
+    return new Intl.DateTimeFormat("en-GB", { ...hour, timeZone });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * So many days after `start`, at the same hour by the clock in `zone`: the
+ * day on which summer time begins or ends has not 24 hours.
+ */
+function daysFrom(start: number, zone?: string): (days: number) => number {
+  // One for all days: a phone takes its time to make it.
+  const clock = clockIn(zone);
+  const minuteOf = (at: number) => {
+    const shown = /(\d+)\D+(\d+)/.exec(clock?.format(at) ?? "");
+    return shown ? Number(shown[1]) * 60 + Number(shown[2]) : 0;
+  };
+  const first = minuteOf(start);
+  return (days) => {
+    const at = start + days * DAY * MINUTE;
+    const off = first - minuteOf(at);
+    // Around midnight, the short way.
+    return at + (off - Math.round(off / DAY) * DAY) * MINUTE;
+  };
+}
+
 /**
  * When and where each match is played, in the order given. Nobody plays two
  * at once, nor twice in a row where it can be helped; where not, it is
@@ -171,7 +207,7 @@ function bestOf(task: Task, teams: number): Draft {
 export function timetable(
   matches: readonly MatchToPlan[],
   first: string | Date,
-  { every, minutes, pitches, perDay = pitches }: TimetablePlan,
+  { every, minutes, pitches, perDay = pitches, zone }: TimetablePlan,
 ): MatchTime[] {
   const teams = [...new Set(matches.flatMap((m) => m.teams))];
   const { placed } = bestOf(
@@ -187,11 +223,12 @@ export function timetable(
     },
     teams.length,
   );
-  const start = new Date(first).getTime();
-  const apart = every === "week" ? 7 * DAY : DAY;
+  const dayAfter = daysFrom(new Date(first).getTime(), zone);
+  const days: number[] = [];
   const times: MatchTime[] = [];
   for (const { match, day, turn, pitch } of placed) {
-    const at = new Date(start + (day * apart + turn * minutes) * MINUTE);
+    days[day] ??= dayAfter(every === "week" ? day * 7 : day);
+    const at = new Date(days[day] + turn * minutes * MINUTE);
     times[match] = {
       scheduled_at: at.toISOString(),
       pitch: pitches > 1 ? pitch : null,
@@ -255,7 +292,10 @@ export function dayLines(
   const named = days.length > DAYS_NAMED ? DAYS_NAMED - 1 : days.length;
   const lines = days.slice(0, named).map((day) => {
     const end = Date.parse(day.at(-1)!.scheduled_at) + minutes * MINUTE;
-    return `${cardDate(day[0]!.scheduled_at, now)}: ${matchCount(day.length)}, ${timeOfDay(day[0]!.scheduled_at)} to ${timeOfDay(end)}`;
+    // Round the clock: the hour alone would be taken for one of that day.
+    const late = end - Date.parse(day[0]!.scheduled_at) >= DAY * MINUTE;
+    const on = late ? ` on ${cardDate(end, now)}` : "";
+    return `${cardDate(day[0]!.scheduled_at, now)}: ${matchCount(day.length)}, ${timeOfDay(day[0]!.scheduled_at)} to ${timeOfDay(end)}${on}`;
   });
   return named === days.length
     ? lines

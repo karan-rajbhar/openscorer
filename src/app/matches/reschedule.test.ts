@@ -15,6 +15,7 @@ import { serverClientFor } from "~/lib/firebase/server-client";
 import { refreshLiveState } from "~/lib/firebase/live-sync";
 import { revalidatePath } from "next/cache";
 import { invalidateMatchCache } from "~/lib/match-cache";
+import { serializableFirestore } from "~/test/serializable-firestore";
 import { rescheduleMatch, rescheduleMatches } from "./reschedule";
 
 let ds: MemoryDataSource;
@@ -172,6 +173,24 @@ describe("rescheduleMatches", () => {
     for (const bad of [[], null, "a", [{ ...move, at: "" }], [{ ...move, at: "soon" }], [{ ...move, id: 5 }], [{ ...move, pitch: 9 }], [{ ...move, pitch: "2" }], Array.from({ length: 501 }, () => move)])
       expect(await rescheduleMatches("cup", bad as never), JSON.stringify(bad)?.slice(0, 80)).toEqual({ moved: 0, error: expect.any(String) });
     expect(await stored("a")).toEqual([at(4), "Mill Lane"]);
+  });
+
+  it("keeps the times of one organiser together when two move them at once", async () => {
+    signIn("owner");
+    const all = ["q1", "q2", "q3"].map((id) => cup(id));
+    await ds.insert("matches", all);
+    // Its transactions run one at a time, as Firestore's do.
+    Object.assign(ds, { firestore: serializableFirestore(ds) });
+    const update = ds.update.bind(ds);
+    // One of the first one's takes long to be written.
+    vi.spyOn(ds, "update").mockImplementation(async (table, id, patch) => {
+      if (id === "q2" && patch.scheduled_at === at(6)) await new Promise((done) => setTimeout(done, 20));
+      return update(table, id, patch);
+    });
+    const both = await Promise.all([6, 7].map((hour) => rescheduleMatches("cup", all.map(({ id }) => ({ id, at: at(hour) })))));
+    expect(both).toEqual([{ moved: 3, error: null }, { moved: 3, error: null }]);
+    const times = await Promise.all(all.map(async ({ id }) => (await stored(id))[0]));
+    expect(new Set(times).size, times.join()).toBe(1);
   });
 
   it("moves a whole season, and says so when some of it did not go", async () => {

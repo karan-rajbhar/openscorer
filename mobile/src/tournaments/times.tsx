@@ -10,6 +10,7 @@ import { List, Row } from "@/ui/list";
 import { Segmented, Tabs } from "@/ui/tabs";
 import { T } from "@/ui/text";
 import { rescheduleMatches } from "~/app/matches/reschedule";
+import { useAsSent } from "~/lib/hooks/useAsSent";
 import { AMOUNTS, OTHER, useLater, WAYS } from "~/lib/hooks/useLater";
 import { useWhen } from "~/lib/hooks/useWhen";
 import { matchCount } from "~/lib/timetable";
@@ -38,22 +39,22 @@ interface MovesOf {
 }
 
 /** Saves new times, and goes on to telling the group. */
-function useMoves({ d: { tournament: { id } }, onView }: MovesOf) {
+function useMoves({ d: { tournament: { id }, matches }, onView }: MovesOf) {
   const queries = useQueryClient();
   const { busy, send } = useSend();
-  const save = (moves: MatchMove[]) => void send("times", () => rescheduleMatches(id, moves), ({ moved }, there) => {
+  const move = (moves: MatchMove[]) => void send("times", () => rescheduleMatches(id, moves), ({ moved }, there) => {
     // At once: on a weak line the group would be sent the old ones.
     queries.setQueryData<TournamentPage | null>(tournamentKey(id), (was) => was && { ...was, matches: movedTo(was.matches, moves) });
     toast.success(`${matchCount(moved)} moved`);
     if (there) onView("send");
   });
-  return { busy: busy !== null, save };
+  return { busy: busy !== null, ...useAsSent(matches, move) };
 }
 
 /** A day that runs late: what is marked in the list moves, and says to when. */
 export function LaterView(of: MovesOf) {
-  const { busy, save } = useMoves(of);
-  const it = useLater(of.d.matches);
+  const { busy, matches, save } = useMoves(of);
+  const it = useLater(matches);
   if (!it.rows.length) return ALL_BEGAN;
   return (
     <>
@@ -70,8 +71,8 @@ export function LaterView(of: MovesOf) {
 
 /** All that is left planned again, as matches are planned when they are made. */
 export function AgainView(of: MovesOf) {
-  const { busy, save } = useMoves(of);
-  const left = daysToCome(of.d.matches).flat();
+  const { busy, matches, save } = useMoves(of);
+  const left = daysToCome(matches).flat();
   const { when, choose } = useWhen(presentWhen(left, cupOf(of.d)));
   const { at, plan, missing } = toSend(when);
   if (!left.length) return ALL_BEGAN;

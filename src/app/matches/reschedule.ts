@@ -5,6 +5,7 @@ import { createServerClient, type ServerClient } from "~/lib/firebase/server";
 import { chunk } from "~/lib/firebase/datasource";
 import { refreshLiveState } from "~/lib/firebase/live-sync";
 import { organises } from "~/lib/firebase/permissions";
+import { inTurn } from "~/lib/made-once";
 import { invalidateMatchCache } from "~/lib/match-cache";
 import { onPitch } from "~/lib/timetable";
 import type { MatchMove } from "~/lib/timetable-moves";
@@ -112,6 +113,28 @@ async function move(
 /** So many are written at the same time. */
 const AT_ONCE = 25;
 
+/** Moves them, and says how many have their new time and whether some could not be written. */
+async function moveAll(
+  db: ServerClient,
+  tournamentId: string,
+  moves: MatchMove[],
+): Promise<{ moved: number; failed: boolean }> {
+  let moved = 0;
+  let failed = false;
+  for (const some of chunk(moves, AT_ONCE)) {
+    const all = some.map((m) => move(db, tournamentId, m));
+    for (const done of await Promise.allSettled(all)) {
+      if (done.status === "rejected") {
+        failed = true;
+        console.error("rescheduleMatches failed:", done.reason);
+      } else if (done.value) moved += 1;
+    }
+    // Without a line to the database the others would fail as well.
+    if (failed) break;
+  }
+  return { moved, failed };
+}
+
 /**
  * New times for a tournament's matches, all in one go: a day that runs late,
  * or what is left planned again. For its organisers. A match that has begun
@@ -137,19 +160,11 @@ export async function rescheduleMatches(
     };
   }
 
-  let moved = 0;
-  let failed = false;
-  for (const some of chunk(input.value, AT_ONCE)) {
-    const all = some.map((m) => move(db, tournamentId, m));
-    for (const done of await Promise.allSettled(all)) {
-      if (done.status === "rejected") {
-        failed = true;
-        console.error("rescheduleMatches failed:", done.reason);
-      } else if (done.value) moved += 1;
-    }
-    // Without a line to the database the others would fail as well.
-    if (failed) break;
-  }
+  // As a tournament's matches are made: of two organisers' times at once some
+  // of each would stand, two matches on one pitch at the same time.
+  const { moved, failed } = await inTurn(db, `matches-${tournamentId}`, () =>
+    moveAll(db, tournamentId, input.value),
+  );
   revalidatePath("/matches");
   revalidatePath(`/tournaments/${tournamentId}`);
   if (failed) {
