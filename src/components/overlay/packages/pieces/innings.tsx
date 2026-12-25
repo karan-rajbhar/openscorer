@@ -349,7 +349,7 @@ export function starsOf(state: LiveMatchState, match: Match | null, innings: rea
 export function MatchSummary({ innings, ...of }: Props<"matchSummary">) {
   const P = useParts();
   const { state, match } = of;
-  const all = mainInnings(state, innings).filter((i) => i.total_balls > 0 || i.is_completed);
+  const all = mainInnings(state, innings).filter((i) => begun(i) || i.is_completed);
   if (!all.length) return null;
   const done = overlayPhaseOf(state) === "done";
   const { result, why } = endOf(state);
