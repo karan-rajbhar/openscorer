@@ -127,7 +127,7 @@ export const Plate = memo(function Plate({ side, line = true }: { side: SideNo |
       <Art box={[640, 900, 640, 180]}>
         {(pen) => (
           <>
-            <path d={slab(left - 9, right + 9, top + 6, foot, MID)} opacity={0.6} filter={pen.soft(6)} />
+            <path d={slab(left - 9, right + 9, top + 6, foot - 3, MID)} opacity={0.6} filter={pen.soft(6)} />
             {pen.double(left, top, foot, -1, { m: MID, w: 3 })}
             {pen.double(right, top, foot, 1, { m: MID, w: 3 })}
             {/* Its outline: gold where the light falls on it, steel for the rest. */}
@@ -161,13 +161,14 @@ export const Plate = memo(function Plate({ side, line = true }: { side: SideNo |
 
 function Score({ play, left, right }: { play: BarPlay; left: MatchSide; right: MatchSide }) {
   const code = left.code.length > 3 ? { x: 733, w: 93 } : { x: 744, w: 78 };
+  // The line under it begins where the cut is by then.
   return (
     <>
       <div style={{ color: inkOf(left.no)("ink") }}>
         <At x={code.x} y={989} w={code.w}>
           <Name forms={left.code} max={38} min={20} wide={90} className={css.code} />
         </At>
-        <At x={code.x} y={1022} w={code.w - 12}>
+        <At x={code.x - 11} y={1022} w={code.w - 4}>
           <Name forms={[`v ${right.code}`, right.code]} max={22} min={19} wide={86} className={css.against} />
         </At>
       </div>

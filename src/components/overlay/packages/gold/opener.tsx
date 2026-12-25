@@ -22,7 +22,7 @@ import { At, inTwo, Name, Shine } from "./letters";
 import { Root } from "./root";
 import { SponsorPlate } from "./sponsor";
 
-const FIELD = { y0: 250, y1: 812 };
+const FIELD = { y0: 250, y1: 812, mid: 531 };
 
 export function MatchIntro({ state, match, sponsor }: OverlayElementProps["matchIntro"]) {
   const sides = teamMarks(state);
@@ -92,7 +92,7 @@ function Field({ side, at, face, onError }: { side: MatchSide; at: "left" | "rig
   const [first, ...rest] = side.name.length > 24 ? inTwo(side.name) : side.name.split(" ");
   const lines = rest.length ? [first!, rest.join(" ")] : [side.name];
   // Everything stands around these: the middle of the field, or of what a photo leaves of it.
-  const [crest, words, width] = face ? (left ? [722, 648, 400] : [1256, 1102, 380]) : left ? [474, 474, 640] : [1446, 1446, 640];
+  const [crest, words, width] = face ? (left ? [722, 632, 372] : [1256, 1108, 340]) : left ? [474, 474, 640] : [1446, 1446, 640];
   const frame = left ? { x0: 170, x1: 516 } : { x0: 1404, x1: 1750 };
   return (
     <>
@@ -119,7 +119,7 @@ function Field({ side, at, face, onError }: { side: MatchSide; at: "left" | "rig
 
 /** Enamel from the edge of the picture to the blade; it stays strong down to its foot. Lights fall along the cut. */
 const ground = (pen: Pen, side: SideNo, left: boolean, crest: number) => {
-  const { y0, y1 } = FIELD;
+  const { y0, y1, mid } = FIELD;
   const [x0, x1] = left ? [-300, 960] : [960, 2220];
   const d = slab(x0, x1, y0, y1);
   return (
@@ -131,8 +131,8 @@ const ground = (pen: Pen, side: SideNo, left: boolean, crest: number) => {
       {[[-300, 64], [-180, 128], [40, 178], [256, 48], [336, 96]].map(([dx, w]) => (
         <path key={dx} d={slab(crest + dx! - 60, crest + dx! + w! - 60, y0, y1)} fill={pen.down(y0, y1, [[0, "#fff", 0.2], [0.45, "#fff", 0.05], [0.7, "#fff", 0]])} clipPath={pen.clip(d)} />
       ))}
-      <path d={slab(x0, x1, y0, y0 + 5)} fill={pen.down(y0, y0 + 5, [[0, "#fff", 0.5], [1, "#fff", 0.08]])} />
-      <path d={slab(x0, x1, y1 - 3, y1)} fill={pen.keel(0, 1920, [0.22, 0.78])} />
+      <path d={slab(x0, x1, y0, y0 + 5, mid)} fill={pen.down(y0, y0 + 5, [[0, "#fff", 0.5], [1, "#fff", 0.08]])} />
+      <path d={slab(x0, x1, y1 - 3, y1, mid)} fill={pen.keel(0, 1920, [0.22, 0.78])} />
     </>
   );
 };
