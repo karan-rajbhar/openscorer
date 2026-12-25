@@ -1,5 +1,6 @@
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -121,6 +122,14 @@ describe("QuickPlayers: a side ticked off the user's own players", () => {
       screen.getByText(/Added: Rahul Patil, Amit Kale\./),
     ).toBeInTheDocument();
     expect(addExistingPlayerQuick).not.toHaveBeenCalled();
+  });
+
+  it("has the name box ready only where there is nobody to tick", () => {
+    open();
+    expect(screen.getByRole("textbox")).not.toHaveFocus();
+    cleanup();
+    open({ regulars: [] });
+    expect(screen.getByRole("textbox")).toHaveFocus();
   });
 
   it("narrows the list as a name is typed, and goes back to all of it after a tick", () => {

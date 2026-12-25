@@ -34,6 +34,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  focusDialogItself,
 } from "~/components/ui/dialog";
 import { InviteShare } from "~/components/invite-share";
 import { useConfirm } from "~/components/ui/confirm-dialog";
@@ -323,15 +324,6 @@ function FoundPlayerButton({
 }
 
 /**
- * The name is already searched when the dialog opens: focus the dialog, not
- * its search box, so a phone's keyboard does not cover the people found.
- */
-function focusDialogItself(event: Event) {
-  event.preventDefault();
-  (event.currentTarget as HTMLElement | null)?.focus();
-}
-
-/**
  * Picks the player a registration already is: the app's own search, the
  * registered name typed in. Looking and failing to look are both said, so
  * neither reads as "nobody has that name".
@@ -372,6 +364,7 @@ function ExistingPlayerDialog({
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent
         className="sm:max-w-[440px]"
+        // The name is already searched when it opens.
         onOpenAutoFocus={focusDialogItself}
       >
         <DialogHeader>

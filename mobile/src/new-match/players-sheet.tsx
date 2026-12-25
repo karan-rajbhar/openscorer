@@ -137,7 +137,8 @@ function Joining({ m, team, other, ticked, onTicked, waiting, onPaste }: Ticking
   const looking = search.status === "searching";
   return (
     <>
-      <SearchField value={query} onChange={setQuery} placeholder="Find or add a player" />
+      {/* A side without anybody, and nobody to tick: typing is all one can do. */}
+      <SearchField autoFocus={!people.length && !team.players?.length} value={query} onChange={setQuery} placeholder="Find or add a player" />
       {typed ? null : <List><PasteRow waiting={waiting} onPress={onPaste} /></List>}
       {inTeam.length > 0 ? <T v="small" c="muted">{`In the team already: ${inTeam.map((p) => p.name).join(", ")}`}</T> : null}
       {people.length > 0 ? (

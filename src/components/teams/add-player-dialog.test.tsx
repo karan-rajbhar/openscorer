@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
@@ -279,5 +285,27 @@ describe("AddPlayerDialog", () => {
     const [first, second] = createPlayersQuick.mock.calls;
     expect(second).toEqual(first);
     expect(pastedText(ofTeam("t1"))).toBe("");
+  });
+
+  it("has the name box ready where typing is all one can do, and leaves a phone's keyboard away from people to tick", async () => {
+    const mine: MyPlayer = { id: "r", name: "Rahul Patil", username: null, teams: 5, latest: ["Sunday A"] };
+    const open = () => {
+      render(<AddPlayerDialog teamId="t1" teamName="Lions" />);
+      fireEvent.click(screen.getByRole("button", { name: "Add player" }));
+      return screen.getByLabelText("Search players");
+    };
+    expect(open()).toHaveFocus();
+    cleanup();
+    regulars = [mine];
+    const box = open();
+    expect(screen.getByRole("dialog")).toHaveFocus();
+    addExistingPlayersQuick.mockResolvedValue({
+      data: { added: [{ user_id: "r", full_name: "Rahul Patil" }], refused: [] },
+      error: null,
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Rahul Patil/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add 1 player to Lions" }));
+    await screen.findByText("Added: Rahul Patil.");
+    expect(box).not.toHaveFocus();
   });
 });

@@ -152,3 +152,23 @@ describe("the key that pastes", () => {
     expect(p.says("check-names")).toBe("Check 3 names");
   });
 });
+
+describe("the keyboard", () => {
+  it("is up at once where typing is all one can do, and not again over a squad just filled", async () => {
+    const p = await page();
+    expect(p.typing()).toBe(true);
+    await p.tap("way-paste");
+    await p.type("names", "Asha Rao\nBala Iyer");
+    await p.tap("check-names", 1_000);
+    await p.tap("add-list", 1_000);
+    expect(p.says("sheet")).toContain("Added: Asha Rao, Bala Iyer");
+    expect(p.typing()).toBe(false);
+  });
+
+  it("stays away from people to tick", async () => {
+    phone.mine = [{ id: "dev patel", name: "Dev Patel", username: null, teams: 3, latest: ["Sunday A"] }];
+    const p = await page();
+    expect(p.says("sheet")).toContain("Dev Patel");
+    expect(p.typing()).toBe(false);
+  });
+});

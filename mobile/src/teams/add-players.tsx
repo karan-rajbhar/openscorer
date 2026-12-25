@@ -115,7 +115,8 @@ export function useAddPlayers({ team, squad }: TeamPage, open: boolean): Shown {
   const twin = twins.asking ? twins.twin : null;
   const body = (
     <>
-      <SearchField value={typed} onChange={setTyped} placeholder="Name or @username" />
+      {/* With nobody to tick, typing is all one can do. Not again over a squad just filled. */}
+      <SearchField autoFocus={!others.length && !regulars.length && !added.length} value={typed} onChange={setTyped} placeholder="Name or @username" />
       {added.length ? <T v="small" c="success" accessibilityLiveRegion="polite">{`Added: ${added.map((p) => p.name).join(", ")}`}</T> : null}
       {name ? null : <List><PasteRow waiting={paste.waiting} onPress={() => setPasting(true)} /></List>}
       {others.length || regulars.length ? (

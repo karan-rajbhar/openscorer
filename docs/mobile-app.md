@@ -402,6 +402,7 @@ Look at a changed screen on both. These looked right on Android and wrong on an 
 A page is drawn behind the clock and the phone's own bar, and Android no longer makes the window smaller for the keyboard. So:
 
 - **The keyboard** lies over the page. `useKeyboardRoom` (`ui/keyboard-room.ts`; its sums: `keyboard-sums.ts`) says how much of it is covered. `Screen`, `ListPage` and the Matches tab add that at their end, and a `Field` in a `Screen` comes up above it with its hint. A new page that scrolls and has a field needs one of these. Sheets have their own way (`ui/sheet.tsx`), an iPhone does it by itself.
+- **It comes up by itself** (`autoFocus`) only where typing is all one can do: nobody to tick for a team or a side of a new match, nobody to tap when the scorer is asked who opens or who bowls (`keyboard` of `PlayerPicker`). Over a list it would hide whom to tap.
 - **The end of a page.** A page adds `useSafeAreaInsets().bottom`. A tab's page takes `useTabInsets` (`ui/screen.tsx`): on Android it ends above the tab bar already, and the room would be there twice.
 - **A tab tapped again** goes to its top (`useScrollToTop` with the page's own list or scroll view).
 - **"Bright sunlight colours"** make the scoring page white on a dark phone, so the clock and the buttons turn dark while it is in front (`SunlightBars` in `matches/[id]/score.tsx`). `StatusBar` and `NavigationBar` are stacks: the last one mounted wins, and taken away it gives back what was there.

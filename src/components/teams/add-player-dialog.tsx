@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  focusDialogItself,
 } from "~/components/ui/dialog";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -159,7 +160,8 @@ export function AddPlayerDialog({
     noteMyPlayers(players, teamName);
     setAdded((prev) => [...prev, ...players]);
     setQuery("");
-    inputRef.current?.focus();
+    // Not for people ticked off the list: the keyboard would lie over the rest.
+    if (query) inputRef.current?.focus();
     onSuccess?.();
   };
 
@@ -279,7 +281,10 @@ export function AddPlayerDialog({
   return (
     <Dialog open={open} onOpenChange={openChange}>
       {trigger}
-      <DialogContent className="sm:max-w-[440px]">
+      <DialogContent
+        className="sm:max-w-[440px]"
+        onOpenAutoFocus={focusDialogItself}
+      >
         <DialogHeader>
           <DialogTitle>Add players to squad</DialogTitle>
           <DialogDescription>
@@ -300,7 +305,9 @@ export function AddPlayerDialog({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               aria-label="Search players"
-              autoFocus
+              // With nobody to tick, typing is all one can do. Not again over
+              // a squad just filled from a list.
+              autoFocus={tickable.length === 0 && added.length === 0}
               ref={inputRef}
               className="pl-9"
             />

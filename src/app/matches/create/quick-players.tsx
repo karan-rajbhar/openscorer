@@ -433,7 +433,8 @@ export function QuickPlayers({
           aria-invalid={Boolean(error) || undefined}
           aria-describedby={error ? errorId : undefined}
           className="min-w-0 flex-1"
-          autoFocus
+          // With nobody to tick, typing is all one can do.
+          autoFocus={tickable.length === 0}
         />
         {/* With people listed below, each has their own Add and so has the
             new player: this one could only do nothing, or guess. */}

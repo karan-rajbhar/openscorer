@@ -55,6 +55,12 @@ function Sheet({ open, title, note, children, footer, onClose, onBack }: SheetOf
   return open ? <section data-testid="sheet" data-fades={fades}>{title} {note} {children} {footer}<button type="button" data-testid="close" onClick={onClose} /><button type="button" data-testid="phone-back" onClick={onBack ?? onClose} /></section> : null;
 }
 
+/** The keyboard comes up with it as it appears, or not at all. */
+export function SearchField({ value, onChange, autoFocus }: { value: string; onChange: (text: string) => void; autoFocus?: boolean }) {
+  const [typing] = useState(autoFocus);
+  return <input data-testid="search" data-typing={typing || undefined} value={value} readOnly onInput={(e) => onChange(e.currentTarget.value)} />;
+}
+
 const own: Record<string, unknown> = {
   useLocalSearchParams: () => ({ id: "lions" }),
   useAuth: () => ({ user: { id: "me" }, loading: false }),
@@ -63,7 +69,7 @@ const own: Record<string, unknown> = {
   Clipboard: { getString: async () => phone.clipboard },
   Sheet,
   Chip: ({ label }: { label: string }) => label,
-  SearchField: ({ value, onChange, autoFocus }: { value: string; onChange: (text: string) => void; autoFocus?: boolean }) => <input data-testid="search" data-typing={autoFocus || undefined} value={value} readOnly onInput={(e) => onChange(e.currentTarget.value)} />,
+  SearchField,
   // An input of one line loses the line breaks.
   Field: ({ multiline, ...of }: { multiline?: boolean; testID?: string; value: string; onChangeText: (text: string) => void; error?: string }) =>
     multiline ? <label><textarea data-testid={of.testID} value={of.value} readOnly onInput={(e) => of.onChangeText(e.currentTarget.value)} />{of.error}</label> : createElement((parts as Record<string, unknown>).Field as ComponentType<object>, of),
