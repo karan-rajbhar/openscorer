@@ -11,7 +11,7 @@ import { ListCard, ListRow } from "~/components/ds/list";
 import { PageContainer, PageHeader, SectionHeader } from "~/components/layout/page";
 import { Search } from "lucide-react";
 import { EmptyState } from "~/components/ui/empty-state";
-import { formatMatchResult } from "~/lib/cricket";
+import { displayStatusOf, formatMatchResult } from "~/lib/cricket";
 
 export const metadata = { title: "Search" };
 
@@ -155,7 +155,7 @@ export default async function SearchPage({
                   ],
                   "Date to be confirmed",
                 )}
-                trailing={<MatchStatusChip status={x.status} />}
+                trailing={<MatchStatusChip status={displayStatusOf(x)} />}
               />
             )}
           />
