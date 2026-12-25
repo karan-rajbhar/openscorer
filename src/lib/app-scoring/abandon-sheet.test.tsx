@@ -18,7 +18,7 @@ const all = new Proxy(own, { get: (_of, name) => (typeof name === "string" && na
 for (const file of [
   ...["react-native", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`),
   ...["button", "field", "go", "list", "sheet", "tabs", "text"].map((name) => `@/ui/${name}`),
-  "@/bridge/toast", "@/live/use-lock-screen", "@/matches/replace", `${APP}/src/scoring/ask`, `${APP}/src/scoring/ball-sheets`, "~/app/matches/[id]/score/useSave",
+  "@/bridge/toast", "@/live/use-lock-screen", "@/matches/replace", `${APP}/src/scoring/ask`, `${APP}/src/scoring/ball-sheets`, `${APP}/src/scoring/shot-question`, "~/app/matches/[id]/score/useSave",
 ]) vi.doMock(file, () => all);
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
 const { AbandonSheet } = (await import(`${APP}/src/scoring/tool-sheets` as string)) as { AbandonSheet: ComponentType<{ s: object; onRain: (stopped: object) => void }> };
