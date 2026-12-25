@@ -12,6 +12,7 @@ import {
   getMatchBallLog,
   getMatch,
 } from "~/app/matches/queries";
+import { fetchNextMatch } from "~/app/matches/next-match";
 import {
   fetchListMatch,
   fetchMatchList,
@@ -24,6 +25,7 @@ import {
   offerAddToClub,
 } from "~/app/matches/club-data";
 import {
+  fetchMatchBefore,
   fetchWizardBase,
   fetchWizardScope,
   hasClubRecords,
@@ -127,6 +129,35 @@ export function useMatchWizardScopeQuery(scope: WizardScope) {
     ),
     staleTime: 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
+  });
+}
+
+/** The match a new one goes by ("Play again", `fetchMatchBefore`), read once. */
+export function useMatchBeforeQuery(matchId?: string | null) {
+  return useQuery({
+    queryKey: ["matchBefore", matchId ?? ""],
+    queryFn: () => fetchMatchBefore(createClient(), matchId!),
+    enabled: Boolean(matchId),
+    staleTime: Infinity,
+  });
+}
+
+/**
+ * The match a scorer goes on to once `over`, one of a tournament, is done
+ * (`fetchNextMatch`). Null asks nothing: that is for all who only look. Not
+ * under "matches", which any change of a match reads again.
+ */
+export function useNextMatchQuery(
+  over: { id: string; tournament_id: string; venue?: string | null } | null,
+  userId?: string | null,
+  inFront = true,
+) {
+  return useQuery({
+    queryKey: ["nextMatch", over?.id ?? "", userId ?? ""],
+    queryFn: () => fetchNextMatch(createClient(), over!, userId!),
+    enabled: Boolean(over && userId && inFront),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 }
 

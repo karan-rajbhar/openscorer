@@ -1,3 +1,4 @@
+import { againWords } from "~/app/matches/[id]/score/after-match";
 import type { RescheduleInput } from "~/app/matches/reschedule";
 import { clubSideOptions } from "~/lib/club-side-text";
 import { inningsBalls, rankPlayersByImpact } from "~/lib/cricket";
@@ -27,18 +28,19 @@ export function stepName(step: Step, match: Match): string {
   }
 }
 
-export interface MoreItem { key: Step | "fix" | "replace" | "scorers" | "stream"; title: string; note?: string }
+export interface MoreItem { key: Step | "again" | "fix" | "replace" | "scorers" | "stream"; title: string; note?: string }
 
 const isOver = (match: Match) => match.status === "completed" || match.status === "abandoned";
 export const hasEnded = (match: Match) => isOver(match) || match.status === "cancelled";
 
-/** What the one looking may: score it, run the graphics of its stream, delete it, say which club it is for. */
-interface Rights { scorer: boolean; streamer: boolean; organiser: boolean; club: boolean }
+/** What the one looking may: score it, run the graphics of its stream, delete it, say which club it is for, play it once more. */
+interface Rights { scorer: boolean; streamer: boolean; organiser: boolean; club: boolean; again: boolean }
 
 /** What "⋯" offers: first what is for reading and what puts a mistake right, then what changes the match. */
-export function moreOf(match: Match, { scorer, streamer, organiser, club }: Rights): MoreItem[][] {
+export function moreOf(match: Match, { scorer, streamer, organiser, club, again }: Rights): MoreItem[][] {
   const step = (key: Step): MoreItem => ({ key, title: stepName(key, match) });
   const read: MoreItem[] = [];
+  if (again) read.push({ key: "again", title: "Play again", note: againWords(match) });
   if (isOver(match) && matchReport(match)) read.push({ ...step("report"), note: "PDF, to share or download" });
   if (match.status === "completed") read.push(scorer ? { key: "fix", title: "Correct a mistake" } : step("wrong"));
   if (scorer && hasPlayed(match)) read.push({ key: "replace", ...REPLACE });

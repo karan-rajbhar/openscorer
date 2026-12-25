@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { deleteMatch } from "~/app/matches/mutations";
+import { makeMatch } from "~/test/factories";
 import { DeleteMatchDialog } from "./delete-match-dialog";
 import { MatchMoreMenu } from "./match-more-menu";
 
@@ -165,6 +166,23 @@ describe("MatchMoreMenu", () => {
     it("asks about streaming only when the answer could change the menu", () => {
       render(<MatchMoreMenu match={finished} />);
       expect(canProduceQuery).toHaveBeenCalledWith(match.id, "u1", false);
+    });
+
+    it("offers the same two teams once more, to who scored it or is in one of them", async () => {
+      const over = makeMatch({ status: "completed" });
+      const { unmount } = render(<MatchMoreMenu match={over} dlsMatch={over} />);
+      openMenu();
+      expect(
+        await screen.findByRole("menuitem", { name: "Play again" }),
+      ).toHaveAttribute("href", "/matches/create?again=m1");
+      unmount();
+      isAdmin = false;
+      render(<MatchMoreMenu match={over} dlsMatch={over} />);
+      openMenu();
+      await screen.findByRole("menuitem", { name: "Report this match" });
+      expect(
+        screen.queryByRole("menuitem", { name: "Play again" }),
+      ).toBeNull();
     });
 
     it("no longer offers to invite scorers", async () => {

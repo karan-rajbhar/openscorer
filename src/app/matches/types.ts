@@ -34,6 +34,15 @@ export interface MatchFormData {
   wideCountsAsBallFaced?: boolean;
   wideRunsToBatsman?: boolean;
   noballExtrasToBatsman?: boolean;
+  /** Both on unless switched off, as in the match's settings. */
+  freeHit?: boolean;
+  noBallCountsAsBallFaced?: boolean;
+  /**
+   * Who scores it too, from the first moment: of those who scored
+   * `scorersOf`, a match that whoever makes this one may score as well.
+   */
+  scorerIds?: string[];
+  scorersOf?: string;
 }
 
 export type ExtraType =

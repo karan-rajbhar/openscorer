@@ -4,10 +4,11 @@
  * reason the form cannot be submitted yet, and the last-used setup kept in
  * localStorage.
  */
-import type { MatchFormat } from "../types";
+import type { MatchFormat, MatchFormData } from "../types";
 import { matchFormatLabel, namedFormat } from "~/lib/cricket";
+import type { ClubSide, MatchesRow } from "~/lib/firebase/types";
 import { leadsTeam } from "~/lib/firebase/who-may";
-import { MATCH_DAYS } from "~/lib/multi-innings";
+import { isTwoInningsMatch, MATCH_DAYS } from "~/lib/multi-innings";
 
 export interface SetupTeam {
   id: string;
@@ -78,6 +79,10 @@ export const TEST_DAYS_DEFAULT = 5;
 
 const inRange = (n: number, r: { min: number; max: number }) =>
   Number.isInteger(n) && n >= r.min && n <= r.max;
+
+/** A figure kept somewhere, or `d` when it is none a form would take. */
+const num = (n: unknown, r: { min: number; max: number }, d: number) =>
+  typeof n === "number" && inRange(n, r) ? n : d;
 
 /** Format that matches a number of overs (Custom when no preset does). */
 export function formatForOvers(overs: number): MatchFormat {
@@ -449,8 +454,6 @@ export function loadSetup(): StoredSetup {
     const raw = window.localStorage.getItem(SETUP_STORAGE_KEY);
     if (!raw) return DEFAULT_SETUP;
     const parsed = JSON.parse(raw) as Partial<StoredSetup>;
-    const num = (n: unknown, r: { min: number; max: number }, d: number) =>
-      typeof n === "number" && inRange(n, r) ? n : d;
     const bool = (b: unknown) => b === true;
     return {
       matchFormat:
@@ -507,4 +510,137 @@ export function saveSetup(
   } catch {
     // Storage blocked or full: the form still works with defaults.
   }
+}
+
+// ---------------------------------------------------------------------------
+// The match before, again ("Play again": `/matches/create?again=<id>`)
+// ---------------------------------------------------------------------------
+
+/** What the next match takes from one there is (`fetchMatchBefore`). */
+export const MATCH_BEFORE_FIELDS = [
+  "id",
+  "match_format",
+  "overs_per_innings",
+  "innings_per_side",
+  "days",
+  "wickets_per_innings",
+  "balls_per_over",
+  "max_balls_per_over",
+  "wide_counts_as_ball_faced",
+  "noball_counts_as_ball_faced",
+  "wide_runs_to_batsman",
+  "noball_extras_to_batsman",
+  "free_hit",
+  "last_man_stands",
+  "golden_ball",
+  "team1_id",
+  "team2_id",
+  "team1_snapshot",
+  "team2_snapshot",
+  "venue",
+  "club_id",
+  "club_side",
+] as const satisfies readonly (keyof MatchesRow)[];
+
+export type MatchBefore = Pick<MatchesRow, (typeof MATCH_BEFORE_FIELDS)[number]>;
+
+/** Rules set in "Match settings" once a match is there: a new one has no field for them. */
+export type OtherRules = Pick<
+  MatchFormData,
+  | "lastManStands"
+  | "goldenBall"
+  | "maxBallsPerOver"
+  | "freeHit"
+  | "noBallCountsAsBallFaced"
+>;
+
+/**
+ * The last setup of this device with the rules of the match before in it,
+ * and that match's first team as yours. What the match leaves open stays.
+ */
+export function setupAfter(
+  before: MatchBefore | null | undefined,
+  last: StoredSetup,
+): StoredSetup & OtherRules {
+  if (!before) return last;
+  const test = before.match_format === "Test";
+  const two = isTwoInningsMatch(before);
+  const overs = num(
+    before.overs_per_innings,
+    two ? LIMITS.inningsOvers : LIMITS.overs,
+    last.oversPerInnings,
+  );
+  return {
+    ...last,
+    matchFormat: test ? "Test" : two ? "Custom" : formatForOvers(overs),
+    // A Test has two by itself: the choice for any other match stays.
+    inningsPerSide: test ? last.inningsPerSide : two ? 2 : 1,
+    oversPerInnings: overs,
+    days: num(before.days, LIMITS.days, last.days),
+    wicketsPerInnings: num(
+      before.wickets_per_innings,
+      LIMITS.wickets,
+      last.wicketsPerInnings,
+    ),
+    ballsPerOver: num(
+      before.balls_per_over,
+      LIMITS.ballsPerOver,
+      last.ballsPerOver,
+    ),
+    wideCountsAsBallFaced: Boolean(before.wide_counts_as_ball_faced),
+    wideRunsToBatsman: Boolean(before.wide_runs_to_batsman),
+    noballExtrasToBatsman: Boolean(before.noball_extras_to_batsman),
+    lastManStands: Boolean(before.last_man_stands),
+    goldenBall: Boolean(before.golden_ball),
+    maxBallsPerOver: before.max_balls_per_over ?? null,
+    // On unless switched off, as `settingsOf` has them.
+    freeHit: before.free_hit !== false,
+    noBallCountsAsBallFaced: before.noball_counts_as_ball_faced !== false,
+    lastTeam1Id: before.team1_id,
+  };
+}
+
+/**
+ * Both teams of the match before, each on its side; the other way round when
+ * only the second may be your team. One that this person may not choose any
+ * more is left out (""). `may1`, `may2`: the ids each side may have.
+ */
+export function sidesAfter(
+  before: MatchBefore,
+  may1: ReadonlySet<string>,
+  may2: ReadonlySet<string>,
+): { team1Id: string; team2Id: string; clubSide: ClubSide } {
+  const { team1_id: one, team2_id: two } = before;
+  const turned = !may1.has(one) && may1.has(two);
+  const [first, second] = turned ? [two, one] : [one, two];
+  const side = before.club_side ?? "both";
+  return {
+    team1Id: may1.has(first) ? first : "",
+    team2Id: may2.has(second) ? second : "",
+    clubSide:
+      !turned || side === "both" ? side : side === "team1" ? "team2" : "team1",
+  };
+}
+
+/**
+ * Above a match that goes by another: which, and what is missing while a side
+ * is still empty. `chosen`: the ids of the two sides.
+ */
+export function beforeWords(
+  before: MatchBefore,
+  chosen: readonly (string | undefined)[],
+): string {
+  const { team1_id, team2_id, team1_snapshot: one, team2_snapshot: two } = before;
+  // Matches from before the copies hold no names.
+  if (!one || !two) return "Filled in from the match before.";
+  const from = `Filled in from ${one.name} v ${two.name}.`;
+  if (chosen.every(Boolean)) return from;
+  const out = [
+    !chosen.includes(team1_id) && one.name,
+    !chosen.includes(team2_id) && two.name,
+  ].filter(Boolean);
+  if (out.length === 2) return `${from} They are not your teams, so they are left out.`;
+  return out.length
+    ? `${from} ${out[0]} is not one of your teams, so it is left out.`
+    : from;
 }
