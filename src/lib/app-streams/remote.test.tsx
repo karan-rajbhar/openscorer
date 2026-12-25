@@ -28,8 +28,8 @@ const APP = "../../../mobile";
 const toasts: string[] = [];
 const Say = ({ title, note, what, children }: { title?: string; note?: string; what?: string; children?: string }) => <p>{title ?? what} {note} {children}</p>;
 const Plain = parts.Press as ComponentType<Record<string, unknown>>;
-/** A finger that stays on it is the other button of a mouse here. */
-const Press = ({ onLongPress, ...of }: { onLongPress?: () => void; children?: ReactNode }) => <span onContextMenu={onLongPress}><Plain {...of} /></span>;
+/** A finger that stays on it is the other button of a mouse here, and what is read out stands around it. */
+const Press = ({ onLongPress, accessibilityLabel, ...of }: { onLongPress?: () => void; accessibilityLabel?: string; children?: ReactNode }) => <span aria-label={accessibilityLabel} onContextMenu={onLongPress}><Plain {...of} /></span>;
 const SwitchRow = ({ testID, title, on, onToggle }: { testID: string; title: string; on: boolean; onToggle: () => void }) => <button type="button" data-testid={testID} aria-pressed={on} onClick={onToggle}>{title}</button>;
 const more: Record<string, unknown> = {
   toast: { error: (words: string) => void toasts.push(words) }, Empty: Say, CouldNotLoad: Say, Bone: () => <i data-testid="bone" />, Press, SwitchRow, Chip: ({ label }: { label: string }) => <b>{label}</b>,
@@ -102,6 +102,7 @@ function remote() {
     now: () => key("on-picture").textContent,
     says: () => key("remote-says").textContent,
     key: (id: string) => ({ look: key(id).dataset.off ? "off" : "on", text: key(id).textContent }),
+    readOut: (id: string) => key(id).closest("[aria-label]")!.getAttribute("aria-label"),
     tap: (id: string) => act(async () => { fireEvent.pointerDown(key(id)); fireEvent.click(key(id)); }),
     /** The finger stays on it. */
     hold: (id: string) => act(async () => { fireEvent.pointerDown(key(id)); fireEvent.contextMenu(key(id)); }),
@@ -171,6 +172,18 @@ describe("the remote for a stream's graphics", () => {
     expect(now()).toBe("The score");
   });
 
+  it("says once what the drawings on the keys mean, and to who hears the screen on each", async () => {
+    const { page, key, readOut, tap } = remote();
+    expect(key("kinds").text).toBe("Over the whole pictureA line by the scorePlays once");
+    await tap("group-match");
+    expect(page.container.textContent!.split("Over the whole picture")).toHaveLength(2);
+    expect([key("remote-scorecard").text, readOut("remote-scorecard")]).toEqual(["Scorecard", "Scorecard, Over the whole picture"]);
+    expect(readOut("remote-bowler")).toBe(`Bowler, A line by the score, ${DEMO_MATCH_STATE.current_bowler_name}`);
+    expect(readOut("desk-result")).toBe("Result, Over the whole picture, There is no result yet");
+    // What is no graphic has none.
+    expect(readOut("remote-clear-graphics")).toBe("Clear the graphics, The score bar stays");
+  });
+
   it("keeps a sheet's keys apart from those that say the same", async () => {
     const { now, says, tap } = remote();
     await tap("group-players");
@@ -192,7 +205,7 @@ describe("the remote for a stream's graphics", () => {
     expect([now(), left()]).toEqual(["Scorecard", "1 s"]);
     await pass(1_000);
     expect([now(), left()]).toEqual(["The score", null]);
-    expect(key("remote-scorecard").text).toBe("ScorecardOver the whole picture");
+    expect(key("remote-scorecard").text).toBe("Scorecard");
     expect(out).toHaveLength(1);
   });
 
@@ -253,7 +266,7 @@ describe("the remote for a stream's graphics", () => {
     await tap("desk-toss");
     await fails();
     expect(toasts).toEqual(["No connection. Check the internet, then try again."]);
-    expect([now(), key("desk-toss").text]).toEqual(["The score", "TossOver the whole picture"]);
+    expect([now(), key("desk-toss").text]).toEqual(["The score", "Toss"]);
     await hear({ down: true });
     await pass(120_000);
     await hear({ down: false });

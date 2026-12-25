@@ -141,7 +141,7 @@ export function Look({ scene, match, choose }: { scene: OverlayScene; match: Mat
     <>
       <Panel title="How it looks" hint="The stream changes as soon as you choose.">
         <div className={cn(DARK, "space-y-5")}>
-          <LookPicker value={resolveOverlayTheme(scene.theme)} colours={scene.colours} onPick={(theme, name) => void choose({ type: "SET_THEME", theme }, `Look: ${name}`)} />
+          <LookPicker small value={resolveOverlayTheme(scene.theme)} colours={scene.colours} onPick={(theme, name) => void choose({ type: "SET_THEME", theme }, `Look: ${name}`)} />
           <div className="space-y-2">
             <h3 className="text-sm font-semibold">Colours</h3>
             <ColourPicker value={scene.colours} teams={[match?.team1, match?.team2]} onPick={(colours, name) => void choose({ type: "SET_COLOURS", colours }, `Colours: ${name}`)} />

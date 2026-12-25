@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { KeyRound, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "~/components/ui/button";
 import {
@@ -106,9 +106,9 @@ export function CompanionSetupDialog({ token }: { token?: string | null }) {
 }
 
 /**
- * Control room panel for a match's Stream Deck token: create, regenerate
- * (the old one stops working) or revoke. The token is shown once, right
- * after it is created; only its hash is stored.
+ * A match's Stream Deck token: create, regenerate (the old one stops working)
+ * or revoke. The token is shown once, right after it is created; only its
+ * hash is stored. The control room gives it a card and a heading.
  */
 export function RemoteControlPanel({ matchId }: { matchId: string }) {
   const { data: status, reload: load } = useServerResult<RemoteTokenStatus>(
@@ -158,25 +158,7 @@ export function RemoteControlPanel({ matchId }: { matchId: string }) {
   };
 
   return (
-    <section
-      aria-labelledby="remote-control-heading"
-      className="space-y-3 rounded-xl bg-card p-4 shadow-soft"
-    >
-      <div className="flex items-start gap-2">
-        <KeyRound
-          className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
-          aria-hidden="true"
-        />
-        <div className="min-w-0">
-          <h3 id="remote-control-heading" className="text-sm font-semibold">
-            Stream Deck
-          </h3>
-          <p className="text-xs text-muted-foreground">
-            Run the graphics from a Stream Deck through Bitfocus Companion.
-          </p>
-        </div>
-      </div>
-
+    <div className="space-y-3">
       <p className="text-xs text-muted-foreground" role="status">
         {status === null
           ? "Checking the token"
@@ -217,6 +199,6 @@ export function RemoteControlPanel({ matchId }: { matchId: string }) {
           <ActionUrls token={token} idPrefix="remote-url" />
         </div>
       )}
-    </section>
+    </div>
   );
 }
