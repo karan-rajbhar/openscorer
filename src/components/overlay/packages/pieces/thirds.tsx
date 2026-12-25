@@ -21,8 +21,10 @@ interface StrapProps extends Omit<ThirdProps, "eyebrow"> {
 export function Strap({ strap, badge, above, title, children, ...third }: StrapProps) {
   const P = useParts();
   const own = wordsOf(strap);
+  // The name of who comes in stands on the strap: it has its shorter forms.
+  const ours = !own.title || [title].flat()[0] === own.title;
   return (
-    <P.Third {...third} eyebrow={joined(own.badge ?? badge, above === undefined ? null : (own.line ?? above))} title={own.title ?? title}>
+    <P.Third {...third} eyebrow={joined(own.badge ?? badge, above === undefined ? null : (own.line ?? above))} title={ours ? title : own.title!}>
       {own.line && above === undefined ? <P.Note text={own.line} /> : children}
     </P.Third>
   );
