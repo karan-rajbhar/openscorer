@@ -251,6 +251,10 @@
   text-transform: uppercase;
   color: var(--g-mist);
 }
+.footFact > span + span {
+  margin-left: 15px;
+  font-weight: 700;
+}
 .footFact b {
   margin-left: 15px;
   font-size: 42px;
