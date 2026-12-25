@@ -20,7 +20,7 @@ const AT = "2026-12-20T10:00:00.000Z";
 const GO = ["mailed", "solo"];
 /** All of it. Whom a phone may still offer for the next side is named. */
 const DONE = { stays: null, gone: GO };
-const STAY = ["both", "guest", "recorded", "pooled", "scorer"];
+const STAY = ["both", "guest", "recorded", "pooled", "scorer", "bidder"];
 
 const nobody = (id: string): Doc => ({ id, full_name: `Only ${id}`, username: `only_${id}`, avatar_url: null, is_placeholder: true });
 
@@ -39,6 +39,10 @@ async function world() {
   const pool = (await raw.getById("auction_pool", "a")) as Doc & { player_ids: string[] };
   await raw.update("auction_pool", "a", { player_ids: [...pool.player_ids, "pooled"] });
   await raw.update("matches", "OTHER", { match_admins: ["scorer"] });
+  // Invited by email before they ever signed in: on the day they bid for a team.
+  const auction = (await raw.getById("auctions", "a")) as Doc & { teams: (Doc & { owners: object[] })[]; owner_ids: string[] };
+  auction.teams[1]!.owners.push({ id: "bidder", name: "Only bidder" });
+  await raw.update("auctions", "a", { teams: auction.teams, owner_ids: [...auction.owner_ids, "bidder"] });
   const before = everything(raw);
 
   await add("users", ...GO.map(nobody));

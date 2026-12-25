@@ -90,13 +90,17 @@ async function onlyInIt(ds: DataSource, teamId: string, named: string[]): Promis
   // A match in play has no records yet, and one can be a guest in it, in neither of its squads.
   const boards = await ds.getByIds(LIVE_STATE_COLLECTION, idsIn(await where(ds, "matches", "status", "live"), "id"));
   const playing = new Set(boards.flatMap((board) => Object.keys((board as unknown as LiveStateDoc).refs?.names ?? {})));
+  const listed = async (table: string, field: string, id: string) =>
+    (await ds.query(table, [{ field, op: "array-contains", value: id }], { limit: 1 })).length > 0;
   const elsewhere = await Promise.all(
     named.map(
       async (id) =>
         playing.has(id) ||
         (await squadTeamsOf(ds, id)).some((team) => team !== teamId) ||
         (await recordedMatches(ds, id)).length > 0 ||
-        (await ds.query(AUCTION_POOL, [{ field: "player_ids", op: "array-contains", value: id }], { limit: 1 })).length > 0 ||
+        (await listed(AUCTION_POOL, "player_ids", id)) ||
+        // Invited by email, they bid for a team from the day they sign in.
+        (await listed(AUCTIONS, "owner_ids", id)) ||
         (await stillReferenced(ds, id, teamId)),
     ),
   );
