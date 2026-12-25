@@ -28,7 +28,7 @@ export function Corner({ sponsor, layout }: OverlayElementProps["sponsors"]) {
   );
 }
 
-function Sponsor({ sponsor: { name, tagline, logoUrl } }: { sponsor: SponsorItem }) {
+export function Sponsor({ sponsor: { name, tagline, logoUrl } }: { sponsor: SponsorItem }) {
   const img = useImageFallback(logoUrl ?? null);
   const said: Field = {
     mat: "ink",

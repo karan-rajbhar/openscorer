@@ -1,0 +1,110 @@
+.versus {
+  font-family: var(--pkg-font-display);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  margin: 10px 0;
+  line-height: 1.25;
+}
+
+.half {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 18px 128px 0 20px;
+}
+
+.half + .half {
+  padding: 18px 20px 0 128px;
+}
+
+.name {
+  display: flex;
+  width: 100%;
+  max-width: 460px;
+  margin-top: 8px;
+}
+
+.foot {
+  position: absolute;
+  right: 60px;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  color: var(--air-ink-on);
+}
+
+.half + .half .foot {
+  right: 0;
+  left: 20px;
+}
+
+.half[data-strong] .foot {
+  color: var(--air-call-on);
+}
+
+.value {
+  font-weight: 800;
+}
+
+.note {
+  padding-top: 0.7em;
+  font-weight: 580;
+  color: var(--air-ink-soft);
+}
+
+.half[data-strong] .note {
+  color: var(--air-call-soft);
+}
+
+.middle {
+  position: absolute;
+  top: 92px;
+  left: calc(50% + 6px);
+  width: 108px;
+  height: 108px;
+  font-size: 66px;
+  font-weight: 720;
+  line-height: 94px;
+  text-align: center;
+  color: var(--air-ink-on);
+}
+
+.middle > span {
+  position: relative;
+}
+
+.half > * {
+  animation: settles 280ms ease-out 360ms backwards;
+}
+
+.half .foot > * {
+  animation: settles 260ms ease-out 520ms backwards;
+}
+
+.middle {
+  animation: lands 320ms cubic-bezier(0.2, 1.25, 0.4, 1) 420ms backwards;
+}
+
+@keyframes settles {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+@keyframes lands {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+.versus[data-still] * {
+  animation: none;
+}
