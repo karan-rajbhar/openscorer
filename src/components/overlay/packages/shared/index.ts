@@ -1,7 +1,13 @@
 /**
  * Shared, look-free pieces for broadcast packages (`packages/shared/`):
  *
- * - `layout`: the 1920x1080 canvas, title safe, score bug and lower-third anchors.
+ * - `layout`: the 1920x1080 canvas, its margins, where the score bar and the
+ *   lower thirds stand, and the sizes every look keeps to (`TYPE`).
+ * - `facts`: what a match's graphics say, whatever they look like (phases,
+ *   sides, codes, innings' names, the toss, extras ...).
+ * - `info`: the strip under the score: what stays and what takes turns.
+ * - `fit`: one line as large as its place allows; a long name makes way for a
+ *   shorter one.
  * - `derive`: figures from the element props (the chase, balls, projections,
  *   partnership, this over's balls, batter / bowler figures, short names...).
  * - `charts` / `use-chart-data`: per-over runs, the worm, phase rates and
@@ -14,7 +20,10 @@
 
 export * from "./charts";
 export * from "./derive";
+export * from "./facts";
+export * from "./fit";
 export * from "./fonts";
+export * from "./info";
 export * from "./layout";
 export * from "./slots";
 export * from "./use-chart-data";

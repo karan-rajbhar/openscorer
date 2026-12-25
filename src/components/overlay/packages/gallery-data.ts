@@ -4,11 +4,12 @@
  *
  * - `normal`: the demo match.
  * - `long`: names as long as they can be typed (a team 60 letters, a code
- *   5), three-figure scores, an over of ten deliveries. The figures do not
- *   add up: only their width counts.
+ *   5), three-figure scores, an over of ten deliveries, and both sides in
+ *   pale colours. The figures do not add up: only their width counts.
  * - `alone`: the last batter bats on alone.
- * - `photos`: every player with a photo, both sides with a crest, sponsors
- *   with a logo (all drawn here: no real faces or marks).
+ * - `photos`: every player with a photo, both sides with a crest and in
+ *   near enough the same dark blue, sponsors with a logo (all drawn here:
+ *   no real faces or marks).
  * - `bare`: a match made in half a minute: no tournament, ground, colours,
  *   codes or umpires, short names, and nothing scored yet.
  */
@@ -106,6 +107,16 @@ const LONG = renaming({
   "Building since 1972": "Everything for the house, open every day of the week",
 });
 
+/** White and a pale yellow; two dark blues. */
+const PALE: LiveMatchState["team_colors"] = {
+  team1: { primary: "#ffffff", secondary: "#1f2937" },
+  team2: { primary: "#fde68a", secondary: "#7c2d12" },
+};
+const DARK: LiveMatchState["team_colors"] = {
+  team1: { primary: "#0b1533", secondary: "#facc15" },
+  team2: { primary: "#111c44", secondary: "#e5e7eb" },
+};
+
 const LONG_FIGURES: Partial<LiveMatchState> = {
   total_runs: 318,
   total_wickets: 9,
@@ -129,11 +140,14 @@ const LONG_FIGURES: Partial<LiveMatchState> = {
   this_over_balls: "1 wd nb4 W 6 lb4 4 wd5 b2 1",
   this_over_runs: 27,
   current_run_rate: 6.53,
+  // Everything the score bar can say besides, at once.
+  free_hit: true,
+  powerplay: { end_over: 50 },
 };
 
 /** A chase of 345 with eight balls left, or a first innings (no target). */
 const longState = (state: LiveMatchState): LiveMatchState => {
-  const told = eachText(state, LONG);
+  const told = { ...eachText(state, LONG), team_colors: PALE };
   if (!state.striker_name) {
     return state.target_runs ? { ...told, target_runs: 345, runs_needed: 345, balls_remaining: 300, required_run_rate: 6.9 } : told;
   }
@@ -312,7 +326,7 @@ export function galleryMatch(at: GalleryState, data: GalleryData): GalleryMatch 
       const drawn = withPhotos(match);
       return {
         ...plain,
-        state: { ...state, team1_logo_url: drawn.team1?.logo_url ?? null, team2_logo_url: drawn.team2?.logo_url ?? null },
+        state: { ...state, team_colors: DARK, team1_logo_url: drawn.team1?.logo_url ?? null, team2_logo_url: drawn.team2?.logo_url ?? null },
         match: drawn,
         sponsors: SPONSORS.map((s, i) => ({ ...s, logoUrl: MARKS[i % MARKS.length] })),
         career: { ...DEMO_CAREER, avatarUrl: face(1) },

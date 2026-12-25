@@ -61,20 +61,20 @@ export function scoreBugAnchor(layout: LayoutMode, marginOffsetPx = 0): CSSPrope
 }
 
 /**
- * The bottom edge of a lower third clear of a bottom score bug `bugHeight`
- * tall, with `gap` between them. (The stage already lifts lower thirds by
- * the producer's margin offset.)
+ * The bottom edge of a lower third clear of a score bar `bugHeight` tall along
+ * the bottom, with `gap` between them. (The stage already lifts lower thirds
+ * by the producer's margin offset.)
  */
-export function lowerThirdBottom(bugHeight: number, gap = 22): number {
+export function lowerThirdBottom(bugHeight: number = BAR.height, gap: number = LOWER.gap): number {
   return SAFE.y + bugHeight + gap;
 }
 
-/** A lower third's anchor: left edge of title safe, above the bug. */
-export function lowerThirdAnchor(bugHeight: number, gap = 22): CSSProperties {
+/** A lower third's anchor: at the left margin, above the bar. */
+export function lowerThirdAnchor(bugHeight: number = BAR.height, gap: number = LOWER.gap): CSSProperties {
   return { left: SAFE.x, bottom: lowerThirdBottom(bugHeight, gap), maxWidth: SAFE_WIDTH };
 }
 
-/** A full-screen card's frame: the canvas, padded to title safe (centre the card in it). */
+/** A full card's frame: the canvas inside its margins (centre the card in it). */
 export const FULL_FRAME: CSSProperties = {
   position: "fixed",
   inset: 0,

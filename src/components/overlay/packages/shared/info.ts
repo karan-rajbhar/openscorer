@@ -6,7 +6,7 @@
  */
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import type { Match } from "~/lib/match-types";
+import type { Innings, Match } from "~/lib/match-types";
 import { playBreakName, standingLine } from "~/lib/multi-innings";
 import type { LiveMatchState } from "../../types";
 import { chaseLine, inningsNo, projectedTotals, shortName } from "./derive";
@@ -35,6 +35,10 @@ export interface InfoTurn {
 
 const rate = (r: number | null | undefined) =>
   typeof r === "number" && Number.isFinite(r) ? r.toFixed(2) : null;
+
+/** "156/5 (20)", "98/3 (12.4)". */
+const inningsScore = (i: Innings, bpo: number) =>
+  `${scoreOf(i)} (${oversText(i.total_balls ?? 0, bpo).replace(/\.0$/, "")})`;
 
 /** Only facts whose value is known. */
 const facts = (...all: Array<[label: string | undefined, value: string | number | null | undefined | false]>): InfoFact[] =>
@@ -77,12 +81,14 @@ export function infoTurns(
 
   if (phase === "live") {
     const projected = projectedTotals(state, bpo, [10]);
+    // Before the first ball there is no rate yet.
+    const runRate = (state.total_balls ?? 0) > 0 && rate(state.current_run_rate);
     turns.push([
       "rates",
       chasing
-        ? facts(["Target", state.target_runs], ["Run rate", rate(state.current_run_rate)], ["Needed", rate(state.required_run_rate)])
+        ? facts(["Target", state.target_runs], ["Run rate", runRate], ["Needed", rate(state.required_run_rate)])
         : facts(
-            ["Run rate", rate(state.current_run_rate)],
+            ["Run rate", runRate],
             ["Projected", !test && projected.find((p) => p.current)?.total],
             ["At 10 an over", !test && projected.find((p) => !p.current)?.total],
           ),
@@ -102,14 +108,14 @@ export function infoTurns(
     turns.push([
       "first",
       facts(
-        [over ? codeOf(inningsTeamName(state, over.innings, match?.team1_id)) : undefined, over && `${scoreOf(over.innings)} (${oversText(over.innings.total_balls ?? 0, bpo)})`],
+        [over ? codeOf(inningsTeamName(state, over.innings, match?.team1_id)) : undefined, over && inningsScore(over.innings, bpo)],
         ["Target", over?.target ?? state.target_runs],
         ["Needed", over?.target && rate(state.required_run_rate) && `${rate(state.required_run_rate)} an over`],
       ),
     ]);
   } else if (chasing && !test) {
     const first = inningsNo(innings, 1);
-    turns.push(["first", first ? facts([codeOf(inningsTeamName(state, first, match?.team1_id)), `${scoreOf(first)} (${oversText(first.total_balls ?? 0, bpo)})`]) : []]);
+    turns.push(["first", first ? facts([codeOf(inningsTeamName(state, first, match?.team1_id)), inningsScore(first, bpo)]) : []]);
   }
 
   if (phase === "done") turns.push(["best", facts(["Player of the match", match?.player_of_the_match?.full_name])]);

@@ -256,6 +256,9 @@ export function galleryElementProps<E extends OverlayElementId>(
       ) as BreakKind;
       return {
         ...base,
+        ...(kind === "powerplay" && {
+          state: { ...base.state, powerplay: { end_over: 6 } },
+        }),
         kind,
         variant: v === "card" ? "card" : "strap",
         strap: strap({ type: kind, title: "" }),

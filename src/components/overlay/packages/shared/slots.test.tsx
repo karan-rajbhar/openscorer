@@ -1,6 +1,16 @@
 import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { CANVAS, lowerThirdAnchor, lowerThirdBottom, SAFE, SAFE_WIDTH, scoreBugAnchor } from "./layout";
+import {
+  BAR,
+  CANVAS,
+  CARD,
+  LOWER,
+  lowerThirdAnchor,
+  lowerThirdBottom,
+  SAFE,
+  SAFE_WIDTH,
+  scoreBugAnchor,
+} from "./layout";
 import { AvatarSlot, CrestSlot } from "./slots";
 
 describe("CrestSlot", () => {
@@ -43,13 +53,17 @@ describe("AvatarSlot", () => {
 });
 
 describe("layout", () => {
-  it("keeps everything inside title safe", () => {
-    expect(SAFE).toEqual({ x: 96, y: 54 });
-    expect(SAFE_WIDTH).toBe(CANVAS.width - 192);
-    expect(scoreBugAnchor("top")).toEqual({ top: 54, left: 96, width: SAFE_WIDTH });
-    expect(scoreBugAnchor("bottom", 20)).toEqual({ bottom: 74, left: 96, width: SAFE_WIDTH });
-    expect(scoreBugAnchor("compact")).toEqual({ bottom: 54, left: 96 });
-    expect(lowerThirdBottom(140)).toBe(54 + 140 + 22);
-    expect(lowerThirdAnchor(100, 10)).toEqual({ left: 96, bottom: 164, maxWidth: SAFE_WIDTH });
+  it("keeps everything off the edges, and lower thirds clear of the bar", () => {
+    expect(SAFE_WIDTH).toBe(CANVAS.width - 2 * SAFE.x);
+    expect(scoreBugAnchor("top")).toEqual({ top: SAFE.y, left: SAFE.x, width: SAFE_WIDTH });
+    expect(scoreBugAnchor("bottom", 20)).toEqual({ bottom: SAFE.y + 20, left: SAFE.x, width: SAFE_WIDTH });
+    expect(scoreBugAnchor("compact")).toEqual({ bottom: SAFE.y, left: SAFE.x });
+    expect(lowerThirdBottom(BAR.height)).toBe(SAFE.y + BAR.height + LOWER.gap);
+    expect(lowerThirdAnchor(100, 10)).toEqual({ left: SAFE.x, bottom: SAFE.y + 110, maxWidth: SAFE_WIDTH });
+  });
+  it("leaves room for a card, and for a lower third over the bar, on the canvas", () => {
+    expect(CARD.width).toBeLessThanOrEqual(SAFE_WIDTH);
+    expect(CARD.height).toBeLessThanOrEqual(CANVAS.height - 2 * SAFE.y);
+    expect(BAR.row + BAR.strip).toBe(BAR.height);
   });
 });
