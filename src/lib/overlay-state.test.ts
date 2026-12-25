@@ -161,6 +161,11 @@ describe("overlayPatchOf", () => {
     expect(after([0, own], [5, clear], [9, own], [15, clear])).toBeUndefined();
     expect(after([0, own], [5, clear], [15, clear])).toBe(NOW + 15 * S);
 
+    // Pressed twice, or by two people at once, it is one take-off.
+    expect(after([0, own], [5, cardOff], [6, cardOff])).toBeUndefined();
+    expect(after([0, clear], [2, clear])).toBeUndefined();
+    expect(after([0, clear], [2, clear], [20, clear])).toBe(NOW + 20 * S);
+
     const doc = applyOverlayPatch(null, { cleared: { rest: NOW } }, null, NOW);
     expect(parseOverlayState(JSON.parse(JSON.stringify(doc)))?.cleared).toEqual(
       { rest: NOW },
