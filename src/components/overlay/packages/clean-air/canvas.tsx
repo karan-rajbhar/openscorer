@@ -17,6 +17,7 @@ export function Painted<T>({
   pad = 0,
   paint,
   from,
+  letters = false,
   className,
   style,
 }: {
@@ -27,6 +28,8 @@ export function Painted<T>({
   pad?: number;
   paint: (ctx: Ctx, from: T) => void;
   from: T;
+  /** There are letters in it: painted again when their font has come. */
+  letters?: boolean;
   className?: string;
   style?: CSSProperties;
 }) {
@@ -38,13 +41,19 @@ export function Painted<T>({
     // The tests have no canvas.
     if (!canvas || typeof CanvasRenderingContext2D === "undefined") return;
     const sharp = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.ceil(w * sharp);
-    canvas.height = Math.ceil(h * sharp);
     // Kept by the computer itself: in eight hours a graphics card may start anew, and what only it had would be gone.
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) return;
-    ctx.setTransform(sharp, 0, 0, sharp, -left * sharp, -top * sharp);
-    paint(ctx, JSON.parse(data) as T);
-  }, [left, top, w, h, paint, data]);
+    const draw = () => {
+      canvas.width = Math.ceil(w * sharp);
+      canvas.height = Math.ceil(h * sharp);
+      ctx.setTransform(sharp, 0, 0, sharp, -left * sharp, -top * sharp);
+      paint(ctx, JSON.parse(data) as T);
+    };
+    draw();
+    if (!letters) return;
+    document.fonts.addEventListener("loadingdone", draw);
+    return () => document.fonts.removeEventListener("loadingdone", draw);
+  }, [left, top, w, h, paint, data, letters]);
   return <canvas ref={ref} aria-hidden="true" className={className} style={{ position: "absolute", left, top, width: w, height: h, maxWidth: "none", ...style }} />;
 }

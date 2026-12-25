@@ -14,6 +14,17 @@ const shuts = (durationMs: number): MotionSpec => ({
   easing: LEAVE,
 });
 
+/** The wind takes it: a leaning edge goes over the picture from left to right. */
+const blowsAway = (durationMs: number): MotionSpec => ({
+  keyframes: [
+    { clipPath: "polygon(-300px 0, 2700px 0, 2700px 100%, -600px 100%)" },
+    { clipPath: "polygon(2300px 0, 2700px 0, 2700px 100%, 2000px 100%)" },
+  ],
+  durationMs,
+  easing: LEAVE,
+});
+
 export const MOTIONS: BroadcastPackage["motion"] = {
   scoreBug: { exit: shuts(300) },
+  sting: { exit: blowsAway(340) },
 };

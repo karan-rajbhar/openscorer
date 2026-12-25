@@ -1,0 +1,15 @@
+.plate {
+  position: relative;
+  display: grid;
+  width: max-content;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 54px 2px 34px;
+}
