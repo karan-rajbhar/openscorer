@@ -34,6 +34,7 @@ export function navSectionOf(pathname: string): NavSection | null {
     under(pathname, "/auth") ||
     under(pathname, "/privacy") ||
     under(pathname, "/terms") ||
+    under(pathname, "/contact") ||
     under(pathname, "/account") ||
     under(pathname, "/blocked") ||
     under(pathname, "/reports")

@@ -37,6 +37,7 @@ const APP_PAGES = [
   "/join/[id]",
   "/privacy",
   "/terms",
+  "/contact",
   "/account/delete",
 ].map((page) => page.split("/").filter(Boolean));
 

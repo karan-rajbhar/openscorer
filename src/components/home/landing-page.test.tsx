@@ -39,13 +39,13 @@ describe("Landing page hero actions", () => {
 });
 
 // The footer with them is not there on a phone.
-it("leads a visitor on a phone to the policy, the terms and our mail", () => {
+it("leads a visitor on a phone to the policy, the terms and where to complain", () => {
   mockUseAuth.mockReturnValue({ user: null, loading: false });
   render(<LandingPage />);
   for (const [name, to] of [
     ["Privacy", "/privacy"],
     ["Terms", "/terms"],
-    ["Contact", "mailto:support@openscorer.in"],
+    ["Contact", "/contact"],
   ] as const) {
     expect(screen.getByRole("link", { name })).toHaveAttribute("href", to);
   }

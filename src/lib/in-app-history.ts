@@ -61,7 +61,7 @@ export function subscribeVisits(listener: () => void): () => void {
 const SPENT = /\/create$|^\/auth\//;
 
 /** Read before one goes on with either: they use nothing up. */
-const READ_FIRST = /^\/(terms|privacy)$/;
+const READ_FIRST = /^\/(terms|privacy|contact)$/;
 
 /**
  * Where Back can safely go through history, or null to use the page's

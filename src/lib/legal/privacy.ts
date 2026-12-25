@@ -1,4 +1,4 @@
-import { SUPPORT_EMAIL, type LegalText } from "./text";
+import { OFFICER, SUPPORT_EMAIL, type LegalText } from "./text";
 
 const MAIL = `[${SUPPORT_EMAIL}](mailto:${SUPPORT_EMAIL})`;
 
@@ -21,8 +21,8 @@ export const PRIVACY: LegalText = {
     {
       title: "Who are we?",
       body: [
-        "OpenScorer is the website openscorer.in. Scorer is its app for phones. Both show the same matches. One independent developer in India makes and runs them.",
-        `Questions, wishes and complaints about your data go to ${MAIL}.`,
+        `OpenScorer is the website openscorer.in. Scorer is its app for phones. Both show the same matches. ${OFFICER}, an independent developer in India, makes and runs them.`,
+        `Questions, wishes and complaints about your data go to ${MAIL}. ${OFFICER} answers them and is the Grievance Officer: see [Contact and complaints](/contact).`,
       ],
     },
     {

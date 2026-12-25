@@ -1,4 +1,4 @@
-import { SUPPORT_EMAIL, type LegalText } from "./text";
+import { OFFICER, SUPPORT_EMAIL, type LegalText } from "./text";
 
 const MAIL = `[${SUPPORT_EMAIL}](mailto:${SUPPORT_EMAIL})`;
 
@@ -76,7 +76,8 @@ export const TERMS: LegalText = {
       body: [
         "Every player, team, club, tournament and match has \"Report\" behind the three dots on its page. You need no account to use it. We look at every report.",
         "What breaks these terms we take down: a picture, a name, or more. We can block the account that made it, and then nobody can sign in with it.",
-        `If you think we got it wrong, write to ${MAIL}.`,
+        `You can also write to ${MAIL}, about a report or anything else that is wrong here. ${OFFICER} looks after complaints and is the Grievance Officer. [Contact and complaints](/contact) says how soon you hear from us.`,
+        "If you think we got it wrong, tell us so in the same way.",
       ],
     },
     {
@@ -109,7 +110,7 @@ export const TERMS: LegalText = {
     {
       title: "How do you reach us?",
       body: [
-        `Write to ${MAIL}. One independent developer in India runs OpenScorer and Scorer.`,
+        `Write to ${MAIL}. ${OFFICER}, an independent developer in India, runs OpenScorer and Scorer.`,
       ],
     },
   ],
