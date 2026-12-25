@@ -14,10 +14,11 @@ const NARROW = 75;
 /**
  * `Fit` for a typeface with a width: what does not fit gets narrower letters,
  * then smaller ones down to `min`, then its next form. `counts`: its figures
- * are larger than its words. `like`: a text that has to fit as well, so that
- * two names facing each other have the same letters.
+ * are larger than its words. `lit`: large letters on lacquer, as {@link Lit}.
+ * `like`: a text that has to fit as well, so that two names facing each other
+ * have the same letters.
  */
-export function Name({ forms, max, min, counts = false, like = "", className, style }: { forms: Forms; max: number; min: number; counts?: boolean; like?: string; className?: string; style?: CSSProperties }) {
+export function Name({ forms, max, min, counts = false, lit = false, like = "", className, style }: { forms: Forms; max: number; min: number; counts?: boolean; lit?: boolean; like?: string; className?: string; style?: CSSProperties }) {
   const texts = typeof forms === "string" ? [forms] : forms;
   const key = texts.join("\n");
   const place = useRef<HTMLSpanElement>(null);
@@ -57,8 +58,8 @@ export function Name({ forms, max, min, counts = false, like = "", className, st
   const text = texts[Math.min(fit.form, texts.length - 1)] ?? "";
   return (
     <span ref={place} className={cn(s.name, counts && s.counts, className)} style={style}>
-      <span className={s.fitted} style={{ fontSize: fit.size, fontStretch: `${fit.width}%` }}>
-        {counts ? <Numbers text={text} /> : text}
+      <span className={cn(s.fitted, lit && s.lit)} data-text={lit ? text : undefined} style={{ fontSize: fit.size, fontStretch: `${fit.width}%` }}>
+        {counts ? <Numbers text={text} /> : lit ? <span>{text}</span> : text}
       </span>
       <span ref={ruler} aria-hidden="true" className={s.ruler} style={{ fontSize: max }} />
     </span>
