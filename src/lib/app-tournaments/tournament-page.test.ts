@@ -308,6 +308,9 @@ describe("matches to be made", () => {
     const matches = [match("a", "c"), match("b", "c"), match("a", "b", { id: "final", stage: "knockout", round: 1 })];
     expect(fixturesToMake(["a", "b", "c"], matches)).toMatchObject({ matches: 1, rounds: 1 });
     expect(stillToMeet(teams, matches)).toMatch(/^No match yet: Team (A v Team B|B v Team A)$/);
+    // Made once that final is played, the table leaves it out. It is there all the same.
+    const late = matches.map((m) => (m.id === "final" ? { ...m, created_at: "2026-07-05T10:00:00.000Z", actual_end_time: "2026-07-05T14:00:00.000Z" } : { ...m, created_at: "2026-07-01T10:00:00.000Z" }));
+    expect(fixturesToMake(["a", "b", "c"], [...late, match("b", "a", { created_at: "2026-07-09T10:00:00.000Z" })]).matches).toBe(0);
   });
 });
 

@@ -561,6 +561,17 @@ describe("generateTournamentFixtures", () => {
       const its = (await fixtures()).filter((m) => [m.team1_id, m.team2_id].includes("late"));
       expect(its.map((m) => m.scheduled_at).sort()).toEqual([0, 7, 14, 21, 28, 35].map(day));
     });
+
+    it("makes one that was lacking once, when the final is played already", async () => {
+      await league("f", "b", "d", "a");
+      const [gone, ...played] = await fixtures();
+      await ds.delete("matches", gone!.id);
+      for (const { id } of played) await ds.update("matches", id, { status: "completed", result_type: "win", created_at: "2026-07-01T10:00:00.000Z" });
+      await ds.insert("matches", [{ id: "final", tournament_id: "tour", team1_id: "f", team2_id: "b", stage: "knockout", round: 1, status: "completed", result_type: "win", created_at: "2026-07-05T10:00:00.000Z", actual_end_time: "2026-07-06T13:00:00.000Z" }]);
+      expect(await generateTournamentFixtures("tour", AGAIN)).toEqual({ success: true, count: 1 });
+      expect(await generateTournamentFixtures("tour", AGAIN)).toEqual({ error: "Every pair of teams already has a fixture." });
+      expect(await fixtures()).toHaveLength(7);
+    });
   });
 
   describe("with a timetable", () => {

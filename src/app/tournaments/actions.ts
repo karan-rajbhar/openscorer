@@ -590,7 +590,7 @@ async function makeFixtures(
   every: "day" | "week",
   plan: TimetablePlan | undefined,
 ) {
-  const { byEntry, missingFixtures, roundAt, tableMatches } = await import(
+  const { byEntry, missingFixtures, roundAt } = await import(
     "~/lib/tournament-scheduler"
   );
 
@@ -598,7 +598,7 @@ async function makeFixtures(
   const { data: tournament, error: tourError } = await db
     .from("tournaments")
     .select(
-      "id, name, status, tournament_format, knockout_made_at, match_format, overs_per_innings, custom_overs, match_days, venue, start_date, club_id, wickets_per_innings, last_man_stands, golden_ball, season_id",
+      "id, name, status, tournament_format, match_format, overs_per_innings, custom_overs, match_days, venue, start_date, club_id, wickets_per_innings, last_man_stands, golden_ball, season_id",
     )
     .eq("id", tournamentId)
     .single();
@@ -625,7 +625,7 @@ async function makeFixtures(
 
   const { data: made, error: madeError } = await db
     .from("matches")
-    .select("team1_id, team2_id, stage, result_type, created_at, actual_end_time")
+    .select("team1_id, team2_id, stage")
     .eq("tournament_id", tournamentId);
   if (madeError) return { error: madeError.message };
   const teamIds = [...regs]
@@ -633,11 +633,7 @@ async function makeFixtures(
     .map((r) => r.team_id)
     .filter(Boolean) as string[];
   const meetings = meetingsOf(tournament.tournament_format);
-  const pairings = missingFixtures(
-    teamIds,
-    tableMatches(tournament, made ?? []),
-    meetings,
-  );
+  const pairings = missingFixtures(teamIds, made ?? [], meetings);
   if (pairings.length === 0) {
     const all = meetings > 1 ? "both its fixtures" : "a fixture";
     return { error: `Every pair of teams already has ${all}.` };
