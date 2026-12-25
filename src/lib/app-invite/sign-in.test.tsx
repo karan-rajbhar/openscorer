@@ -49,11 +49,11 @@ async function signIn(who = "as-nils@example.com") {
 beforeEach(() => { cleanup(); Object.assign(here, { invite: undefined, ends: { error: null, fresh: "u1" }, did: [] }); });
 
 describe("signing in to the app by an invitation", () => {
-  // The page behind asked as soon as there was a user: before the server had made them a scorer.
-  it("asks anew whether they may score, before it goes back, and holds nobody up with a question", async () => {
+  // The page behind asked as soon as there was a user: before the server had made them a scorer, or a streamer.
+  it("asks anew whether they may score or run the graphics, before it goes back, and holds nobody up with a question", async () => {
     here.invite = RAVI;
     await signIn();
-    expect(here.did).toEqual(expect.arrayContaining(["new isMatchAdmin", "again app", "again matchDetail"]));
+    expect(here.did).toEqual(expect.arrayContaining(["new isMatchAdmin", "new canProduceOverlay", "again app", "again matchDetail"]));
     expect(here.did.at(-1)).toBe("back");
     expect(here.did).not.toContain("ask calledLikeMe");
   });

@@ -78,6 +78,8 @@ import {
   MAX_OWNERS,
   OWNERS_FULL,
   teamTotals,
+  tooDear,
+  tooPoor,
 } from "./rules";
 import { applyTrade, type TradeInput } from "./trade";
 import {
@@ -318,6 +320,18 @@ export async function saveRules(
     // Players of a category the rules no longer have are in none.
     const known = new Set(rules.categories.map((c) => c.id));
     const pool = await poolIn(t, id);
+    // As `changedRules` asks of the categories, for a price of their own.
+    const sold = new Set(results.sales.map((sale) => sale.player_id));
+    const poor = pool.players.find(
+      ({ id: playerId, base_price: base }) =>
+        base !== null &&
+        tooDear(base, rules) &&
+        !tooDear(base, auction.rules) &&
+        !sold.has(playerId),
+    );
+    if (poor) {
+      throw new AuctionError(tooPoor(poor.name, poor.base_price!, rules));
+    }
     const lost = (p: PoolPlayer) =>
       p.category_id !== null && !known.has(p.category_id);
     if (pool.players.some(lost)) {
@@ -1153,9 +1167,15 @@ export async function mergePoolPlayer(
     // the category and price set for the new name where theirs are unset.
     const made = current.players.find((p) => p.id === from);
     const own = current.players.find((p) => p.id === to);
+    // Whoever of the two is in a team stays in the category of that sale.
+    const sold = [made, own].find((p) =>
+      results.sales.some((sale) => sale.player_id === p?.id),
+    );
     const kept: PoolPlayer = {
       ...card,
-      category_id: own?.category_id ?? made?.category_id ?? null,
+      category_id: sold
+        ? sold.category_id
+        : (own?.category_id ?? made?.category_id ?? null),
       base_price: own?.base_price ?? made?.base_price ?? null,
     };
     putPool(
@@ -1448,6 +1468,11 @@ export async function updatePoolPlayer(
       ) {
         throw new AuctionError(auctionMessage("bad_amount"));
       }
+      const dear =
+        base !== null &&
+        base !== player.base_price &&
+        tooDear(base, auction.rules);
+      if (dear) throw new AuctionError(dear);
       next.base_price = base;
     }
     putPool(
@@ -2260,7 +2285,7 @@ export async function approveRegistration(
   uid: string | null,
   id: string,
   registrationId: string,
-  choice: { player_id: string } | { create: true },
+  choice: { player_id: string } | { create: true; name?: string },
 ): Promise<PoolAddResult> {
   const by = await assertOrganiser(ds, id, uid);
   const registration = await pendingRegistration(ds, id, registrationId);
@@ -2277,6 +2302,15 @@ export async function approveRegistration(
       throw new AuctionError("Player not found");
     }
   } else {
+    // Sent in by an older page it can be a number: the organiser types a name.
+    const name = withoutContact(
+      clip(choice.name, MAX_PLAYER_NAME) || registration.name,
+    );
+    if (!name) {
+      throw new AuctionError(
+        "That is a number or an address, not a name. Add them by their name under Players",
+      );
+    }
     // Asked before the profile is made, as for a name an organiser types: a
     // full pool, or an auction that is over, leaves nobody behind.
     const auction = await loadAuction(ds, id);
@@ -2292,7 +2326,7 @@ export async function approveRegistration(
     // retry after a failure) answers the same player, never a second one.
     const created = await createPlaceholderProfile(
       derivedFieldsDataSource(ds),
-      registration.name,
+      name,
       {
         playing_role: registration.role,
         batting_hand: registration.batting_hand,

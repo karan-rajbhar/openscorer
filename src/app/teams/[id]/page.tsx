@@ -27,7 +27,7 @@ import { sortRows } from "~/lib/firebase/filters";
 import { withLiveInnings } from "~/lib/firebase/live-innings";
 import { isClubAdminOf } from "~/lib/firebase/permissions";
 import { createServerClient } from "~/lib/firebase/server";
-import { leadsTeam } from "~/lib/firebase/who-may";
+import { leadsTeam, mayDeleteTeam } from "~/lib/firebase/who-may";
 import {
   attachMatchTeams,
   MATCH_TEAM_COLUMNS,
@@ -51,8 +51,10 @@ import { TeamStatsView } from "~/components/teams/team-stats-view";
 import { teamStatsOf } from "~/lib/team-stats";
 import { PageTrail } from "~/components/ds/page-trail";
 import { backLabelOf, parentOf, teamTrail } from "~/lib/navigation";
-import { ReportButton } from "~/components/reports/report-dialog";
-import { ActionsSheet } from "~/components/ds/actions-sheet";
+import {
+  TeamActions,
+  type TeamActionsProps,
+} from "~/components/teams/team-actions";
 import { PinnedTitle } from "~/components/ds/pinned-title";
 import { PinnedTabs } from "~/components/ds/tabs";
 import { TabsContent, UrlTabs } from "~/components/ui/tabs";
@@ -193,6 +195,8 @@ export default async function TeamDetailsPage({
     !!user &&
     (await isClubAdminOf(db, targetClubId, user.id, clubInfo ?? {}));
   const canManageTeam = !!user && (leadsTeam(team, user.id) || isClubAdmin);
+  const owns =
+    !!user && (await mayDeleteTeam(team, user.id, async () => isClubAdmin));
 
   const trail = teamTrail({ club: clubInfo, tournament: tournamentInfo });
   const backHref = parentOf(trail);
@@ -254,7 +258,7 @@ export default async function TeamDetailsPage({
   // hundreds of matches costs a few dozen reads.
   const matchLimit = latestCount(resolvedSearchParams?.matches);
   const columns = `
-      id, title, match_format, overs_per_innings, innings_per_side, days, current_day, play_break, status, venue, scheduled_at,
+      id, title, match_format, overs_per_innings, innings_per_side, days, current_day, play_break, status, venue, scheduled_at, actual_end_time,
       result_type, win_margin, win_margin_type, result_description, winning_team_id, through,
       tournament_id,
       tournament:tournaments(id, name),
@@ -367,6 +371,14 @@ export default async function TeamDetailsPage({
     />
   );
 
+  const inSquad = !!user && players.some((p) => p.user_id === user.id);
+  const actions: TeamActionsProps = {
+    team: { id: team.id, name: team.name, club_id: team.club_id },
+    playerId: inSquad ? user.id : undefined,
+    manages: canManageTeam,
+    owns,
+  };
+
   return (
     <PageContainer stack={false} className={pinnedPage}>
       {/* Phones: the screen's own bar instead of the header. */}
@@ -382,7 +394,7 @@ export default async function TeamDetailsPage({
               name={team.name}
               only="follow"
             />
-            <ActionsSheet title={team.name} label="Team actions">
+            <TeamActions {...actions} label="Team actions">
               <EntityActions
                 kind="team"
                 id={team.id}
@@ -390,8 +402,7 @@ export default async function TeamDetailsPage({
                 only="calendar"
               />
               {editTeam}
-              <ReportButton kind="team" id={team.id} />
-            </ActionsSheet>
+            </TeamActions>
           </>
         }
       />
@@ -412,9 +423,7 @@ export default async function TeamDetailsPage({
           <>
             <EntityActions kind="team" id={team.id} name={team.name} />
             {editTeam}
-            <ActionsSheet title={team.name}>
-              <ReportButton kind="team" id={team.id} />
-            </ActionsSheet>
+            <TeamActions {...actions} />
           </>
         }
         labels={
@@ -581,7 +590,7 @@ export default async function TeamDetailsPage({
                   <Suspense fallback={<Skeleton className="h-56 rounded-2xl" />}>
                     <AskWhichOne
                       team={{ id: team.id, name: team.name }}
-                      inSquad={players.some((p) => p.user_id === user?.id)}
+                      inSquad={inSquad}
                     />
                   </Suspense>
                 )}

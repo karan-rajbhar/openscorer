@@ -29,6 +29,14 @@ describe("the matches of a club or a team", () => {
     expect([ids(next.coming), ids(next.late), ids(next.over)]).toEqual([[], ["m"], []]);
   });
 
+  it("are over on the day the result was given, when that was before their own", () => {
+    const awarded = { ...match("awarded", at(30), "abandoned"), winning_team_id: "t1", actual_end_time: at(21) };
+    const { over } = inParts([awarded, match("won", at(22)), match("lost", at(20))], new Date(at(23, 12)));
+    expect(ids(over)).toEqual(["won", "awarded", "lost"]);
+    // As its heading says: that day is not cut either.
+    expect(inChunks([match("won", at(22)), awarded, match("also", at(21, 9))], 2).map(ids)).toEqual([["won"], ["awarded", "also"]]);
+  });
+
   it("are cut between two days, so that no day is named twice", () => {
     const list = [match("a", at(20)), match("b", at(19, 15)), match("c", at(19, 10)), match("d", at(18))];
     expect(inChunks(list, 2).map(ids)).toEqual([["a"], ["b", "c"], ["d"]]);

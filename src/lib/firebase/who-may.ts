@@ -68,6 +68,12 @@ export async function mayOrganise(
 }
 
 /**
+ * Who may delete a team: its creator, and whoever runs its club. A captain
+ * who did neither may not. The same people run it without being in its squad.
+ */
+export const mayDeleteTeam = mayOrganise;
+
+/**
  * Asks one after another and stops at the first "yes" (this runs for every
  * ball). A check that could not be made does not hide a later "yes"; without
  * one it is thrown, never taken as "no".

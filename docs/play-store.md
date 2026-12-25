@@ -10,7 +10,7 @@ What the owner does by hand, in this order, with the answers ready to copy. Goog
 | Terms, accepted before somebody puts anything in | `https://openscorer.in/terms`; under the sign-in button, and asked once of everybody who was here before |
 | A way to delete the account, in the app and on the web | More, Settings, "Delete your account"; `https://openscorer.in/account/delete` |
 | Reporting what others wrote, and blocking people | "⋯" on every player, team, club, tournament and match; "People you blocked" in Settings; the reports are read under More, Reports |
-| Somebody to write to | support@openscorer.in |
+| Somebody to write to, and who looks after complaints (the Grievance Officer of India's rules, `OFFICER` in `src/lib/legal/text.ts`) | support@openscorer.in; `https://openscorer.in/contact`; in the app under More |
 | A file for Android 16 (API 36), also for 32-bit phones | the workflow below |
 | No other way to update than the store | the store's file does not offer the one on the Releases page (`FROM_PLAY` in `mobile/src/bridge/env.ts`) |
 

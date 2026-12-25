@@ -279,13 +279,15 @@ export function noteMyPlayers(
   for (const listener of noted) listener();
 }
 
-/** Out of the kept list again (the server never got them): not offered any more. */
-export function forgetMyPlayer(id: string): void {
+/** Changes one player in the kept list, if they are in it; null takes them out. */
+function changeKept(
+  id: string,
+  to: (player: MyPlayer) => MyPlayer | null,
+): void {
   try {
     const kept = JSON.parse(localStorage.getItem(KEY) ?? "null") as Kept | null;
-    if (!Array.isArray(kept?.players)) return;
-    const players = kept.players.filter((p) => p.id !== id);
-    if (players.length === kept.players.length) return;
+    if (!kept?.players?.some((p) => p.id === id)) return;
+    const players = kept.players.flatMap((p) => (p.id === id ? (to(p) ?? []) : p));
     localStorage.setItem(KEY, JSON.stringify({ ...kept, players } satisfies Kept));
   } catch {
     // No storage: they were not kept.
@@ -293,6 +295,13 @@ export function forgetMyPlayer(id: string): void {
   }
   for (const listener of noted) listener();
 }
+
+/** Out of the kept list again (the server never got them): not offered any more. */
+export const forgetMyPlayer = (id: string): void => changeKept(id, () => null);
+
+/** Their name was corrected on this device. */
+export const renameMyPlayer = (id: string, name: string): void =>
+  changeKept(id, (p) => ({ ...p, name }));
 
 /** Hears every change this device made to the list; returns how to stop. */
 export function onMyPlayersNoted(listener: () => void): () => void {

@@ -152,6 +152,34 @@ describe("a match's other actions: what they are sent", () => {
       });
     }
     expect((await match())?.player_of_the_match_id ?? null).toBeNull();
-    expect((await setPlayerOfTheMatch("m1", "u1")).error).toBeNull();
+  });
+
+  it("takes a player of the match from its two sides only, their guests too", async () => {
+    await ds.insert("team_players", [
+      { id: "tp1", team_id: "B", user_id: "b1" },
+      { id: "tp2", team_id: "C", user_id: "c1" },
+    ]);
+    await ds.insert("innings", [
+      {
+        id: "i1",
+        match_id: "m1",
+        team_id: "A",
+        batting: [{ user_id: "guest" }],
+        bowling: [{ user_id: "bowled" }],
+        fall_of_wickets: [{ fielder_id: "caught" }],
+      },
+      { id: "i9", match_id: "m9", team_id: "C", batting: [{ user_id: "c1" }] },
+    ]);
+    for (const player of ["c1", "nobody"]) {
+      expect(await setPlayerOfTheMatch("m1", player)).toEqual({
+        success: false,
+        error: "Choose a player from one of the two sides",
+      });
+    }
+    expect((await match())?.player_of_the_match_id ?? null).toBeNull();
+    for (const player of ["b1", "guest", "bowled", "caught"]) {
+      expect((await setPlayerOfTheMatch("m1", player)).error).toBeNull();
+      expect((await match())?.player_of_the_match_id).toBe(player);
+    }
   });
 });

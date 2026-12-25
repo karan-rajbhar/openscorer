@@ -6,7 +6,7 @@ import { MatchCard } from "~/components/matches/match-card";
 import type { Match } from "~/lib/match-types";
 import { Segmented } from "~/components/ds/tabs";
 import { EmptyState } from "~/components/ui/empty-state";
-import { fitsStatus } from "~/lib/match-groups";
+import { fitsStatus, latestFirst } from "~/lib/match-groups";
 
 export interface TeamMatchInnings {
   id: string;
@@ -27,6 +27,7 @@ export interface TeamMatchItem {
   status: string;
   venue?: string | null;
   scheduled_at?: string | null;
+  actual_end_time?: string | null;
   result_type?: string | null;
   win_margin?: number | null;
   win_margin_type?: string | null;
@@ -80,12 +81,13 @@ export function TeamMatchesView({
   );
 
   const filteredMatches = useMemo(() => {
-    return matches.filter((m) => {
+    const fitting = matches.filter((m) => {
       if (scopeFilter === "tournament" && tournamentInfo) {
         if (m.tournament_id !== tournamentInfo.id) return false;
       }
       return fitsStatus(m.status, statusFilter);
     });
+    return fitting.sort(latestFirst);
   }, [matches, scopeFilter, statusFilter, tournamentInfo]);
 
   // Nothing to filter yet.

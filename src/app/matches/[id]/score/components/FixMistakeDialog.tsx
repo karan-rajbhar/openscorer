@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "~/components/ds/button";
@@ -163,6 +163,21 @@ export function FixMistakeDialog({
   const ballOf = (id: string) => log.find((b) => b.id === id) ?? null;
 
   const close = () => onOpenChange(false);
+  // Which opening this is, for an answer that comes late.
+  const opening = useRef(0);
+  useEffect(() => {
+    opening.current += 1;
+  }, [open]);
+  /** Closes once it is saved, but not what was opened meanwhile for another ball. */
+  const save = async (send: () => Result, done: string): Result => {
+    const mine = opening.current;
+    const res = await send();
+    const here = opening.current === mine;
+    if (!res.error) toast.success(done);
+    else if (!here) toast.error(res.error);
+    if (!res.error && here) close();
+    return res;
+  };
   // Back from where it opened closes it; otherwise, to the list.
   const back = start ? close : () => setView({ kind: "list" });
 
@@ -221,19 +236,18 @@ export function FixMistakeDialog({
               ? () => setView({ kind: "ball", ballId: view.ballId })
               : () => setView({ kind: "list" })
         }
-        onConfirm={async (toBallId, done) => {
-          const res = await onSwapBatters({
-            inningsId: current.id,
-            fromBallId: view.ballId,
-            toBallId,
-            strikerId: ballOf(view.ballId)?.batsman_id,
-          });
-          if (!res.error) {
-            toast.success(done);
-            close();
-          }
-          return res;
-        }}
+        onConfirm={(toBallId, done) =>
+          save(
+            () =>
+              onSwapBatters({
+                inningsId: current.id,
+                fromBallId: view.ballId,
+                toBallId,
+                strikerId: ballOf(view.ballId)?.batsman_id,
+              }),
+            done,
+          )
+        }
       />
     );
   } else if (view.kind === "bowler" && current) {
@@ -247,18 +261,17 @@ export function FixMistakeDialog({
         inningsTeamId={current.teamId}
         nameOf={nameOf}
         onBack={back}
-        onConfirm={async (bowlerId, done) => {
-          const res = await onCorrectOverBowler({
-            inningsId: current.id,
-            overNumber: view.over,
-            bowlerId,
-          });
-          if (!res.error) {
-            toast.success(done);
-            close();
-          }
-          return res;
-        }}
+        onConfirm={(bowlerId, done) =>
+          save(
+            () =>
+              onCorrectOverBowler({
+                inningsId: current.id,
+                overNumber: view.over,
+                bowlerId,
+              }),
+            done,
+          )
+        }
       />
     );
   } else {

@@ -69,6 +69,8 @@ describe("EditProfileDialog", () => {
         bowling_style: "",
       }),
     );
+    // The name at the top of the page is theirs too, whether or not it can be asked for.
+    await waitFor(() => expect(refreshUser).toHaveBeenCalledWith({ full_name: "Karan Rajbhar" }));
   });
 
   const openWith = (avatar_url: string | null) => {
@@ -184,6 +186,7 @@ describe("EditProfileDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(actions.updateProfile).toHaveBeenCalled());
     await waitFor(() => expect(refreshUser).toHaveBeenCalledTimes(1));
+    expect(refreshUser).toHaveBeenCalledWith({ avatar_url: "https://x/new" });
   });
 
   it("removes the photo on Save", async () => {
@@ -195,5 +198,6 @@ describe("EditProfileDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(actions.removeProfilePhoto).toHaveBeenCalled());
+    await waitFor(() => expect(refreshUser).toHaveBeenCalledWith({ avatar_url: undefined }));
   });
 });

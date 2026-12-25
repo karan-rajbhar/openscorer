@@ -402,7 +402,7 @@ export async function getAuctionRegistrations(
 export async function approveAuctionRegistration(
   id: string,
   registrationId: string,
-  choice: { player_id: string } | { create: true },
+  choice: { player_id: string } | { create: true; name?: string },
 ): Promise<Result<PoolAddResult>> {
   return run(null, async (userId, db) => {
     if ("create" in choice) await spend(db, "player");

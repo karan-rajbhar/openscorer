@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitsStatus, matchGroupsOf } from "./match-groups";
+import { fitsStatus, latestFirst, listedAt, matchGroupsOf } from "./match-groups";
 
 describe("matchGroupsOf", () => {
   it("keeps abandoned and cancelled matches, apart from the results", () => {
@@ -34,5 +34,37 @@ describe("fitsStatus", () => {
     expect(
       [...under("live"), ...under("scheduled"), ...under("completed")].sort(),
     ).toEqual([...all].sort());
+  });
+});
+
+describe("the day a match is listed under", () => {
+  const PLANNED = "2026-12-26T04:30:00.000Z";
+  const AHEAD = "2026-12-24T12:00:00.000Z";
+  const match = (status: string, actual_end_time: string | null, scheduled_at: string | null = PLANNED) => ({ status, scheduled_at, actual_end_time });
+
+  it("is the one it is planned for", () => {
+    expect(listedAt(match("scheduled", null))).toBe(PLANNED);
+    expect(listedAt(match("live", null))).toBe(PLANNED);
+    // Played into the night, or its result put in a week later.
+    expect(listedAt(match("completed", "2026-12-26T19:10:00.000Z"))).toBe(PLANNED);
+    expect(listedAt(match("completed", null))).toBe(PLANNED);
+    expect(listedAt(match("completed", AHEAD, null))).toBeNull();
+  });
+
+  it("is the one it was over on, when that was before", () => {
+    for (const status of ["abandoned", "cancelled", "completed"]) expect(listedAt(match(status, AHEAD))).toBe(AHEAD);
+    // Taken back and planned again: what an old copy still says of its end counts no more.
+    expect(listedAt(match("scheduled", AHEAD))).toBe(PLANNED);
+  });
+
+  it("orders results, the latest first", () => {
+    const yesterday = match("completed", "2026-12-24T15:00:00.000Z", "2026-12-24T04:30:00.000Z");
+    const before = match("completed", null, "2026-12-23T04:30:00.000Z");
+    const undated = match("completed", null, null);
+    const awarded = match("abandoned", AHEAD);
+    expect([undated, before, yesterday, awarded].sort(latestFirst)).toEqual([awarded, yesterday, before, undated]);
+    // Still to come and without a day yet: not under what is long over.
+    const toCome = match("scheduled", null, null);
+    expect([before, undated, toCome, yesterday].sort(latestFirst)).toEqual([toCome, yesterday, before, undated]);
   });
 });

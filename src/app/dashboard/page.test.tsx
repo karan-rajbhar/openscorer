@@ -89,6 +89,18 @@ describe("Home of somebody who blocked a person", () => {
   });
 });
 
+describe("Recent results", () => {
+  it("has one played ahead of its day among those of the day it was played", async () => {
+    const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+    home.matches = [
+      makeMatch({ id: "early", status: "completed", scheduled_at: day(2), actual_end_time: day(-2) }),
+      makeMatch({ id: "yesterday", status: "completed", scheduled_at: day(-1) }),
+    ];
+    await open();
+    expect(screen.getAllByText(/^(early|yesterday)$/).map((el) => el.textContent)).toEqual(["yesterday", "early"]);
+  });
+});
+
 describe("Home and 'This is me'", () => {
   it("asks a new account whether one of them is them, above the set-up", async () => {
     noteNewAccount(auth.user!.id);

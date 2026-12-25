@@ -21,7 +21,7 @@ const all = new Proxy(own, { get: (_of, name) => (typeof name === "string" && na
 for (const file of [
   ...["react-native", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`),
   ...["button", "card", "go", "list", "sheet", "tabs", "text", "theme"].map((name) => `@/ui/${name}`),
-  "@/bridge/toast", "@/data/team", "@/matches/replace", `${APP}/src/scoring/ask`, `${APP}/src/scoring/player-picker`,
+  "@/bridge/toast", "@/data/list-query", "@/data/team", "@/matches/replace", "@/teams/name-form", `${APP}/src/scoring/ask`, `${APP}/src/scoring/player-picker`,
   "~/app/matches/[id]/score/screen/call-server", "~/app/matches/[id]/score/useSave", "~/app/teams/actions",
 ]) vi.doMock(file, () => all);
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 import { AppState, Linking } from "react-native";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -29,6 +29,20 @@ let last: Promise<unknown> = Promise.resolve();
 const inTurn = (work: () => Promise<void>) => {
   // The score on the lock screen is an extra: it never stops the scoring.
   last = last.then(work).catch(() => undefined);
+};
+
+/** What each open scoring page has to show, the one opened last at the end. */
+const pages = new Map<string, { matchId: string; text: string | null }>();
+/** The match whose score is there. */
+let there: string | null = null;
+
+/** The page opened last has the place. Closed, the one under it has it back at once, and not with its next ball. */
+const showTop = () => {
+  const top = [...pages.values()].filter((p) => p.text).at(-1);
+  // Another match starts anew: on an iPhone a tap goes on opening the page it was started with.
+  if (there && there !== top?.matchId) inTurn(clear);
+  there = top?.matchId ?? null;
+  if (top) inTurn(() => show(JSON.parse(top.text!) as LiveScore, `openscorer://matches/${top.matchId}/score`));
 };
 
 /** Called once when the app starts: no score left from a match before. */
@@ -63,9 +77,13 @@ export function useLockScreenScore(s: LoadedScreen): void {
   const score = on && s.isScorer ? liveScoreOf(s) : null;
   const text = score && JSON.stringify(score);
   const { matchId } = s;
+  const page = useId();
   useEffect(() => {
-    if (text) inTurn(() => show(JSON.parse(text) as LiveScore, `openscorer://matches/${matchId}/score`));
-    else inTurn(clear);
-  }, [text, matchId]);
-  useEffect(() => () => inTurn(clear), []);
+    pages.set(page, { matchId, text });
+    showTop();
+  }, [page, text, matchId]);
+  useEffect(() => () => {
+    pages.delete(page);
+    showTop();
+  }, [page]);
 }

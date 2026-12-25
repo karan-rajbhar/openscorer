@@ -79,6 +79,23 @@ const mockMatches: TeamMatchItem[] = [
 ];
 
 describe("TeamMatchesView", () => {
+  it("has a result given ahead of its day in its place by the day it was given", () => {
+    const [played] = mockMatches;
+    const on = (id: string, scheduled_at: string, more = {}) => ({ ...played!, id, scheduled_at, ...more });
+    render(
+      <TeamMatchesView
+        matches={[
+          on("awarded", "2026-12-28T04:30:00.000Z", { status: "abandoned", actual_end_time: "2026-12-21T04:30:00.000Z" }),
+          on("sat", "2026-12-26T04:30:00.000Z", { status: "scheduled" }),
+          on("tue", "2026-12-22T04:30:00.000Z"),
+          on("sun", "2026-12-20T04:30:00.000Z"),
+          { ...on("open", "", { status: "scheduled" }), scheduled_at: null },
+        ]}
+      />,
+    );
+    expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/matches/open", "/matches/sat", "/matches/tue", "/matches/awarded", "/matches/sun"]);
+  });
+
   it("renders all matches when no tournament filter is active", () => {
     render(<TeamMatchesView matches={mockMatches} />);
 

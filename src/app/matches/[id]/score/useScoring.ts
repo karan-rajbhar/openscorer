@@ -60,7 +60,7 @@ import {
   type PredictionBase,
 } from "~/lib/scoring-prediction";
 import { isPageHidden, onPageVisibility } from "~/lib/page-visibility";
-import { HAND_OVER_MS, isSentWhenClosed, ownQueue, ownerOf, sentElsewhere } from "~/lib/queue-owner";
+import { HAND_OVER_MS, isSentWhenClosed, ownQueue, ownerOf, sentElsewhere, tellOwner } from "~/lib/queue-owner";
 import { reportClientError } from "~/lib/report-error";
 import { deliveryLabel } from "~/lib/cricket";
 import {
@@ -595,18 +595,37 @@ export function useScoring(
     },
     [matchId],
   );
+  /** Closed, or under another page of the match: that one keeps the score now. */
+  const isAway = useCallback(
+    () => closedRef.current || (ownerOf(matchId) ?? sendHere) !== sendHere,
+    [matchId, sendHere],
+  );
   // While open, this screen alone sends its queue (`~/lib/queue-owner`). What
   // the phone app was sending may have been refused just now.
   useEffect(() => {
     void sentElsewhere(matchId)?.then(refreshQueueState);
-    const close = ownQueue(matchId, sendHere, () => setUncovered((times) => times + 1));
+    // As the page before left it: what is saved from now on is added to it.
+    savedRef.current = getSavedUnread(matchId);
+    const close = ownQueue(
+      matchId,
+      sendHere,
+      () => {
+        // And as the page over this one left it.
+        savedRef.current = getSavedUnread(matchId);
+        setUncovered((times) => times + 1);
+      },
+      (action) => {
+        // Once, though it may hear of it from its own flush as well.
+        if (!appliedRef.current.has(action.queueId)) noteSaved(action);
+      },
+    );
     // Held back by the page under this one: nobody sees its question now.
     letGo(matchId);
     return () => {
       letGo(matchId);
       close();
     };
-  }, [matchId, refreshQueueState, sendHere]);
+  }, [matchId, refreshQueueState, sendHere, noteSaved]);
   /**
    * The queued actions cannot be shown yet: the screen waits for the server
    * ("innings_end": a delivery that ended the innings, after which the next
@@ -769,7 +788,11 @@ export function useScoring(
     } else if (!squadsFresh) {
       // Behind a score that is on the screen: it does not wait for them.
       const squads = loadPlayers(m);
-      if (!localCtxRef.current) await squads;
+      if (!localCtxRef.current) {
+        await squads;
+        // Another was shown meanwhile, and perhaps scored on: not back to this.
+        if (localCtxRef.current) return;
+      }
     }
     setMatch(m);
     setStrikerId(s);
@@ -884,11 +907,11 @@ export function useScoring(
     if (!confirmed) return null;
     const pending = notConfirmed();
     if (localCtxRef.current && pending.some(inOfflineMode)) return null;
-    const names = squadNames();
+    const first = !localCtxRef.current;
     const folded = foldPending(
       { snapshot: confirmed, base: baseRef.current },
       pending,
-      names,
+      squadNames(),
       undefined,
       undoTargetsRef.current,
     );
@@ -899,16 +922,15 @@ export function useScoring(
     const keysOn = stop && !inOfflineMode(stop) && (!stop.instant || changesBalls(stop));
     setAwaiting(keysOn ? null : awaitingOf(folded));
     await renderSnapshot(folded.state.snapshot);
-    // The first read brings the squads after it: who has just come in, and
-    // still waits, has a name only now.
-    if (folded.reason === "snapshot" && squadNames().size > names.size) return show();
-    return folded.state.snapshot;
+    // The first one waited for the squads: who has just come in has a name
+    // only now, and more may have been read or scored meanwhile.
+    return (first ? await show() : null) ?? folded.state.snapshot;
   }, [notConfirmed, renderSnapshot, squadNames]);
 
   /** A new confirmed state from the server, shown with what is still queued. */
   const applySnapshot = useCallback(
     async (data: Snapshot, base: PredictionBase | null): Promise<void> => {
-      if (closedRef.current) return;
+      if (isAway()) return;
       const prev = snapshotRef.current
         ? { snapshot: snapshotRef.current, base: baseRef.current }
         : null;
@@ -960,7 +982,7 @@ export function useScoring(
         clearUndone();
       }
     },
-    [matchId, setSaved, clearUndone, renderShown, scheduleUndoSave, promptForNeeds, notConfirmed],
+    [matchId, setSaved, clearUndone, renderShown, scheduleUndoSave, promptForNeeds, notConfirmed, isAway],
   );
 
   /**
@@ -975,7 +997,7 @@ export function useScoring(
       /** Asked once the answer is in: may it still be shown? */
       mayShow: () => boolean = () => true,
     ): Promise<boolean> {
-    if (closedRef.current) return false;
+    if (isAway()) return false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     // The screen's first read also asks who may score (`ScoringAccess`),
     // and so does a read once that answer is some minutes old: someone
@@ -985,6 +1007,7 @@ export function useScoring(
     const answeredAt = accessAnsweredAtRef.current;
     const shownBefore = snapshotRef.current;
     const queued = getPendingActions(matchId);
+    const saved = new Set(savedRef.current.map((a) => a.queueId));
     const ask =
       answeredAt === null || Date.now() - answeredAt > ACCESS_FRESH_MS;
     const result = await Promise.race([
@@ -1006,12 +1029,13 @@ export function useScoring(
     }
     if (result.error || !result.data) return false;
     // A newer state came in while this one was read: never back to it.
-    if (snapshotRef.current !== shownBefore || !mayShow() || closedRef.current) return false;
+    if (snapshotRef.current !== shownBefore || !mayShow() || isAway()) return false;
     const applied = (result as { applied?: string[] }).applied ?? [];
     // Saved while this was read, and not in it: it is older than that, and
     // shown now it would lose the ball. (The server keeps no squad addition.)
+    const since = savedRef.current.filter((a) => !saved.has(a.queueId));
     if (
-      queued.some(
+      [...queued, ...since].some(
         (a) => !applied.includes(a.queueId) && !isQueued(matchId, a.queueId) && !isSquadAddition(a),
       )
     ) {
@@ -1029,7 +1053,7 @@ export function useScoring(
     );
     return true;
     },
-    [matchId, applySnapshot, refreshQueueState, hearSaved],
+    [matchId, applySnapshot, refreshQueueState, hearSaved, isAway],
   );
 
   /**
@@ -1237,11 +1261,14 @@ export function useScoring(
     const init = async () => {
       try {
         // Not read while its balls are still on their way, from the app or
-        // from this page as it was open before.
-        await Promise.all([
-          sentElsewhere(matchId),
-          atMost(flushInProgress(matchId) ?? Promise.resolve(), HAND_OVER_MS),
-        ]);
+        // from this page as it was open before. Back from under another one it
+        // waits for nothing: it is on the screen, with its old score.
+        if (!uncovered) {
+          await Promise.all([
+            sentElsewhere(matchId),
+            atMost(flushInProgress(matchId) ?? Promise.resolve(), HAND_OVER_MS),
+          ]);
+        }
         // This match's copies, and those of matches with queued actions,
         // are kept; other matches' copies go when older than a day or past
         // the few saved last. Copies left in localStorage from before move
@@ -1481,9 +1508,10 @@ export function useScoring(
         res = await flushPendingActions(matchId, postReplayBatch, {
           onApplied: (action) => {
             left += 1;
-            if (!closedRef.current) return noteSaved(action);
-            // For the page that opens next, or has already (it may have
-            // heard of it too).
+            // To the page that is open now, if this one has closed: it counts
+            // it too, or its next ball is refused as if another phone had
+            // scored. Or kept for the one that opens next.
+            if (tellOwner(matchId, action)) return;
             const unread = getSavedUnread(matchId);
             if (unread.some((a) => a.queueId === action.queueId)) return;
             setSavedUnread(matchId, [...unread, action]);
@@ -1658,7 +1686,6 @@ export function useScoring(
       readSquads,
       notConfirmed,
       setSaved,
-      noteSaved,
       clearUndone,
       renderShown,
     ],
@@ -1773,6 +1800,14 @@ export function useScoring(
   }, [matchId, notConfirmed]);
 
   /**
+   * An action waited here for its turn or its answer, and another page is open
+   * by now: that one sends or reads it. After the caller, who may queue it.
+   */
+  const passOn = useCallback(() => {
+    if (isAway()) setTimeout(() => void ownerOf(matchId)?.());
+  }, [matchId, isAway]);
+
+  /**
    * Before sending an action straight to the server: replay anything still
    * queued first, so the server sees actions in the order they were made.
    * Returns false when the queue could not be emptied; the caller then
@@ -1785,8 +1820,9 @@ export function useScoring(
     await flushQueue();
     // The flush opened the keys: the caller's own action is still to go.
     setIsProcessing(true);
+    passOn();
     return notConfirmed().length === 0;
-  }, [matchId, notConfirmed, flushQueue]);
+  }, [matchId, notConfirmed, flushQueue, passOn]);
 
   /**
    * Sends one action now, through the replay route (stable across deploys,
@@ -1812,8 +1848,6 @@ export function useScoring(
       /** The score it was sent against: kept with it when it has to wait. */
       basis?: ScoreBasis;
     }> => {
-      // A ball is in the queue while it is on its way. Closed meanwhile, it
-      // stays there: who sends the rest sends it again under its id, and hears.
       const waits = LOG_ENTRY_TYPES.has(type);
       const now = { queueId, matchId, type, payload, enqueuedAt: Date.now(), unseen: waits } as QueuedAction;
       const action = entered
@@ -1822,14 +1856,22 @@ export function useScoring(
           // state, and what was saved since should a read of it have failed.
           withBasis(now, shownForSaveRef.current()?.snapshot);
       if (waits) enqueueAction(matchId, type, payload, queueId, { sent: true, unseen: true, basis: action.basis });
+      // A ball is in the queue while it is on its way, unless the phone is
+      // full. Closed or covered meanwhile, it stays there: who sends the rest
+      // sends it again under its id, and hears. Gone from there by the time it
+      // is answered, it was sent by another page, and that one counts it.
+      const kept = isQueued(matchId, queueId);
+      const isLeft = () => kept && isAway() && (isSentWhenClosed() || ownerOf(matchId) !== undefined);
+      let gone = false;
       const settled = { error: null, delta: null, offline: false, queueId };
       try {
         const answer = postReplayBatch(toReplayBatch(matchId, [action])).finally(() => {
-          if (waits && !isRelieved()) removeAction(matchId, queueId);
+          gone = kept && !isQueued(matchId, queueId);
+          if (kept && !isLeft()) removeAction(matchId, queueId);
         });
         if (waits) ballOnItsWayRef.current = answer.catch(() => undefined);
         const out = await answer;
-        if (waits && isRelieved()) return settled;
+        if (gone || isLeft()) return settled;
         if (!out.ok) {
           return {
             error:
@@ -1843,7 +1885,8 @@ export function useScoring(
         }
         const result = out.response.results[0];
         if (result?.status === "applied" || result?.status === "duplicate") {
-          if (!appliedRef.current.has(queueId)) noteSaved(action);
+          // To the page that is open now, as in a flush.
+          if (!tellOwner(matchId, action) && !appliedRef.current.has(queueId)) noteSaved(action);
           return { ...settled, delta: out.response.delta ?? null };
         }
         // Refused by the engine's rules (the batters or the score changed,
@@ -1858,11 +1901,13 @@ export function useScoring(
         };
       } catch {
         // Or read since: queued as well, it would be in the score twice.
-        if ((waits && isRelieved()) || appliedRef.current.has(queueId)) return settled;
+        if (gone || isLeft() || appliedRef.current.has(queueId)) return settled;
         return { ...settled, offline: true, basis: action.basis };
+      } finally {
+        passOn();
       }
     },
-    [matchId, syncFromDb, noteSaved, isRelieved],
+    [matchId, syncFromDb, noteSaved, isAway, passOn],
   );
 
   /**

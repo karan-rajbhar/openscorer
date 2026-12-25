@@ -1,6 +1,7 @@
 import { cardDate } from "~/lib/dates";
 import { isFollowedMatch, type FollowingFeed } from "~/lib/follows/following-feed";
 import { isMine, type Who } from "~/lib/listed-match";
+import { latestFirst, listedAt } from "~/lib/match-groups";
 import type { Match } from "~/lib/match-types";
 import { isOverdue } from "../matches/list-parts";
 import { menuOf } from "../matches/match-menu";
@@ -21,8 +22,7 @@ const WEEK_MS = 7 * 24 * 60 * 60_000;
 /** So long before it begins a match is what the app was opened for. */
 const DUE_MS = 3 * 60 * 60_000;
 
-const startOf = (m: Match) => Date.parse(m.scheduled_at ?? "");
-const latestFirst = (a: Match, b: Match) => (b.scheduled_at ?? "").localeCompare(a.scheduled_at ?? "");
+const startOf = (m: Match) => Date.parse(listedAt(m) ?? "");
 
 interface Lists {
   live: readonly Match[];
@@ -59,7 +59,7 @@ export function homeParts({ live, mine, soon, latest, ofTeams, who, feed }: List
   const following = take(upcoming, FOLLOWING);
   const others = take(soon.filter((m) => !overdue(m)), EVERYBODY);
   const own = ofTeams.filter((m) => now.getTime() - startOf(m) < WEEK_MS).slice(0, OWN_RESULTS);
-  const results = [...own, ...latest.filter((m) => !own.some((o) => o.id === m.id))].slice(0, RESULTS).sort(latestFirst);
+  const results = [...own, ...latest.filter((m) => !own.some((o) => o.id === m.id)).sort(latestFirst)].slice(0, RESULTS).sort(latestFirst);
   return {
     live: [...live].sort((a, b) => rank(a) - rank(b)),
     today,

@@ -29,3 +29,33 @@ export function fitsStatus(status: string | null, filter: string): boolean {
   if (filter === "completed") return status !== "live" && status !== "scheduled";
   return status === filter;
 }
+
+interface Listed {
+  status: string | null;
+  scheduled_at?: string | null;
+  actual_end_time?: string | null;
+}
+
+/**
+ * The time a match is listed under: the one it is planned for. One that was
+ * over before that (awarded, called off, played early) goes by when it was:
+ * no result belongs under a day to come.
+ */
+export function listedAt({
+  status,
+  scheduled_at: planned = null,
+  actual_end_time: ended,
+}: Listed): string | null {
+  const ahead =
+    planned && ended && Date.parse(ended) < Date.parse(planned);
+  return ahead && fitsStatus(status, "completed") ? ended : planned;
+}
+
+/**
+ * The order of a list, the latest first. One without a day comes before all
+ * while it is still to be played, and after all once it is over.
+ */
+export const latestFirst = (a: Listed, b: Listed): number =>
+  place(b).localeCompare(place(a));
+const place = (m: Listed) =>
+  listedAt(m) ?? (fitsStatus(m.status, "completed") ? "" : "9999");

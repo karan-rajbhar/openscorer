@@ -1,6 +1,8 @@
 import { inShort } from "~/lib/claims/words";
+import { typedHandle } from "~/lib/player-search";
 import { textHas } from "~/lib/utils";
 import { playersText } from "./format";
+import { withoutContact } from "./names";
 import type { PendingOwner } from "./store";
 import { categoryOf, describePlayer } from "./summary";
 import type { AuctionRegistration, AuctionRules, PoolPlayer } from "./types";
@@ -23,6 +25,17 @@ export function askedFor(
     email,
     ids: own.filter((i) => i.email === email).map((i) => i.invite_id),
   }));
+}
+
+/** Whether an older page took a number for a name: an organiser types it. */
+export const nameless = ({ name }: AuctionRegistration): boolean =>
+  !withoutContact(name);
+export const NAMELESS = "A number or an address was sent in, not a name.";
+
+/** The name typed for them; "" as long as it is none. */
+export function typedName(typed: string): string {
+  const name = typedHandle(typed) === null ? withoutContact(typed) : "";
+  return name.length > 1 ? name : "";
 }
 
 /** What came of somebody who sent in their name, by a tap here or by another organiser. `rows`: as they are by now. */

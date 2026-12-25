@@ -1,7 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { makePlayerLink } from "~/app/players/claims";
-import { setPlayerClaimEmail } from "~/app/teams/actions";
+import { toast } from "sonner";
+import { correctPlayerName, setPlayerClaimEmail } from "~/app/teams/actions";
+import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { getQueryClient, QueryProvider } from "~/providers/query-provider";
 import { PlayerList } from "./player-list";
 
@@ -9,6 +11,7 @@ const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("~/app/players/claims", () => ({ makePlayerLink: vi.fn() }));
 vi.mock("~/app/teams/actions", () => ({
+  correctPlayerName: vi.fn(),
   removePlayerFromTeam: vi.fn(),
   updatePlayerRole: vi.fn(),
   setPlayerClaimEmail: vi.fn(),
@@ -135,6 +138,62 @@ describe("PlayerList claims", () => {
   });
 });
 
+describe("PlayerList: a misspelt name", () => {
+  beforeEach(() => vi.clearAllMocks());
+  const open = async (name: string) => {
+    render(
+      <PlayerList teamId="t1" teamName="Lions" players={players} claims={claims} allowEdit />,
+    );
+    openMenu(name);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Correct the name" }));
+    const dialog = await screen.findByRole("dialog", { name: "Correct the name" });
+    const field = within(dialog).getByLabelText<HTMLInputElement>("Name");
+    const save = within(dialog).getByRole("button", { name: "Save the name" });
+    return { dialog, field, save, type: (value: string) => fireEvent.change(field, { target: { value } }) };
+  };
+
+  it("is there whole to put right, and only sent when it changed", async () => {
+    vi.mocked(correctPlayerName).mockResolvedValue({ error: null, name: "Ravi Kumaar" });
+    const { field, save, type } = await open("Ravi Kumar");
+    expect(field.value).toBe("Ravi Kumar");
+    expect(save).toBeDisabled();
+    type("Ravi  Kumar ");
+    expect(save).toBeDisabled();
+    type("Ravi Kumaar 98765 43210");
+    fireEvent.click(save);
+    // A second tap sends nothing.
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(vi.mocked(correctPlayerName).mock.calls).toEqual([["t1", "p1", "Ravi Kumaar"]]);
+    expect(toast.success).toHaveBeenCalledWith("Ravi Kumar is now Ravi Kumaar");
+  });
+
+  it("stays as typed when there is no answer or a no, and says which", async () => {
+    vi.mocked(correctPlayerName).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    // The one invited by email has no account either.
+    const { dialog, field, save, type } = await open("Kiran Shah");
+    type("Kiran Shaah");
+    fireEvent.click(save);
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(NETWORK_ERROR_MESSAGE);
+    expect(field.value).toBe("Kiran Shaah");
+    vi.mocked(correctPlayerName).mockResolvedValueOnce({ error: "That player is not in this team's squad" });
+    fireEvent.click(save);
+    await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent("That player is not in this team's squad"));
+    type("K");
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Enter at least 2 characters");
+    expect(save).toBeDisabled();
+  });
+
+  it("is theirs to put right once they have an account", async () => {
+    render(
+      <PlayerList teamId="t1" teamName="Lions" players={players} claims={claims} allowEdit />,
+    );
+    openMenu("Asha Rao");
+    await screen.findByRole("menu");
+    expect(screen.queryByRole("menuitem", { name: "Correct the name" })).toBeNull();
+  });
+});
+
 describe("PlayerList: getting players onto OpenScorer", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -146,13 +205,14 @@ describe("PlayerList: getting players onto OpenScorer", () => {
     </QueryProvider>
   );
 
-  it("offers the player's own link first, then the email, then who else they are", async () => {
+  it("offers the player's own link first, then the email, then what may be wrong with them", async () => {
     render(list());
     openMenu("Ravi Kumar");
     await screen.findByRole("menu");
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual([
       "Send their link",
       "Invite by email",
+      "Correct the name",
       "Same person as someone else",
       "Remove from squad",
     ]);

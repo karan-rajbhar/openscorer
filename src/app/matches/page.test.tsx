@@ -71,6 +71,20 @@ describe("Matches list", () => {
     expect(screen.getByText("Match abandoned: Rain")).toBeInTheDocument();
   });
 
+  it("has a result given ahead of its day among those of the day it was given", () => {
+    const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+    const saved = matches.splice(0);
+    matches.push(
+      makeMatch({ id: "a", status: "abandoned", winning_team_id: "t1", scheduled_at: day(3), actual_end_time: day(-2) }),
+      makeMatch({ id: "b", status: "completed", scheduled_at: day(-1) }),
+      makeMatch({ id: "c", status: "completed", scheduled_at: day(-4) }),
+    );
+    render(<MatchesPage />);
+    const listed = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
+    expect(listed.filter((href) => /^\/matches\/[abc]$/.test(href!))).toEqual(["/matches/b", "/matches/a", "/matches/c"]);
+    matches.splice(0, matches.length, ...saved);
+  });
+
   it("points a filter with no match to the search of all matches", () => {
     render(<MatchesPage />);
     fireEvent.change(screen.getByLabelText("Filter these matches"), {

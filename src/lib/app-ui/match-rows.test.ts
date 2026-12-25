@@ -40,6 +40,13 @@ describe("matches under their days", () => {
     expect(byDay([], NOW)).toEqual([]);
   });
 
+  it("has a result under the day it was given, when that was before the match's own day", () => {
+    const awarded = fixture("awarded", at(2026, 12, 24), { status: "abandoned", winning_team_id: "t1", actual_end_time: at(2026, 12, 23, 9) });
+    const off = fixture("off", at(2026, 12, 27), { status: "cancelled", actual_end_time: at(2026, 12, 22, 20) });
+    expect(byDay([awarded, off], NOW).map((d) => d.day)).toEqual(["Today", "Yesterday"]);
+    expect(whereOf(awarded)).toMatch(/^Wed 23 Dec/);
+  });
+
   it("knows tomorrow on the last day of a year", () => {
     expect(byDay([fixture("a", at(2027, 1, 1))], new Date(2026, 11, 31, 23)).map((d) => d.day)).toEqual(["Tomorrow"]);
   });

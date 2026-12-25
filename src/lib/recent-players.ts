@@ -50,6 +50,16 @@ export function forgetRecentPlayer(id: string): void {
   }
 }
 
+/** Their name was corrected on this device: they keep their place. */
+export function renameRecentPlayer(id: string, name: string): void {
+  try {
+    const all = recentPlayers().map((p) => (p.id === id ? { ...p, name } : p));
+    localStorage.setItem(KEY, JSON.stringify(all));
+  } catch {
+    // No storage: they were not kept.
+  }
+}
+
 export function clearRecentPlayers(): void {
   try {
     localStorage.removeItem(KEY);

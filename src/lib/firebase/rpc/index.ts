@@ -17,6 +17,7 @@ import { askingAgain } from "../after-save";
 import type { AppUser } from "../auth-types";
 import type { DataSource } from "../datasource";
 import { DbQueryError } from "../query-builder";
+import type * as StorageModule from "../storage";
 import { parseScoreBasis } from "~/lib/score-basis";
 import {
   canDeleteMatch,
@@ -54,6 +55,7 @@ import {
   type ClaimContext,
 } from "./claims";
 import { deleteMatch, deleteUnplayedFixtures } from "./delete-match";
+import { deleteTeam, whyTeamStays } from "./delete-team";
 import { applyMatchChange, type MatchChangeRequest } from "./match-changes";
 import {
   addTeamPlayer,
@@ -108,6 +110,8 @@ export interface RpcContext {
   user: AppUser | null;
   /** Whether the account was disabled in Firebase Auth (server only). */
   isBlocked?: (uid: string) => Promise<boolean>;
+  /** The files that were uploaded (server only). */
+  storage?: typeof StorageModule.storage;
 }
 
 type Args = Record<string, unknown>;
@@ -506,6 +510,18 @@ export async function callRpc(
         { ds: ctx.ds, db: ctx.db, uid: ctx.uid },
         str(args, "p_match_id"),
         typeof args.p_confirm_title === "string" ? args.p_confirm_title : "",
+      );
+    case "preview_delete_team":
+      return whyTeamStays({ ds: ctx.ds, uid: ctx.uid }, str(args, "p_team_id"));
+    case "delete_team":
+      return deleteTeam(
+        {
+          ds: ctx.ds,
+          db: ctx.db,
+          uid: ctx.uid,
+          deletePhotos: async (id) => ctx.storage?.from("team-logos").removeAll(id),
+        },
+        str(args, "p_team_id"),
       );
     case "delete_unplayed_fixtures":
       return deleteUnplayedFixtures(

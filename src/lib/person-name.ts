@@ -14,3 +14,11 @@ export function cleanName(name: string): string {
     .trim();
   return /[^\s\u200c\u200d]/.test(text) ? text : "";
 }
+
+export const PERSON_NAME_MAX = 60;
+
+/** Why a name that is saved, one's own or a player's, will not do; null when it will. */
+export function personNameError(name: string): string | null {
+  if (name.length < 2) return "Enter at least 2 characters";
+  return name.length > PERSON_NAME_MAX ? `Use at most ${PERSON_NAME_MAX} characters` : null;
+}

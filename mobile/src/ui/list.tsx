@@ -76,7 +76,7 @@ export function SectionTitle({ title, action, onAction }: { title: string; actio
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingTop: 8 }}>
       <T v="heading" accessibilityRole="header" style={{ flexShrink: 1 }}>{title}</T>
       {action && onAction && (
-        <Press onPress={onAction} hitSlop={12} accessibilityLabel={`${action}: ${title}`} style={{ borderRadius: 8, paddingHorizontal: 4 }}>
+        <Press onPress={onAction} hitSlop={15} accessibilityLabel={`${action}: ${title}`} style={{ borderRadius: 8, paddingHorizontal: 4 }}>
           <T v="label" c="onSoft">{action}</T>
         </Press>
       )}

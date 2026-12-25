@@ -16,7 +16,7 @@ import {
   type PoolPlayer,
   type ResultsDoc,
 } from "./types";
-import { formatAmount, playersText } from "./format";
+import { amountOf, formatAmount, playersText } from "./format";
 
 export const MAX_AMOUNT = 1_000_000_000;
 export const MAX_SQUAD = 40;
@@ -282,6 +282,47 @@ export function cleanRules(raw: unknown): AuctionRules {
   return rules;
 }
 
+/** What is wrong with a base price above the purse; null when a team can pay it. */
+export const tooDear = (price: number, rules: AuctionRules): string | null =>
+  price > rules.purse
+    ? `Nobody could bid: a team has ${amountOf(rules.purse, rules)} to spend`
+    : null;
+
+/** The same, where the purse goes below what somebody starts at. */
+export const tooPoor = (
+  who: string,
+  price: number,
+  rules: AuctionRules,
+): string =>
+  `Nobody could bid for ${who}: they start at ${amountOf(price, rules)}`;
+
+/**
+ * `now`, if every base price that `was` within the purse still is, and so is
+ * every one that changed. One above it from before this was asked stays: such
+ * an auction still takes every other change.
+ */
+function payable(was: AuctionRules, now: AuctionRules): AuctionRules {
+  const prices = ({ base_price, categories }: AuctionRules) => [
+    { id: "", who: "no category", base_price, field: "base_price" },
+    ...categories.map((c, i) => ({
+      id: c.id,
+      who: c.name,
+      base_price: c.base_price,
+      field: `categories.${i}.base_price`,
+    })),
+  ];
+  const before = new Map(prices(was).map((p) => [p.id, p.base_price]));
+  for (const { id, who, base_price, field } of prices(now)) {
+    const no = tooDear(base_price, now);
+    if (!no) continue;
+    if (before.get(id) !== base_price) throw wrong(no, field);
+    if (!tooDear(base_price, was)) {
+      throw wrong(tooPoor(`players in ${who}`, base_price, now), "purse");
+    }
+  }
+  return now;
+}
+
 /**
  * A change to the rules: only what is being changed, laid over the rules as
  * they are stored, so two organisers changing different ones keep both.
@@ -295,7 +336,7 @@ export interface RulesChange extends Partial<Record<keyof AuctionRules, unknown>
   without_category?: string;
 }
 
-/** `rules` with `change` in them, checked ({@link cleanRules}). */
+/** `rules` with `change` in them, checked ({@link cleanRules}, {@link payable}). */
 export function changedRules(
   rules: AuctionRules,
   change: unknown,
@@ -306,7 +347,7 @@ export function changedRules(
   const { category_order, category, without_category, ...fields } =
     change as RulesChange;
   if (category === undefined && !without_category && !category_order) {
-    return cleanRules({ ...rules, ...fields });
+    return payable(rules, cleanRules({ ...rules, ...fields }));
   }
   let categories: Array<Record<string, unknown>> = rules.categories.map(
     (c) => ({ ...c }),
@@ -332,7 +373,7 @@ export function changedRules(
     };
     categories.sort((a, b) => place(a) - place(b));
   }
-  return cleanRules({ ...rules, ...fields, categories });
+  return payable(rules, cleanRules({ ...rules, ...fields, categories }));
 }
 
 /** The least a bid standing at `amount` must rise by. */

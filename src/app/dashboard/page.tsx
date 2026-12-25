@@ -35,6 +35,7 @@ import { GetStarted } from "~/components/dashboard/get-started";
 import { runsTeam } from "~/lib/claims/on-device";
 import { FollowingMatches } from "~/components/follow/following-matches";
 import { PageContainer } from "~/components/layout/page";
+import { latestFirst } from "~/lib/match-groups";
 import { competitionNameOf, type Match } from "~/lib/match-types";
 
 const noSubscribe = () => () => {};
@@ -151,7 +152,7 @@ export default function Dashboard() {
   const upcoming = shown(upcomingData ?? []).filter(
     (m) => !myUpcomingIds.has(m.id),
   );
-  const recentMatches = shown(recentData ?? []);
+  const recentMatches = [...shown(recentData ?? [])].sort(latestFirst);
   const myClubAdminIds = adminClubsSet ?? new Set<string>();
 
   const canScoreMatch = (match: Match) => {

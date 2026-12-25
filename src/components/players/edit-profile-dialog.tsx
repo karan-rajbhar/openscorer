@@ -29,6 +29,7 @@ import {
 } from "~/app/players/actions";
 import { PhotoField, type PhotoChange } from "./photo-field";
 import { useAuth } from "~/lib/auth";
+import type { AppUserMetadata } from "~/lib/firebase/auth-types";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import {
   BATTING_HANDS,
@@ -246,7 +247,7 @@ export function EditProfileDialog({
 
   /** Saves what changed; the reason when something could not be saved. */
   const save = async (): Promise<string | null> => {
-    let saved = false;
+    let saved: AppUserMetadata | undefined;
     try {
       if (photo) {
         const res =
@@ -254,19 +255,19 @@ export function EditProfileDialog({
             ? await updateProfilePhoto(photo.file)
             : await removeProfilePhoto();
         if (res.error) return res.error;
-        saved = true;
+        saved = { avatar_url: res.url ?? undefined };
         // Saved: trying again after a refused name must not send it twice.
         setPhoto(null);
       }
       if (form.changed) {
         const res = await updateProfile(form.payload);
         if (!res.success) return res.error ?? "Failed to update profile";
-        saved = true;
+        saved = { ...saved, full_name: form.payload.full_name };
       }
       return null;
     } finally {
       // The header shows the new photo even when the name was refused.
-      if (saved) void refreshUser();
+      if (saved) void refreshUser(saved);
     }
   };
 

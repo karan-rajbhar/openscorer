@@ -10,6 +10,8 @@
  * background too, so this module's memory is all they need to share.
  */
 
+import type { QueuedAction } from "./offline-queue";
+
 /** How long a page that opens waits for the reply to what is on its way. */
 export const HAND_OVER_MS = 4_000;
 
@@ -19,10 +21,14 @@ export const HAND_OVER_MS = 4_000;
  */
 type Flush = (how?: { read: boolean }) => Promise<unknown> | undefined;
 
-/** An open scoring page; `uncovered`: another of its match, that lay over it, has closed. */
+/**
+ * An open scoring page; `uncovered`: another of its match, that lay over it,
+ * has closed. `saved`: the server has an action, whichever page sent it.
+ */
 interface Page {
   flush: Flush;
   uncovered?: () => void;
+  saved?: (action: QueuedAction) => void;
 }
 
 /** The open scoring pages, by match (one may be open twice, the last on top). */
@@ -32,8 +38,13 @@ const sending = new Map<string, { over: Promise<unknown>; hurry: () => void }>()
 const freed = new Set<() => void>();
 
 /** A scoring page of `matchId` is open; returns how to say it has closed. */
-export function ownQueue(matchId: string, flush: Flush, uncovered?: () => void): () => void {
-  const page = { flush, uncovered };
+export function ownQueue(
+  matchId: string,
+  flush: Flush,
+  uncovered?: () => void,
+  saved?: (action: QueuedAction) => void,
+): () => void {
+  const page = { flush, uncovered, saved };
   pages.set(matchId, [...(pages.get(matchId) ?? []), page]);
   sending.get(matchId)?.hurry();
   return () => {
@@ -53,6 +64,13 @@ export function ownQueue(matchId: string, flush: Flush, uncovered?: () => void):
 /** How the open page of `matchId` sends its queue; undefined: none is open. */
 export function ownerOf(matchId: string): Flush | undefined {
   return pages.get(matchId)?.at(-1)?.flush;
+}
+
+/** Tells the open page of `matchId` that the server has `action`; false: none is open. */
+export function tellOwner(matchId: string, action: QueuedAction): boolean {
+  const saved = pages.get(matchId)?.at(-1)?.saved;
+  saved?.(action);
+  return saved !== undefined;
 }
 
 /** Calls `listener` when a match's scoring page has closed. */
