@@ -54,6 +54,17 @@ function showOf(input: ShowInput, now: number): Show | null {
   return { ...input, rules: resolveAutoRules(input.doc?.auto), now, rowAt, ballAt };
 }
 
+/**
+ * An innings exists from the moment the last one ended, the first from the
+ * toss, and before it there is the match. The row may have been written again
+ * since (a squad), and the show goes on.
+ */
+function begunAt({ state, match, delayMs, rowAt }: Show): number {
+  const n = state.innings_number;
+  const since = n ? match?.innings?.find((i) => i.innings_number === n)?.created_at : match?.created_at;
+  return timeOf(since, delayMs) ?? rowAt;
+}
+
 const PLANS: Record<ShowPhase, (show: Show) => Turn[]> = {
   pre: beforeMatch,
   play: inPlay,
@@ -154,19 +165,18 @@ function beforeMatch(show: Show): Turn[] {
   const toss: Put[] = tossed && rules.toss.on ? [{ kind: "card", card: "toss" }] : [];
   const puts = tossed ? [...teams, ...views("13"), ...toss] : [...views("13"), ...teams];
   const slots = cards(show, "pre_match", puts).flatMap((slot) => [{ ms: PRE_GAP_MS }, slot]);
-  const wait = state.striker_id ? OPENERS_MS - PRE_GAP_MS : toss.length ? rules.toss.seconds * 1000 : 0;
-  return inRounds("pre", rowAt + wait, slots, now);
+  const from = state.striker_id
+    ? rowAt + OPENERS_MS - PRE_GAP_MS
+    : begunAt(show) + (toss.length ? rules.toss.seconds * 1000 : 0);
+  return inRounds("pre", from, slots, now);
 }
 
 function betweenInnings(show: Show): Turn[] {
-  const { state, match, delayMs, rowAt, now } = show;
+  const { state, rowAt, now } = show;
   const n = state.innings_number ?? 1;
   const loop = breakCards(show, state.innings_completed ? n : n - 1);
   if (state.striker_id || state.bowler_id) return inRounds("openers", rowAt + OPENERS_MS, loop, now);
-  // The next innings exists from the moment the last one ended. The row may
-  // have been written again since (a squad), and the break goes on.
-  const next = state.innings_completed ? undefined : match?.innings?.find((i) => i.innings_number === n);
-  const from = timeOf(next?.created_at, delayMs) ?? rowAt;
+  const from = state.innings_completed ? rowAt : begunAt(show);
   const first = [{ ms: LAST_BALL_MS }, ...cards(show, "innings_break", views("14"))];
   return [
     ...inOrder("summary", from, first),
