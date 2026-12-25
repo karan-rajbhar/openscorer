@@ -16,7 +16,7 @@ What the owner does by hand, in this order, with the answers ready to copy. Goog
 
 Who reads the reports is written into the database once, by hand: Firebase console, Firestore, collection `moderators`, a document whose id is the person's own user id (Authentication, Users, "User UID"), with any field in it.
 
-India's IT Rules give so long for each: 2 hours for something naked or sexual and for somebody who pretends to be somebody else, 36 hours for what is hateful or about the person who writes, 7 days for the rest. The list says until when and has the most urgent first. A hidden picture waits for a decision without a clock, but its owner may miss it. Nothing rings by itself: open the list every day, or have the log send a mail for `[report]`. A report about a child also goes to the police, at cybercrime.gov.in or 1930. What is taken off is kept for 180 days, should they ask for it, and deleted after that by itself.
+India's IT Rules give so long for each: 2 hours for something naked or sexual and for somebody who pretends to be somebody else, 36 hours for what is hateful, for a picture that does not belong here and for what is about the person who writes, 7 days for the rest. The list says until when and has the most urgent first. A hidden picture waits for a decision without a clock, but its owner may miss it. Nothing rings by itself: open the list every day, or have the log send a mail for `[report]`. A report about a child also goes to the police, at cybercrime.gov.in or 1930. What is taken off is kept for 180 days, should they ask for it, and is deleted the next time somebody opens the list after that.
 
 ## 1. The file
 
