@@ -10,7 +10,7 @@ import { usePlayerProfile } from "../../overlay-data";
 import type { LiveMatchState } from "../../types";
 import { useParts, type VersusHalf } from "../parts";
 import {
-  ballsPerOverOf, ballsText, battingMarks, bowlerFigures, bowlerNow, economyText, endOf, estimateOf, madeBy, mainInnings, nameForms, overlayPhaseOf, overSlotsLeft, oversWords, overTokens,
+  ballsPerOverOf, ballsText, battingMarks, bowlerFigures, bowlerNow, economyText, endOf, estimateOf, madeBy, mainInnings, nameForms, overlayPhaseOf, overSlotsLeft, oversSaid, oversWords, overTokens,
   personMark, playerInSlot, playerTeamOf, playingXi, projectedTotals, scoreText, strikeRateText, superOverOf, teamForms, teamMarks, thisOverBalls, winnerMark, withCodes, type MatchSide,
 } from "../shared";
 import type { BreakKind } from "../types";
@@ -28,7 +28,7 @@ function facing(state: LiveMatchState, say: (side: MatchSide) => Omit<VersusHalf
 function scoreOfSide(state: LiveMatchState, match: Match | null, side: MatchSide): Omit<VersusHalf, "team"> {
   const made = madeBy(state, match, side);
   const extra = superOverOf(state, match, side.no);
-  return { value: made?.score, note: joined(made?.overs && `${made.overs} overs`, extra && `Super over ${extra}`) };
+  return { value: made?.score, note: joined(made?.overs && oversSaid(made.overs), extra && `Super over ${extra}`) };
 }
 
 const ROLE: Partial<Record<string, string>> = { captain: "c", vice_captain: "vc", wicket_keeper: "wk" };

@@ -6,7 +6,7 @@ import { formatPlayerRole } from "~/lib/cricket";
 import type { Match } from "~/lib/match-types";
 import type { ActiveLowerThirdStrap } from "../../types";
 import { useParts, type FactItem, type Forms, type ThirdProps } from "../parts";
-import { ballsPerOverOf, ballsText, battingMarks, batterNow, bowlerNow, lastOutOf, nameForms, oversWords, personMark, scoreText, strapText, type MatchSide } from "../shared";
+import { ballsPerOverOf, ballsText, battingMarks, batterNow, bowlerNow, lastOutOf, nameForms, oversSaid, oversWords, personMark, scoreText, strapText, type MatchSide } from "../shared";
 import type { ElementBaseProps } from "../types";
 import { joined, known, recordOf, scoreNow, stakes, wordsOf, type Props } from "./words";
 
@@ -80,7 +80,7 @@ export function BatterLowerThird(p: Props<"batterLowerThird">) {
     const out = lastOutOf(state);
     if (!out) return null;
     const { score, wicket_number } = state.last_wicket!;
-    const now = known(["How out", out.how, { strong: true }], ["Score", scoreText(score, wicket_number), { note: `${out.overs} overs` }], ["Strike rate", out.strikeRate]);
+    const now = known(["How out", out.how, { strong: true }], ["Score", scoreText(score, wicket_number), { note: oversSaid(out.overs) }], ["Strike rate", out.strikeRate]);
     return <Player of={p} strap={strap} id={out.id} name={out.name} side={bat} tone="wicket" badge="Last wicket" figure={{ value: String(out.runs), note: ballsText(out.balls) }} now={now} />;
   }
   const b = batterNow(state, slot);

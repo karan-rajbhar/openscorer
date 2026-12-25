@@ -11,7 +11,7 @@ import type { LiveMatchState } from "../../types";
 import { useParts, type CardProps, type StarMark, type TableColumn } from "../parts";
 import {
   ballsPerOverOf, ballsText, battersOf, batterStar, battingMarks, bestOf, bowlerFigures, bowlersOf, bowlerStar, cardInningsLabel, chaseLine, economyText, endOf, extrasParts, howOutForms,
-  inningsLeaders, inningsMark, isOpen, mainInnings, nameForms, overlayPhaseOf, oversText, oversWords, partnershipOf, personMark, scoreText, strikeRateText, superOverOf, teamForms, teamMarks,
+  inningsLeaders, inningsMark, isOpen, mainInnings, nameForms, overlayPhaseOf, oversSaid, oversText, oversWords, partnershipOf, personMark, scoreText, strikeRateText, superOverOf, teamForms, teamMarks,
   useCrease, yetToBat, type MatchSide,
 } from "../shared";
 import type { ElementBaseProps } from "../types";
@@ -53,7 +53,7 @@ function InningsCard({ of, innings, what, side, ...card }: OfInnings & { what?: 
   const lead = side ?? bat;
   const open = isOpen(state, innings);
   const which = cardInningsLabel(innings.innings_number, state);
-  const target = open && state.target_runs ? `Target ${state.target_runs}${state.dls_overs ? ` from ${state.dls_overs} overs` : ""}` : null;
+  const target = open && state.target_runs ? `Target ${state.target_runs}${state.dls_overs ? ` from ${oversSaid(state.dls_overs)}` : ""}` : null;
   return (
     <P.Card
       {...headOf(of)}

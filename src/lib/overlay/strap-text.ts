@@ -21,11 +21,12 @@ export function oversText(
   return `${Math.floor(b / ballsPerOver)}.${b % ballsPerOver}`;
 }
 
-/** "18.4 overs", "20 overs", "1 over". */
-export function oversWords(balls: number | null | undefined, ballsPerOver = 6): string {
-  const overs = oversText(balls, ballsPerOver).replace(/\.0$/, "");
-  return `${overs} ${overs === "1" ? "over" : "overs"}`;
-}
+/** "18.4 overs", "20 overs", "1 over", from the number as it is written. */
+export const oversSaid = (overs: string | number): string => `${overs} ${String(overs) === "1" ? "over" : "overs"}`;
+
+/** The same from a ball count. */
+export const oversWords = (balls: number | null | undefined, ballsPerOver = 6): string =>
+  oversSaid(oversText(balls, ballsPerOver).replace(/\.0$/, ""));
 
 /** Strike rate to one decimal, or null before a ball is faced. */
 export function strikeRateText(
@@ -142,7 +143,7 @@ const STRAP_DEFAULTS: Partial<
       detail: join(
         w.dismissal_type && formatDismissalType(w.dismissal_type),
         w.bowler_name && `b ${w.bowler_name}`,
-        `${w.score}/${w.wicket_number}`,
+        `${w.score}-${w.wicket_number}`,
       ),
     };
   },
@@ -178,7 +179,7 @@ const STRAP_DEFAULTS: Partial<
     title: "Drinks break",
     subtitle:
       s.total_runs !== null
-        ? `${s.batting_team_short_name ?? s.batting_team_name ?? ""} ${s.total_runs}/${s.total_wickets ?? 0}`.trim()
+        ? `${s.batting_team_short_name ?? s.batting_team_name ?? ""} ${s.total_runs}-${s.total_wickets ?? 0}`.trim()
         : "",
     detail: "",
   }),

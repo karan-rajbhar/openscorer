@@ -377,7 +377,7 @@ function strapFor(
           title: e.name ?? "New batter",
           subtitle:
             state.total_balls || state.total_runs
-              ? `In at ${state.total_runs ?? 0}/${state.total_wickets ?? 0}`
+              ? `In at ${state.total_runs ?? 0}-${state.total_wickets ?? 0}`
               : "Opens the batting",
         },
       };

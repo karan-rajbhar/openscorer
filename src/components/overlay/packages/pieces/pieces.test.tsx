@@ -194,6 +194,12 @@ describe("a match without a tournament", () => {
 describe("a lower third", () => {
   const strap = { id: "s", type: "message" as const, durationMs: 1, title: "" };
 
+  it("says one over of a wicket with its last ball", () => {
+    const { state } = galleryMatch("live", "normal");
+    const first = { ...state, last_wicket: { ...state.last_wicket!, score: 14, wicket_number: 1, overs: 1 } };
+    expect(drawElement("plain", "batterLowerThird", { variant: "last_out" }, { state: first }).words).toMatch(/14-1 1 over\b(?!s)/);
+  });
+
   it("has the producer's own words in place of ours", () => {
     const own = { ...strap, badge: "Watch", title: "Ravi Iyer", subtitle: "Three sixes from a fifty" };
     const words = drawElement("plain", "batterLowerThird", {}, { strap: own }).words;

@@ -95,7 +95,7 @@ describe("autoGraphics", () => {
       return g?.kind === "strap" ? g.strap.subtitle : null;
     };
     expect(strapOf({ total_balls: 0, total_runs: 0, total_wickets: 0 })).toBe("Opens the batting");
-    expect(strapOf({ total_balls: 40, total_runs: 51, total_wickets: 2 })).toBe("In at 51/2");
+    expect(strapOf({ total_balls: 40, total_runs: 51, total_wickets: 2 })).toBe("In at 51-2");
   });
 
   it("follows the rules: off, and custom seconds", () => {

@@ -11,6 +11,7 @@ import type { Innings, Match } from "~/lib/match-types";
 import {
   ballsText,
   economyText,
+  oversSaid,
   oversText,
   oversWords,
   strapText,
@@ -25,6 +26,7 @@ import type { LiveMatchState } from "../../types";
 export {
   ballsText,
   economyText,
+  oversSaid,
   oversText,
   oversWords,
   overTokens,
