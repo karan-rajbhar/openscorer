@@ -64,6 +64,13 @@ describe("matchShareSummary", () => {
     expect(s.description).toContain("Riverside Titans 306 & 88/3, Metropolitan Strikers 210/10. ");
   });
 
+  it("tells the match's own scores once a super over has decided it", () => {
+    const match = byStatus("completed");
+    const over = (match.innings_summary ?? []).map((inn, i) => ({ ...inn, id: `s${i}`, innings_number: 3 + i, total_runs: 9 + i, total_wickets: 1, total_balls: 6, total_overs: 1 }));
+    const said = (more: Partial<ShareMatch>) => matchShareSummary({ ...match, ...more }).sides.map((s) => [s.score, s.overs]);
+    expect(said({ innings_summary: [...match.innings_summary!, ...over] })).toEqual(said({}));
+  });
+
   it("uses the result for a finished match", () => {
     const s = matchShareSummary(byStatus("completed"));
     expect(s.title).toBe(

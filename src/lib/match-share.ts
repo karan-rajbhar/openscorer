@@ -14,7 +14,7 @@ import {
 } from "./cricket";
 import type { MatchesRow } from "./firebase/types";
 import { ref, scoreFigures } from "./match-lines";
-import { isTwoInningsMatch } from "./multi-innings";
+import { isTwoInningsMatch, lastMainInningsOf } from "./multi-innings";
 
 export type ShareMatch = Pick<
   MatchesRow,
@@ -126,15 +126,17 @@ export function matchShareSummary(match: ShareMatch): MatchShareSummary {
   const latest = innings[innings.length - 1] ?? null;
   const live = match.status === "live";
   const twice = isTwoInningsMatch(match);
+  // Decided by a super over, the match still has the scores of its own innings.
+  const own = live ? innings : innings.filter((i) => (i.innings_number ?? 0) <= lastMainInningsOf(match));
 
   const side = (
     teamId: string | null | undefined,
     snap: MatchesRow["team1_snapshot"],
     fallback: string,
   ): ShareSide => {
-    const own = innings.filter((i) => i.team_id === teamId);
-    const last = own[own.length - 1];
-    const s = scoreOf(own, twice, bpo);
+    const theirs = own.filter((i) => i.team_id === teamId);
+    const last = theirs[theirs.length - 1];
+    const s = scoreOf(theirs, twice, bpo);
     const batting = Boolean(
       live && last && latest && last.id === latest.id && !last.is_completed,
     );
