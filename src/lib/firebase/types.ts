@@ -593,6 +593,12 @@ export interface InningsRow {
   declared?: boolean | null;
   /** This side is following on (Law 14): a third innings only. */
   follow_on?: boolean | null;
+  /**
+   * Who bats on alone, the other end empty for good (`last_man_stands`); out,
+   * they stay named here, and the innings is over. Absent or null: two are
+   * in, or a batter is waited for.
+   */
+  lone_batter_id?: string | null;
   created_at: string | null;
   updated_at: string | null;
   // Scorecard and caches (schema stage 2, see `scorecard.ts`).
@@ -701,6 +707,12 @@ export interface BallByBallRow {
    * them back; absent, it was who bowled that ball.
    */
   on_bowler_id?: string | null;
+  /**
+   * Its batter was batting on alone (`InningsRow.lone_batter_id`): there was
+   * nobody at the other end. Absent on every other entry, also one made while
+   * a batter was waited for.
+   */
+  alone?: boolean | null;
   seq: number;
   created_at: string | null;
 }

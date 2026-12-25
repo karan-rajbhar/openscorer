@@ -235,13 +235,16 @@ export function advanceAfterInnings(
     winner = completed.team_id;
     marginType = "wickets";
     // Wickets in hand: the side can lose at most one fewer than it has
-    // players (all of them with last man stands).
+    // players. Where the last batter bats on alone it can lose all of them,
+    // one past the match's number, and that batter has one left.
     const squad = input.chaseSquadSize ?? null;
+    const batsOn = lastBatsOn(match, inningsNumber);
+    const most = batsOn ? wicketsCap + 1 : wicketsCap;
     const cap =
       !superOver && squad !== null && squad >= 2
-        ? Math.min(wicketsCap, match.last_man_stands ? squad : squad - 1)
-        : wicketsCap;
-    margin = Math.max(cap - wickets, 0);
+        ? Math.min(most, batsOn ? squad : squad - 1)
+        : most;
+    margin = completed.lone_batter_id ? 1 : Math.max(cap - wickets, 0);
     description = `${teamNames[winner] ?? "Team"} won by ${margin} ${pluralise(margin, "wicket", "wickets")}`;
   } else if (runs < target - 1) {
     description = wonByRuns(firstTeam, target - 1 - runs);
@@ -273,7 +276,12 @@ export type LimitsMatch = Pick<
   MatchesRow,
   "balls_per_over" | "overs_per_innings" | "wickets_per_innings" | "dls_revision"
 > &
-  Partial<Pick<MatchesRow, "innings_per_side" | "match_format">>;
+  Partial<Pick<MatchesRow, "innings_per_side" | "match_format" | "last_man_stands">>;
+
+/** Whether the last batter bats on alone in this innings: never in a super over. */
+export function lastBatsOn(match: LimitsMatch, inningsNumber: number): boolean {
+  return Boolean(match.last_man_stands) && !isSuperOverInnings(match, inningsNumber);
+}
 
 /**
  * Over / wicket limits for an innings (super overs are 1 over, 2 wickets).

@@ -616,8 +616,9 @@ describe("advanceAfterInnings", () => {
       win_margin: 4,
       result_description: "Kings won by 4 wickets",
     });
-    // Last man stands: the last batter bats on, so one more.
+    // The last batter bats on alone, so one more; past the match's ten too.
     expect(result(8, true)).toMatchObject({ win_margin: 5 });
+    expect(result(11, true)).toMatchObject({ win_margin: 8 });
     // A full squad, or none known: the match's limit.
     expect(result(15)).toMatchObject({ win_margin: 7 });
     expect(result(null)).toMatchObject({ win_margin: 7 });

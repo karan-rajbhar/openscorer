@@ -101,7 +101,8 @@ export function composeScoringState(p: ScoringStateParts): ScoringState {
     last_bowler_wickets: lastBowlerPerf?.wickets_taken ?? null,
     over_completed: atOverBoundary && !completed && live,
     last_over_bowler_id: p.lastOverBowlerId,
-    needs_batsman: p.currentBatsmen < 2 && !completed && live,
+    // One is enough when they bat on alone.
+    needs_batsman: p.currentBatsmen < (innings.lone_batter_id ? 1 : 2) && !completed && live,
     needs_bowler: !bowler && !completed && live,
     innings_completed: completed,
     match_completed: match.status === "completed",

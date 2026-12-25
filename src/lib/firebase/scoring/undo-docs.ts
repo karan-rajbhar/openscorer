@@ -28,7 +28,7 @@ import {
   type PartnershipEntry,
 } from "../scorecard";
 import type { BallByBallRow, InningsRow, MatchesRow } from "../types";
-import { hasBattedIn, hasRunningTotals } from "./ball-docs";
+import { hasBattedIn, hasRunningTotals, loneBatterPatch } from "./ball-docs";
 import {
   oversFromBalls,
   recomputeInnings,
@@ -272,17 +272,20 @@ function docsWith(
 
   const isNew = (rows: readonly { user_id: string }[]) => (r: { user_id: string }) =>
     !rowOf(rows, r.user_id);
+  const after: Innings = {
+    ...totals,
+    // Whoever the entry taken back was bowled to alone, is alone again.
+    ...(crease?.alone ? { lone_batter_id: crease.striker } : {}),
+    total_overs: oversFromBalls(total, bpo),
+    batting: [...batting, ...now.batting.filter(isNew(innings.batting!)).map(toBattingEntry)],
+    bowling: [...bowling, ...now.bowling.filter(isNew(innings.bowling!)).map(toBowlingEntry)],
+    fall_of_wickets: falls,
+    partnerships: stands,
+    last_ball: lastBallOf(next),
+    last_over_bowler_id: lastOverBowlerOf(next, total, bpo),
+  };
   return {
-    innings: {
-      ...totals,
-      total_overs: oversFromBalls(total, bpo),
-      batting: [...batting, ...now.batting.filter(isNew(innings.batting!)).map(toBattingEntry)],
-      bowling: [...bowling, ...now.bowling.filter(isNew(innings.bowling!)).map(toBowlingEntry)],
-      fall_of_wickets: falls,
-      partnerships: stands,
-      last_ball: lastBallOf(next),
-      last_over_bowler_id: lastOverBowlerOf(next, total, bpo),
-    },
+    innings: { ...after, ...loneBatterPatch(match, after) },
     overs: overs
       .map((o) => ({
         ...o,
@@ -296,12 +299,13 @@ function docsWith(
  * The innings and its overs at hand without its last ball, as the engine's
  * undo leaves them: at the crease and with the bowler it was bowled with.
  * Null when they do not tell for sure, or the entry does not name both
- * batters (one made with an end empty, or runs to the fielding side).
+ * batters, nor one alone (one made with an end empty, or runs to the fielding
+ * side).
  */
 export function docsBeforeLast(match: Match, innings: Innings, overs: OversRow[]): Docs | null {
   const rest = ballLogOf(overs);
   const ball = rest.pop();
-  if (!ball?.batsman_id || !ball.non_striker_id) return null;
+  if (!ball?.batsman_id || !(ball.non_striker_id || ball.alone)) return null;
   // With this many balls its over may have been full before a correction, and
   // the next one, not at hand, begun by then: a number is missing in that case.
   const inOver = rest.filter((b) => b.over_number === ball.over_number).length;
@@ -311,6 +315,7 @@ export function docsBeforeLast(match: Match, innings: Innings, overs: OversRow[]
     striker: ball.batsman_id,
     nonStriker: ball.non_striker_id,
     bowler: ball.bowler_id ?? ball.on_bowler_id ?? null,
+    alone: ball.alone === true,
   });
 }
 

@@ -83,6 +83,9 @@ export const SCORECARD_FIELDS = [
   "last_over_bowler_id",
 ] as const;
 
+/** Every innings field that names players. */
+export const PLAYER_FIELDS = [...SCORECARD_FIELDS, "lone_batter_id"] as const;
+
 /**
  * The storage arrays the scoring screen keeps on its innings, as stored
  * (ids, no names), in `getScoringState` and every delta applied to it: the

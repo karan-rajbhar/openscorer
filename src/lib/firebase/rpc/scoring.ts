@@ -98,7 +98,7 @@ import {
   oversOfBalls,
   partnershipRowsOf,
   replaceDeep,
-  SCORECARD_FIELDS,
+  PLAYER_FIELDS,
   scorecardFields,
   seqCounterOf,
   type InningsScorecard,
@@ -106,18 +106,19 @@ import {
 } from "../scorecard";
 import {
   ballDocsAfter,
-  battingWithCrease,
   bowlingWithBowler,
   cameOnBefore,
   canApplyIncrementally,
   checkBallArgs as checkBall,
   creaseChangeError,
+  creasePatch,
   DISMISSAL_TYPES,
   editedBall,
   EXTRA_TYPES,
   fielderOf,
   inningsComplete,
   isOut,
+  loneBatterPatch,
   newBall,
   newEventBall,
   overBowlingOf,
@@ -144,6 +145,7 @@ import {
   inningsLimits,
   isDecidingInnings,
   isSuperOverInnings,
+  lastBatsOn,
   type AdvanceOutput,
 } from "../scoring/result";
 import {
@@ -579,6 +581,7 @@ function writeRecompute(
     carried_penalties: carriedPenaltiesOf(bundle.innings, sorted),
     ...extra,
   };
+  Object.assign(patch, loneBatterPatch(bundle.match, { ...bundle.innings, ...patch }));
   patchInningsIfChanged(t, bundle.innings, patch);
   writeOvers(
     t,
@@ -1444,13 +1447,13 @@ async function recordBallIncremental(
   const overBalls = ballRowsOf(docs.overDoc);
   t.put(OVERS_COLLECTION, overDocId(innings.id, overNumber), docs.overDoc);
   patchInningsIfChanged(t, innings, inningsPatch);
-  const batting = out.batting;
   const partnershipsAfter = out.partnerships;
   const bowlerAfter = out.bowling[0]!;
 
   // ---- innings / match completion ----
   let matchAfter: MatchesRow = match;
   let inningsAfter: WithId<InningsRow> = { ...innings, ...inningsPatch };
+  const batting = battingRowsOf(inningsAfter);
   let header: Awaited<ReturnType<typeof headerFromCache>> | undefined;
   let advance: AppliedAdvance | null = null;
   if (inningsComplete(match, inningsAfter)) {
@@ -1554,7 +1557,9 @@ async function recordBallFull(
 
   const bundle = await loadInningsBundle(t, match, innings);
 
-  if (bundle.batting.filter((b) => b.is_current_batsman).length < 2) {
+  const atCrease = bundle.batting.filter((b) => b.is_current_batsman);
+  const alone = atCrease.length === 1 && Boolean(innings.lone_batter_id);
+  if (atCrease.length < 2 && !alone) {
     throw new DbQueryError("awaiting_new_batsman", "22000");
   }
   if (
@@ -1572,14 +1577,8 @@ async function recordBallFull(
   ) {
     throw new DbQueryError("striker_mismatch", "22000");
   }
-  if (
-    !bundle.batting.some(
-      (b) =>
-        b.is_current_batsman &&
-        !b.is_striker &&
-        b.user_id === args.p_non_striker_id,
-    )
-  ) {
+  const nonStriker = atCrease.find((b) => !b.is_striker)?.user_id ?? null;
+  if (nonStriker !== args.p_non_striker_id) {
     throw new DbQueryError("non_striker_mismatch", "22000");
   }
 
@@ -1807,6 +1806,7 @@ async function undoInTransaction(
     striker: last.batsman_id ?? null,
     nonStriker: last.non_striker_id ?? null,
     bowler: last.bowler_id ?? last.on_bowler_id ?? null,
+    alone: last.alone === true,
   });
   // Removing the ball that closed an innings (or finished the match) reopens
   // that innings so scoring can resume from it.
@@ -1829,7 +1829,10 @@ async function undoInTransaction(
     out,
     remaining,
     now,
-    counter === null ? {} : { last_ball_seq: counter },
+    {
+      ...(counter === null ? {} : { last_ball_seq: counter }),
+      ...(last.alone ? { lone_batter_id: last.batsman_id } : {}),
+    },
   );
 
   if (target.is_completed || (crossingBoundary && current?.is_completed)) {
@@ -3292,7 +3295,7 @@ export async function movePlayer(
       const needle = JSON.stringify(id);
       return (
         innings.some((inn) =>
-          SCORECARD_FIELDS.some((f) => JSON.stringify(inn[f] ?? null, part).includes(needle)),
+          PLAYER_FIELDS.some((f) => JSON.stringify(inn[f] ?? null, part).includes(needle)),
         ) || overs.some((o) => JSON.stringify(o.balls ?? [], part).includes(needle))
       );
     };
@@ -3315,7 +3318,7 @@ export async function movePlayer(
 
     const after = innings.map((inn) => {
       const patch: Record<string, unknown> = {};
-      for (const field of SCORECARD_FIELDS) {
+      for (const field of PLAYER_FIELDS) {
         if (!(field in inn)) continue;
         const next = replaceDeep(inn[field], from, to);
         if (JSON.stringify(next) !== JSON.stringify(inn[field]))
@@ -3358,11 +3361,15 @@ export async function movePlayer(
 // set_current_batsmen
 // ---------------------------------------------------------------------------
 
+/**
+ * Who is in now. `nonStrikerId` null: the striker bats on alone, and the
+ * match is played so from now on, for the other side too.
+ */
 export async function setCurrentBatsmen(
   ctx: ScoringContext,
   matchId: string,
   strikerId: string,
-  nonStrikerId: string,
+  nonStrikerId: string | null,
 ): Promise<{ ok: true }> {
   const now = new Date().toISOString();
 
@@ -3386,6 +3393,13 @@ export async function setCurrentBatsmen(
     if (current.is_completed)
       throw new DbQueryError("innings_already_completed", "22000");
     requireScorecard(current);
+    const rules =
+      nonStrikerId === null && !match.last_man_stands
+        ? { ...match, last_man_stands: true, updated_at: now }
+        : match;
+    // A super over is over at its two wickets.
+    if (nonStrikerId === null && !lastBatsOn(rules, current.innings_number))
+      throw new DbQueryError("invalid_input", "22000");
 
     const batting = current.batting ?? [];
     await requireOfSide(
@@ -3415,10 +3429,12 @@ export async function setCurrentBatsmen(
     const refused = creaseChangeError(current, strikerId, nonStrikerId);
     if (refused) throw new DbQueryError(refused, "22000");
 
-    const next = battingWithCrease(batting, strikerId, nonStrikerId);
-    if (!next) return;
-    t.patch("innings", current.id, { batting: next });
-    await stageCurrentLiveState(t, match, { ...current, batting: next }, now);
+    const patch = creasePatch(current, strikerId, nonStrikerId);
+    if (!patch) return;
+    t.patch("innings", current.id, patch);
+    if (rules !== match)
+      t.patch("matches", matchId, { last_man_stands: true, updated_at: now });
+    await stageCurrentLiveState(t, rules, { ...current, ...patch }, now);
   }, captureDelta(ctx)).catch(ignoreReplayed);
 
   return { ok: true };
