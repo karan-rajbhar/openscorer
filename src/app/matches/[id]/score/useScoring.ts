@@ -1007,6 +1007,7 @@ export function useScoring(
     const answeredAt = accessAnsweredAtRef.current;
     const shownBefore = snapshotRef.current;
     const queued = getPendingActions(matchId);
+    const saved = new Set(savedRef.current.map((a) => a.queueId));
     const ask =
       answeredAt === null || Date.now() - answeredAt > ACCESS_FRESH_MS;
     const result = await Promise.race([
@@ -1032,8 +1033,9 @@ export function useScoring(
     const applied = (result as { applied?: string[] }).applied ?? [];
     // Saved while this was read, and not in it: it is older than that, and
     // shown now it would lose the ball. (The server keeps no squad addition.)
+    const since = savedRef.current.filter((a) => !saved.has(a.queueId));
     if (
-      queued.some(
+      [...queued, ...since].some(
         (a) => !applied.includes(a.queueId) && !isQueued(matchId, a.queueId) && !isSquadAddition(a),
       )
     ) {
@@ -1798,8 +1800,8 @@ export function useScoring(
   }, [matchId, notConfirmed]);
 
   /**
-   * An action waited here for its answer, and another page is open by now:
-   * that one sends or reads it. After the caller, who may queue it.
+   * An action waited here for its turn or its answer, and another page is open
+   * by now: that one sends or reads it. After the caller, who may queue it.
    */
   const passOn = useCallback(() => {
     if (isAway()) setTimeout(() => void ownerOf(matchId)?.());
@@ -1818,8 +1820,9 @@ export function useScoring(
     await flushQueue();
     // The flush opened the keys: the caller's own action is still to go.
     setIsProcessing(true);
+    passOn();
     return notConfirmed().length === 0;
-  }, [matchId, notConfirmed, flushQueue]);
+  }, [matchId, notConfirmed, flushQueue, passOn]);
 
   /**
    * Sends one action now, through the replay route (stable across deploys,

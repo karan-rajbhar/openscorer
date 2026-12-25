@@ -31,7 +31,9 @@ vi.mock("../../queries", async (real) => {
     async (...a: A) => {
       if (net.down) throw new TypeError("Failed to fetch");
       await net.reading();
-      return read(...a);
+      const out = await read(...a);
+      await net.answering();
+      return out;
     };
   return {
     getScoringState: online(getScoringState),
@@ -61,8 +63,8 @@ import { useScoring } from "./useScoring";
 const M = "1523c4af-11e9-40bb-90f3-c8bf28db670d";
 type Screen = { current: ReturnType<typeof useScoring> };
 let side: Stage2Side;
-/** `lose`: so many requests from now on never get there. `gate`: they are looked at once it says so; `reading`: the same for what is read. */
-const good = { down: false, lose: 0, gate: async () => {}, reading: async () => {} };
+/** `lose`: so many requests from now on never get there. `gate`: they are looked at once it says so; `reading`: the same for what is read; `answering`: its answer is on its way as long. */
+const good = { down: false, lose: 0, gate: async () => {}, reading: async () => {}, answering: async () => {} };
 const net = { ...good };
 /** Every request: what was in it, a ball by its runs and its place. */
 let sent: string[][];
@@ -752,6 +754,48 @@ describe("on a slow line, the page closed with a ball on its way", () => {
     await pass(10_000);
     expect(innings().map((i) => i.is_completed)).toEqual([true, false]);
     expect(now.current.match!.current_innings).toBe(2);
+  });
+
+  // The closed page queued it, where the open one did not look. Missing there,
+  // the ball was entered once more, and both counted.
+  it("sends a ball that still waited for its turn when the page closed", async () => {
+    seed({ max_balls_per_over: 8 });
+    const before = await ready();
+    stopTheClock();
+    net.gate = takes(1_000);
+    for (const [on, off] of [["a2", "a1"], ["a1", "a2"]]) {
+      await act(async () => void before.current.handleConfirmBatsmen(on!, off!));
+      await pass(200);
+    }
+    await press(before, 4);
+    // After two answers the score is read, and the ball waits for that too.
+    const reads = [9_000];
+    net.reading = () => takes(reads.shift() ?? 0)();
+    await pass(3_000);
+    cleanup();
+    const { result: now } = renderHook(() => useScoring(M));
+    await pass(20_000);
+    expect(onServer()).toEqual(["4"]);
+    expect(total(now)).toBe(4);
+  });
+
+  // The answer to its first read was from before that ball, and took the note
+  // of it away.
+  it("keeps such a ball though the page opened since was reading the score", async () => {
+    seed({ max_balls_per_over: 8 });
+    const before = await ready();
+    stopTheClock();
+    const answers = [3_000];
+    net.gate = () => takes(answers.shift() ?? 100)();
+    await act(async () => void before.current.handleConfirmBatsmen("a2", "a1"));
+    await act(async () => void before.current.handleScore("b1", "a2", "a1", { runsScored: 4 }));
+    await pass(1_000);
+    cleanup();
+    net.answering = takes(2_000);
+    const { result: now } = renderHook(() => useScoring(M));
+    await pass(20_000);
+    expect(onServer()).toEqual(["4"]);
+    expect(total(now)).toBe(4);
   });
 
   // The other one had counted it and scored on. The copy this one came back
