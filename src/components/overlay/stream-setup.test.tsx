@@ -25,6 +25,7 @@ import {
   DEMO_MATCH_DETAILS,
   DEMO_MATCH_STATE,
 } from "~/app/overlay/[matchId]/demo-data";
+import { OVERLAY_THEMES } from "./overlay-themes";
 import { StreamSetup } from "./stream-setup";
 
 class MockResizeObserver {
@@ -100,7 +101,9 @@ describe("StreamSetup", () => {
     expect(
       screen.queryByRole("button", { name: "Send test graphic" }),
     ).toBeNull();
-    expect(screen.getByRole("button", { name: /^Light/ })).toBeDisabled();
+    for (const { label } of OVERLAY_THEMES) {
+      expect(screen.getByRole("button", { name: new RegExp(`^${label}`) })).toBeDisabled();
+    }
     expect(screen.queryByRole("link", { name: /run the graphics/ })).toBeNull();
   });
 

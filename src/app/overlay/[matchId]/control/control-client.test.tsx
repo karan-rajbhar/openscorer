@@ -70,6 +70,7 @@ vi.mock("~/components/streaming/remote-control-panel", () => ({
 }));
 
 import { getMatchSponsors } from "~/app/overlay/sponsor-actions";
+import { OVERLAY_THEMES } from "~/components/overlay/overlay-themes";
 import { ControlClient } from "./control-client";
 import { DEMO_MATCH_STATE, DEMO_MATCH_DETAILS } from "../demo-data";
 
@@ -319,11 +320,12 @@ describe("ControlClient", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {
       renderDemo();
-      const sting = () => document.querySelector("[data-sting-type]");
+      const sting = () => document.querySelector("[data-element='sting']");
       fireEvent.click(screen.getByRole("button", { name: /^Six/ }));
       act(() => vi.advanceTimersByTime(0));
       expect(sting()).toBeInTheDocument();
       act(() => vi.advanceTimersByTime(60_000));
+      act(() => vi.advanceTimersByTime(0));
       expect(sting()).toBeNull();
 
       fireEvent.click(screen.getByRole("button", { name: /^Four/ }));
@@ -374,18 +376,23 @@ describe("ControlClient", () => {
     expect(new Set(ids).size).toBe(3);
   });
 
-  it("picks themes from the shared list", () => {
+  it("picks a look from the shared list, in its own colours or ours", () => {
     renderDemo();
-    const look = screen
-      .getByRole("heading", { name: "Look" })
-      .closest("section")!;
-    for (const label of ["Standard", "Light", "Custom"]) {
-      expect(
-        within(look).getByRole("button", { name: new RegExp(`^${label}`) }),
-      ).toBeInTheDocument();
+    const look = within(
+      screen.getByRole("heading", { name: "Look" }).closest("section")!,
+    );
+    for (const { label } of OVERLAY_THEMES) {
+      const name = new RegExp(`^${label}`);
+      fireEvent.click(look.getByRole("button", { name }));
+      expect(look.getByRole("button", { name, pressed: true })).toBeInTheDocument();
     }
-    fireEvent.click(within(look).getByRole("button", { name: /^Custom/ }));
-    expect(screen.getByLabelText("Main colour")).toBeInTheDocument();
+    const ours = look.getByRole("checkbox", { name: "Our own colours" });
+    fireEvent.click(ours);
+    fireEvent.change(look.getByLabelText("Highlight"), { target: { value: "#19e0b4" } });
+    expect(look.getByLabelText("Main")).toHaveValue("#12315f");
+    expect(look.getByLabelText("Highlight")).toHaveValue("#19e0b4");
+    fireEvent.click(ours);
+    expect(look.queryByLabelText("Highlight")).toBeNull();
   });
 
   it("has keyboard shortcuts that leave the browser's own alone", () => {
