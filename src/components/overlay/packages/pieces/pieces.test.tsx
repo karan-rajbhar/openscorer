@@ -1,11 +1,11 @@
 /** What the shared pieces say, in the plainest look there can be. How it looks is each look's own. */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { drawElement } from "~/test/draw-element";
 import { ODD, type OddMatch } from "~/test/odd-matches";
 import { withPlainLook } from "~/test/plain-look";
 import { plainLook } from "~/test/plain-parts";
 import { galleryMatch } from "../gallery-data";
-import { CARD_BODY } from "../parts";
+import { CARD_BODY, rowHeight } from "../parts";
 import { inningsTeamName } from "../shared";
 import type { OverlayElementId } from "../types";
 import { pieceMotion, PIECES } from ".";
@@ -87,6 +87,7 @@ describe("a super over", () => {
     expect(told(chase, "chase")).toMatch(/Harbour Hawks Need 7 from 3 balls 5-0/);
     expect(told(chase, "breakStrap", { kind: "rain_delay" })).toMatch(/5-0 0\.3 overs Need 7 from 3 balls/);
     expect(told(chase, "inningsBreak")).toMatch(/Super over 11-1/);
+    expect(told(chase, "comparison")).toMatch(/Scores level Both innings.*Harbour Hawks need 7 from 3 balls/);
   });
 
   it("has a card with those who bat in it, and nobody who waits", () => {
@@ -142,7 +143,11 @@ describe("a Test", () => {
 
   it("has all its innings side by side, and compares the first of both", () => {
     expect(told(third, "matchSummary")).toMatch(/211-10.*398-8.*declared.*138-5/);
-    expect(told(third, "comparison")).toMatch(/RIV 211-10, HAW 398-8 First innings/);
+    const compared = told(third, "comparison");
+    expect(compared).toMatch(/Harbour Hawks led by 187 runs First innings.*211-10.*398-8/);
+    expect(compared).not.toMatch(/211-10.*211-10/);
+    // What the charts show is not what is in play.
+    for (const id of ["worm", "runsPerOver", "runRates"] as const) expect(told(third, id), id).toMatch(/First innings/);
   });
 
   it("is won by an innings, with both scores of a side", () => {
@@ -196,6 +201,19 @@ describe("a lower third", () => {
     expect(words).not.toMatch(/Strike rate/);
   });
 
+  it("shortens a name that comes with the strap like any other", () => {
+    // Every letter is half as wide as it is high.
+    const wide = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(700);
+    const letters = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return (this.textContent ?? "").length * Number.parseFloat(this.style.fontSize || "0") * 0.5;
+    });
+    for (const id of ["newBatter", "newBowler"] as const) {
+      expect(drawElement("plain", id, {}, { strap: { ...strap, title: "Maximiliano Bartholomew Featherstonehaugh-Worthington" } }).words, id).toMatch(/M\. B\. Featherstonehaugh-Worthington/);
+    }
+    wide.mockRestore();
+    letters.mockRestore();
+  });
+
   it("puts a text too long for a title under it", () => {
     const text = "Play starts again at 4.15pm. Twelve overs a side, the target is changed.";
     expect(drawElement("plain", "message", {}, { strap: { ...strap, form: "double", badge: "Notice", title: text } }).words).toBe("Notice Play starts again at 4.15pm Twelve overs a side, the target is changed.");
@@ -240,6 +258,11 @@ describe("a chart of fifty overs", () => {
     const [, x] = /<text x="([\d.]+)"[^>]*>50<\/text>/.exec(drawElement("plain", "runsPerOver", {}, long).html)!;
     expect(Number(x) + 15).toBeLessThan(CARD_BODY.mid);
   });
+});
+
+it("a table's rows are as high as the look has them, while all have room in a card", () => {
+  expect(rowHeight(9, 50)).toBe(50);
+  expect((13 + 2) * rowHeight(13, 50)).toBeLessThanOrEqual(CARD_BODY.height);
 });
 
 it("every piece has the motion of its kind", () => {
