@@ -73,7 +73,7 @@ interface Waits {
 }
 type WaitingCard = Waits & { sting: ActiveEventSting };
 /** A lower third, or the toss's card. */
-type WaitingLine = Waits & { id: string; put: Put };
+type WaitingLine = Waits & { id: string; put: Put; who?: string | null };
 
 export interface ShowMemory {
   state: LiveMatchState;
@@ -188,6 +188,13 @@ function hearNews(show: ShowMemory, before: LiveMatchState, input: ShowInput, no
     // The match has gone on: the free hit is bowled, and only who is out is still worth a line.
     show.cards = show.cards.filter(({ rule }) => rule !== "sting_free_hit");
     show.lines = show.lines.filter(({ rule }) => rule === "batter_out");
+  } else if ((state.last_change_at ?? null) !== (before.last_change_at ?? null)) {
+    // The ball was put right: what was said of it may not be so. The other lines say what the row says.
+    const said = ({ rule }: { rule: AutoRuleId }) => rule === "over_end" || rule === "partnership_milestone";
+    if (show.sting?.rule) show.sting = null;
+    if (show.third && said(show.third)) show.third = null;
+    show.cards = [];
+    show.lines = show.lines.filter((line) => !said(line));
   }
 
   const came = Math.min(now, state.updated_at ? Date.parse(state.updated_at) + delayMs : now);
@@ -211,7 +218,7 @@ function hearNews(show: ShowMemory, before: LiveMatchState, input: ShowInput, no
       // Who is out comes after the wicket's own cards, however many.
       if (rule === "batter_out") waits.late += item.at;
       // Its time is kept here: the look does not count it again.
-      show.lines.push({ ...waits, id: item.strap.id, put: { kind: "strap", strap: { ...item.strap, durationMs: -1 } } });
+      show.lines.push({ ...waits, id: item.strap.id, put: { kind: "strap", strap: { ...item.strap, durationMs: -1 } }, who: item.who });
     }
   }
   keepTheMostTelling(show);
@@ -279,22 +286,49 @@ function goOn(show: ShowMemory, plan: Turn[], input: ShowInput, now: number, joi
     const intime = now - due.from <= LATE_MS && due.until - now >= WORTH_MS;
     if (!intime && !join) return;
     show.turn = due.id;
-    show[isThird(due.put) ? "third" : "full"] = due;
+    show[isThird(due.put) ? "third" : "full"] = { ...due, who: placesOf(due.put, input.state)?.[0] };
   }
 }
+
+/** Those the live row has where a line takes its name from. */
+function placesOf(put: Put, s: LiveMatchState): Array<string | null | undefined> | null {
+  switch (put.kind === "strap" ? put.strap.type : put.kind === "view" ? put.view : null) {
+    case "last_wicket":
+      return [s.last_wicket?.player_id];
+    case "new_batter":
+      return [s.striker_id, s.non_striker_id];
+    case "16":
+      return [s.striker_id];
+    case "17":
+      return [s.non_striker_id];
+    case "new_bowler":
+    case "18":
+      return [s.bowler_id];
+    default:
+      return null;
+  }
+}
+
+/** A name put right, a wicket undone, the strike changed: the line would speak of somebody else. */
+const speaksOf = ({ put, who }: { put: Put; who?: string | null }, state: LiveMatchState) =>
+  !who || (placesOf(put, state)?.includes(who) ?? true);
 
 /** Off goes what has had its time, or its reason. */
 function leave(show: ShowMemory, due: Turn | undefined, input: ShowInput, now: number, byHand: boolean) {
   const { third, full } = show;
+  const pre = showPhaseOf(input.state, announcedAt(input) !== null) === "pre";
   // A line that is up finishes, whatever the plan is by then.
-  if (third && (byHand || now >= third.until || !hasData(third.put, input))) show.third = null;
+  if (third && (byHand || now >= third.until || !hasData(third.put, input) || !speaksOf(third, input.state))) {
+    show.third = null;
+  }
   if (full && full.rule !== "toss") show.full = due?.id === full.id ? due : null;
   // The toss's card is no turn. Once the players are out it goes.
-  else if (byHand || (full && now >= full.until) || showPhaseOf(input.state, announcedAt(input) !== null) !== "pre") {
-    show.full = null;
-  }
+  else if (byHand || (full && now >= full.until) || !pre) show.full = null;
   show.cards = show.cards.filter(({ late }) => now < late);
-  show.lines = show.lines.filter(({ late, put }) => now < late && hasData(put, input));
+  show.lines = show.lines.filter(
+    (line) =>
+      now < line.late && hasData(line.put, input) && speaksOf(line, input.state) && (pre || line.rule !== "toss"),
+  );
 }
 
 /** Who is out goes before everything else. */
@@ -312,8 +346,8 @@ function putUpLine(show: ShowMemory, now: number) {
   const line = nextLine(show);
   const up = show.third ?? show.full;
   if (!line || (up && now < makesWayAt(up, line))) return;
-  const { id, rule, put, ms } = line;
-  const turn = { id, rule, put, from: now, until: now + ms };
+  const { id, rule, put, ms, who } = line;
+  const turn = { id, rule, put, who, from: now, until: now + ms };
   show.third = isThird(put) ? turn : null;
   show.full = isThird(put) ? null : turn;
   show.lines = show.lines.filter((l) => l !== line);

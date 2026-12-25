@@ -193,7 +193,8 @@ interface Timed {
 
 export type AutoGraphic =
   | (Timed & { kind: "sting"; sting: ActiveEventSting })
-  | (Timed & { kind: "strap"; strap: ActiveLowerThirdStrap })
+  /** `who`: the player its event was about. */
+  | (Timed & { kind: "strap"; strap: ActiveLowerThirdStrap; who: string | null })
   | (Timed & { kind: "card"; card: "toss" })
   | (Timed & { kind: "replay"; reason: "four" | "six" | "wicket" });
 
@@ -485,7 +486,7 @@ export function autoGraphics(
     const s = strapFor(e, next, idOf(e.type, i), ballsPerOver);
     if (!s || !r[s.rule].on) continue;
     const time = timed(s.rule);
-    out.push({ kind: "strap", ...time, strap: { ...s.strap, durationMs: time.durationMs } });
+    out.push({ kind: "strap", ...time, strap: { ...s.strap, durationMs: time.durationMs }, who: e.player_id });
   }
 
   if (!prev.toss_winner_team_id && next.toss_winner_team_id && r.toss.on) {

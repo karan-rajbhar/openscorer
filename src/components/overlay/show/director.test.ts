@@ -146,6 +146,104 @@ describe("the moments", () => {
   });
 });
 
+describe("a line that names somebody", () => {
+  const who = (id: string) => ({ player_id: id, name: `Player ${id}` });
+  const out = (id: string) => ({ last_wicket: { ...DEMO_MATCH_STATE.last_wicket!, ...who(id) } });
+  const wicket = () => {
+    const s = stream(out("before"));
+    ball(s, [ev("wicket", who("a"))], out("a"));
+    return s;
+  };
+
+  it("goes once the last wicket is another", () => {
+    const s = wicket();
+    s.wait(7);
+    expect(s.words).toBe("strap:last_wicket");
+    s.row({ ...out("before"), total_wickets: 2 });
+    expect(seen(s, 8)).toEqual(["0"]);
+    // Undone and bowled again, on a page that sees one step only.
+    const jump = wicket();
+    jump.wait(7);
+    ball(jump, [ev("four")], out("before"));
+    expect(seen(jump, 14)).toEqual(["0 sting:four", "4"]);
+  });
+
+  it("stays when the wicket is put right and the batter is the same", () => {
+    const s = wicket();
+    s.wait(7);
+    s.row({ ...out("a") });
+    expect(seen(s, 8)).toEqual(["0 strap:last_wicket", "7"]);
+  });
+
+  it("never comes for one who was chosen by mistake", () => {
+    const s = stream({ striker_id: null, striker_name: null });
+    lastBall(s);
+    s.wait(1);
+    s.row({ bowler_id: "x", events: [ev("new_bowler", who("x"))] }, false);
+    s.wait(1);
+    s.row({ striker_id: "y", events: [ev("new_batter", who("y"))] }, false);
+    s.wait(1);
+    s.row({ bowler_id: "b", events: [ev("new_bowler", who("b"))] }, false);
+    s.wait(1);
+    s.row({ striker_id: "a", events: [ev("new_batter", who("a"))] }, false);
+    const titles = new Set<string>();
+    for (let i = 0; i < 30; i += 1) {
+      s.wait(1);
+      if (s.onAir.strap) titles.add(s.onAir.strap.title);
+    }
+    expect([...titles]).toEqual(["6 runs", "Player b", "Player a"]);
+  });
+
+  it("does not become another's when the strike changes", () => {
+    const s = stream({ total_balls: 43, last_ball_seq: 46, striker_id: "a", non_striker_id: "b", striker_runs: 61, non_striker_runs: 3, partnership_runs: 3, current_bowler_name: null });
+    s.wait(57);
+    expect(s.words).toBe("view:16");
+    ball(s, [], { striker_id: "b", non_striker_id: "a", striker_runs: 3, non_striker_runs: 62 });
+    expect(s.words).toBe("");
+  });
+});
+
+describe("a ball put right", () => {
+  const who = { player_id: "a", name: "A Batter" };
+  const breakRow: Partial<LiveMatchState> = { innings_number: 2, total_balls: 0, total_runs: 0, this_over_balls: "", target_runs: 151, runs_needed: 151, balls_remaining: 120, last_ball_seq: null, striker_id: null, non_striker_id: null, bowler_id: null, last_wicket: null };
+
+  it("takes along what was said of it", () => {
+    const s = stream();
+    ball(s, [ev("four", who), ev("batter_milestone", { ...who, value: 50 })]);
+    s.wait(2);
+    // A name in the squad is put right: that is nothing about the ball.
+    s.row({ events: [] }, false);
+    expect(s.words).toBe("sting:four");
+    s.row({ events: [], last_ball_runs: 0 });
+    expect(seen(s, 20)).toEqual(["0"]);
+    const over = stream();
+    lastBall(over);
+    over.wait(1);
+    over.row({ events: [], last_ball_runs: 0 });
+    expect(over.words).toBe("");
+  });
+
+  it("leaves a break and the producer's own as they are", () => {
+    const s = stream({ total_balls: 119, last_ball_seq: 125 });
+    ball(s, [ev("innings_end")], breakRow);
+    const innings = [{ innings_number: 2, created_at: s.input.state.updated_at }] as never;
+    s.set({ match: { ...DEMO_MATCH_DETAILS, innings: [...DEMO_MATCH_DETAILS.innings!.filter((i) => i.innings_number === 1), ...innings] } });
+    s.wait(20);
+    expect(s.words).toBe("view:14");
+    s.row({ events: [], target_runs: 150 });
+    expect(seen(s, 20)).toEqual(["0 view:14", "18 view:2"]);
+    s.wait(17);
+    expect(s.words).toBe("view:3");
+    s.wait(16);
+    expect(s.words).toBe("strap:target");
+    s.row({ events: [], target_runs: 149 });
+    expect(s.words).toBe("strap:target");
+    s.send({ type: "TRIGGER_STING", stingType: "four", id: "c1" });
+    s.row({ events: [], target_runs: 148 });
+    expect(s.words).toBe("sting:four");
+  });
+});
+
 describe("the toss", () => {
   const pre: Partial<LiveMatchState> = { status: "scheduled", innings_number: null, total_balls: null, toss_winner_team_id: null, toss_decision: null, striker_id: null, striker_name: null, non_striker_id: null, non_striker_name: null, bowler_id: null, current_bowler_name: null };
 
@@ -159,6 +257,12 @@ describe("the toss", () => {
     s.wait(3);
     named(s);
     expect(s.words).toBe("strap:new_batter");
+  });
+
+  it("has no card once a ball is bowled, on a page that hears of both at once", () => {
+    const s = stream(pre);
+    s.row({ status: "live", innings_number: 1, total_balls: 1, this_over_balls: "1", last_ball_seq: 1, toss_winner_team_id: DEMO_MATCH_DETAILS.team1_id, toss_decision: "bat", striker_id: "a", striker_name: "A", non_striker_id: "b", non_striker_name: "B", bowler_id: "c", current_bowler_name: "C" });
+    expect(s.words).toBe("");
   });
 });
 
