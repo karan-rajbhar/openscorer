@@ -138,6 +138,7 @@ export function AddPlayerDialog({
       onSuccess?.();
     }),
     clubId: clubId ?? null,
+    mine: regulars,
     people: [
       ...squad,
       ...added.filter((a) => squad.every((p) => p.id !== a.id)),

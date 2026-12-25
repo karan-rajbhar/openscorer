@@ -144,6 +144,7 @@ export async function draw(page: () => ReactNode) {
     type: async (id: string, value: string, wait = 600) => { fireEvent.input(drawn.getByTestId(id), { target: { value } }); await pass(wait); },
     value: (id: string) => (drawn.getByTestId(id) as HTMLInputElement | HTMLTextAreaElement).value,
     has: (id: string) => drawn.queryByTestId(id) !== null,
+    off: (id: string) => (drawn.getByTestId(id) as HTMLButtonElement).disabled,
     says: (id: string) => drawn.queryByTestId(id)?.textContent?.replace(/\u00a0/g, " ").trim() ?? null,
     /** Whether the keyboard comes up by itself. */
     typing: () => drawn.getByTestId("search").dataset.typing !== undefined,

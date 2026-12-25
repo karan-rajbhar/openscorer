@@ -14,11 +14,12 @@ import { useAim } from "~/components/auction/use-aim";
 import { MAX_PASTED_NAMES, namesFrom, twiceIn } from "~/lib/auction/names";
 import type { Into } from "~/lib/auction/pasted";
 import { keepPastedText, pastedText } from "~/lib/auction/pasted-text";
-import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import type { MyPlayer } from "~/lib/my-players";
+import { NETWORK_ERROR_MESSAGE, whyNotDone } from "~/lib/network-error";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import { foundPlayerHint, type FoundPlayer } from "~/lib/player-search";
 import { addKnown, requests, Rows, Tick, type AddOf, type Shown, type Skipped } from "./add-parts";
-import { AT_ONCE, fullSaid, heldBack, inOf, inSaid, isIn, keepSaid, lineSaid, listSaid, outSaid, partSaid, pastedOf, playersSaid, toSend, twiceSaid, type Pasted } from "./players-words";
+import { AT_ONCE, fullSaid, heldBack, inOf, inSaid, isIn, keepSaid, lineSaid, listSaid, outSaid, partSaid, pastedOf, playersSaid, toLookUp, toSend, twiceSaid, type Pasted } from "./players-words";
 
 /** The way to a list of names, where nothing is typed. `waiting`: how many of it are not in yet. */
 export const PasteRow = ({ waiting, onPress }: { waiting: number; onPress: () => void }) =>
@@ -29,6 +30,8 @@ interface PasteOf extends Pick<AddOf, "people" | "send" | "busy" | "went"> {
   into: Into;
   /** Its members are found first. */
   clubId: string | null | undefined;
+  /** The people one plays with: the one of that very name is who the list means. */
+  mine?: readonly MyPlayer[];
   /** The page is read again after it. An auction's documents, and a new match, know by themselves who came in. */
   reads?: boolean;
 }
@@ -79,7 +82,7 @@ export function useLeftOut(open: boolean, busy: boolean): Pick<AddOf, "went"> & 
  * the phone: the sheet may be pulled down, or the page left, by mistake.
  * `waiting`: how many names are not in yet.
  */
-export function usePaste({ into, clubId, people, send, busy, went, reads = false }: PasteOf, open: boolean, leave: () => void): Shown & { waiting: number } {
+export function usePaste({ into, clubId, mine = [], people, send, busy, went, reads = false }: PasteOf, open: boolean, leave: () => void): Shown & { waiting: number } {
   const [text, setOwnText] = useState(() => pastedText(into.id));
   const setText = (text: string) => { setOwnText(text); keepPastedText(into.id, text); };
   /** What becomes of each name; null until they were looked up. */
@@ -103,15 +106,15 @@ export function usePaste({ into, clubId, people, send, busy, went, reads = false
   const mark = (is: (line: Pasted) => boolean, as: Partial<Pasted>) => setLines((all) => all && all.map((line) => (is(line) ? { ...line, ...as } : line)));
   const asked = turn && lines?.find((line) => line.name === turn.names[turn.at]);
   // The buttons of one question stand where those of the next will: a tap meant for the one must not answer the other.
-  const aim = useAim(typing ? "the text" : asked ? asked.name : "the list");
+  const aim = useAim(typing ? "the text" : asked ? `${asked.name} ${asked.like.length}` : "the list");
   /** What a tap here does was read here. */
   const goes = (go: () => void) => { if (aim.mayGo() === "go") go(); };
 
   const lookUp = async (name: string) => void looked.current.set(name, (await lookUpPlayers(name, { clubId })).players);
-  const likeOf = (these: string[]) => pastedOf(these, people, (name) => looked.current.get(name) ?? []);
+  const likeOf = (these: string[]) => pastedOf(these, people, (name) => looked.current.get(name) ?? [], mine);
   /** Five at a time. Those that have been looked up stay so: after a failure it goes on from there. */
   const check = () => {
-    const left = names.filter((name) => !looked.current.has(name));
+    const left = toLookUp(names, people, mine, clubId).filter((name) => !looked.current.has(name));
     setCount({ done: names.length - left.length, of: names.length });
     void send("look up", async () => {
       let lost = 0;
@@ -134,6 +137,15 @@ export function usePaste({ into, clubId, people, send, busy, went, reads = false
       setLines(keepSaid(likeOf(names), lines ?? []));
       setTyping(false);
     }, true);
+  };
+
+  /** Somebody you play with was taken without a look-up: who else has the name is looked up now, as it may be them. */
+  const askAgain = (name: string) => {
+    const now = (as: Partial<Pasted>) => mark((line) => line.name === name, as);
+    setTurn({ names: [name], at: 0 });
+    if (looked.current.has(name)) return;
+    now({ looking: true });
+    void lookUp(name).catch((e) => toast.error(whyNotDone(e))).then(() => now({ looking: false, like: likeOf([name])[0]!.like }));
   };
 
   const there = inOf(people);
@@ -244,7 +256,7 @@ export function usePaste({ into, clubId, people, send, busy, went, reads = false
       ),
       footer: (
         <>
-          <Button testID="as-new" wide look="outline" label={asked.like.length > 1 ? "None of them: add as new" : "Somebody else: add as new"} onPress={() => say("new")} />
+          <Button testID="as-new" wide look="outline" busy={asked.looking} label={asked.like.length > 1 ? "None of them: add as new" : "Somebody else: add as new"} onPress={() => say("new")} />
           <Button testID="leave-out" wide look="ghost" label="Do not add" onPress={() => say("out")} />
         </>
       ),
@@ -271,7 +283,7 @@ export function usePaste({ into, clubId, people, send, busy, went, reads = false
                 <Row
                   key={line.name} testID={`line-${line.name}`} title={who?.name ?? line.name} note={lineSaid(line)} noteLines={0} lead={<Avatar name={who?.name ?? line.name} url={who?.photo} size={36} />}
                   end={line.as === "ask" ? <Chip tone="warn" label="Decide" /> : asksAgain ? undefined : <Tick on={line.as !== "out"} />} disabled={off}
-                  onPress={() => goes(() => (asksAgain ? setTurn({ names: [line.name], at: 0 }) : mark((is) => is.name === line.name, { as: line.as === "out" ? "new" : "out", said: true })))}
+                  onPress={() => goes(() => (asksAgain ? askAgain(line.name) : mark((is) => is.name === line.name, { as: line.as === "out" ? "new" : "out", said: true })))}
                 />
               );
             }}

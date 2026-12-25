@@ -204,6 +204,7 @@ export function QuickPlayers({
       for (const { id } of fresh) onAdded({ id });
     }),
     clubId: clubId ?? null,
+    mine: regulars.filter((p) => !otherSide.has(p.id)),
     people: inSquad.map(({ id, name }) => ({ id, name })),
     onBusy: setSaving,
     onDone: () => setPasting(false),

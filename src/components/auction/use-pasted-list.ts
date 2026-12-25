@@ -12,10 +12,12 @@ import {
   isIn,
   keepSaid,
   pastedOf,
+  toLookUp,
   toSend,
   type Into,
   type Pasted,
 } from "~/lib/auction/pasted";
+import type { MyPlayer } from "~/lib/my-players";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import type { FoundPlayer } from "~/lib/player-search";
@@ -32,12 +34,15 @@ import { newRequestId } from "./send-command";
 export function usePastedList({
   into,
   clubId,
+  mine = [],
   people,
   onBusy,
   onDone,
 }: {
   into: Into;
   clubId: string | null;
+  /** The people the user plays with: the one of that very name is who the list means. */
+  mine?: readonly MyPlayer[];
   /** Who is there already. */
   people: readonly FoundPlayer[];
   onBusy: (busy: string | null) => void;
@@ -87,11 +92,13 @@ export function usePastedList({
     found.current.set(name, players);
   };
   const likely = (some: string[]) =>
-    pastedOf(some, people, (name) => found.current.get(name) ?? []);
+    pastedOf(some, people, (name) => found.current.get(name) ?? [], mine);
 
   /** A few at a time. Who has been looked up stays so: a second try goes on. */
   const check = async () => {
-    const left = names.filter((name) => !found.current.has(name));
+    const left = toLookUp(names, people, mine, clubId).filter(
+      (name) => !found.current.has(name),
+    );
     let lost = 0;
     onBusy("look up");
     setLookedUp(names.length - left.length);
@@ -116,6 +123,24 @@ export function usePastedList({
     }
     setLines(keepSaid(likely(names), lines ?? []));
     setTyping(false);
+  };
+
+  /**
+   * Asks who a name is. Somebody the user plays with was taken without a
+   * look-up: who else has the name is looked up now, as it may be them.
+   */
+  const ask = (name: string | null) => {
+    setAsking(name);
+    if (name === null || found.current.has(name)) return;
+    const now = (as: Partial<Pasted>) =>
+      mark(
+        (line) => line.name === name,
+        () => as,
+      );
+    now({ looking: true });
+    void lookUp(name)
+      .catch(() => toast.error(NETWORK_ERROR_MESSAGE))
+      .then(() => now({ looking: false, like: likely([name])[0]!.like }));
   };
 
   /** Says who the name asked about is, and asks about the next one. */
@@ -242,7 +267,7 @@ export function usePastedList({
       typeof as === "object" ? as.name : name,
     ),
     asked: rest.find((line) => line.name === asking) ?? null,
-    ask: setAsking,
+    ask,
     say,
     /** Leaves somebody new out, or takes them in again. */
     turn: (name: string) =>

@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -309,6 +310,74 @@ describe("AddPlayerDialog", () => {
       ["Bala Iyer"],
       expect.any(String),
     );
+  });
+
+  it("knows the people the user plays with in a pasted list, with nobody looked up before one is asked about", async () => {
+    regulars = [
+      {
+        id: "bo",
+        name: "Bo Quist",
+        username: null,
+        teams: 2,
+        latest: ["Elm Row W5", "Fir Lane W4"],
+      },
+    ];
+    lookUpPlayers.mockRejectedValueOnce(new Error("no line"));
+    let answer: (value: unknown) => void = () => undefined;
+    lookUpPlayers.mockReturnValueOnce(new Promise((ok) => (answer = ok)));
+    addExistingPlayersQuick.mockResolvedValue({
+      data: { added: [{ user_id: "bo3", full_name: "Bo Quist" }], refused: [] },
+      error: null,
+    });
+    const press = (name: string | RegExp) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    render(<AddPlayerDialog teamId="t1" teamName="Lions" />);
+    press("Add player");
+    press("Paste a list of names");
+    fireEvent.change(screen.getByLabelText("One name on each line"), {
+      target: { value: "Bo Quist" },
+    });
+    press("Check 1 name");
+    await screen.findByRole("button", { name: "Add 1 player" });
+    expect(lookUpPlayers).not.toHaveBeenCalled();
+
+    // Somebody else of that name can be meant: they are looked up now.
+    const line = "Bo Quist Plays for Elm Row W5, Fir Lane W4";
+    press(`${line} Change`);
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Could not reach the server. Try again.",
+      ),
+    );
+    press("Back to the list");
+    press(`${line} Change`);
+    // Nobody new is made of a name before it is known who has it.
+    expect(
+      screen.getByRole("button", { name: /^Somebody else/ }),
+    ).toBeDisabled();
+    answer({
+      players: [
+        { id: "bo2", name: "Bo Quist", username: "bo_2", matches: 1 },
+        { id: "bo", name: "Bo Quist" },
+        { id: "bo3", name: "Bo Quist", username: "bo_3", matches: 4 },
+      ],
+      more: false,
+    });
+    await screen.findByRole("button", { name: /@bo_3/ });
+    const rows = within(
+      screen.getByRole("group", { name: "Who is Bo Quist" }),
+    ).getAllByRole("button");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      expect.stringContaining("Plays for Elm Row W5, Fir Lane W4"),
+      expect.stringContaining("@bo_2 · 1 match"),
+      expect.stringContaining("@bo_3 · 4 matches"),
+      "Somebody elseAdded as a new player",
+      "Leave them out",
+    ]);
+    press(/@bo_3/);
+    press("Add 1 player");
+    await screen.findByText("Added: Bo Quist.");
+    expect(addExistingPlayersQuick).toHaveBeenCalledWith("t1", ["bo3"]);
   });
 
   it("keeps a pasted list that did not go in, and sends it again as the same", async () => {
