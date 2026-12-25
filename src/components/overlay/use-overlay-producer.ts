@@ -58,13 +58,10 @@ export function useOverlayProducer(
   const doc = demo ? demoDoc : snap.doc;
   const [last, setLast] = useState<CommandRecord | null>(null);
 
-  // On air once the state names it (adjusted while rendering, not in an
-  // effect, so the status and the preview change together).
-  if (
-    last &&
-    (last.status === "sending" || last.status === "sent") &&
-    doc?.last_command_id === last.id
-  ) {
+  // On air once the state names it, also after nobody waited for it any more
+  // (adjusted while rendering, not in an effect, so the status and the
+  // preview change together).
+  if (last && last.status !== "on_air" && doc?.last_command_id === last.id) {
     setLast({ ...last, status: "on_air" });
   }
 

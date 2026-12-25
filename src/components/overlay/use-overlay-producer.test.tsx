@@ -53,6 +53,16 @@ it("is on air once the stream names it, though its answer gets lost, and what wa
   expect(result.current.last).toMatchObject({ label: "TOGGLE_BUG", status: "sending" });
 });
 
+it("is on air after all when it gets there later than anybody waited for", async () => {
+  const { result, rerender, choose } = open();
+  await choose({ type: "SET_LAYOUT", layout: "top" });
+  await sent[0]!.answer(504);
+  expect(result.current.last).toMatchObject({ status: "failed" });
+  there.doc = applyOverlayPatch(null, overlayPatchOf(sent[0]!.command, 1)!, result.current.last!.id, 1);
+  rerender();
+  expect(result.current.last).toMatchObject({ status: "on_air" });
+});
+
 describe("choices made one after the other on a weak line", () => {
   it("all show at once, and are sent in their order", async () => {
     const { scene, choose } = open();
