@@ -23,12 +23,12 @@ function said(this_over_balls: string, turn = 0, balls_per_over = 6) {
 
 describe("the balls of the over", () => {
   it.each(["wd 1", "wd 1 2 1 4 W", "nb4 wd 1 lb4 b4", "wd nb6 wd 1 1 lb4 W 2 b1"])("%s: none is left out for what stands beside them", (balls) => {
-    expect(said(balls)).toContain(balls.replaceAll(" ", ""));
+    expect(said(balls)).toContain(balls.replace(/ /g, ""));
   });
 
   it("the target gives way to a long over, and is said under the score then", () => {
     const target = `Target${live.target_runs}`;
-    expect(said("1 1 2").replaceAll(" ", "")).toContain(target);
-    expect([0, 1, 2, 3].map((turn) => said("1 1 2", turn, 8).replaceAll(" ", "").includes(target))).toContain(true);
+    expect(said("1 1 2").replace(/ /g, "")).toContain(target);
+    expect([0, 1, 2, 3].map((turn) => said("1 1 2", turn, 8).replace(/ /g, "").includes(target))).toContain(true);
   });
 });
