@@ -17,7 +17,7 @@ import type { LiveMatchState } from "../../types";
 import { resolveOverlayPackage } from "../registry";
 import type { ElementBaseProps, StingKind } from "../types";
 import { SUMMER_BASH, SUMMER_BASH_ELEMENTS } from ".";
-import { codeSize, SummerBashScoreBug } from "./bug";
+import { codeSize, slimScoreWidth, SummerBashScoreBug } from "./bug";
 import { ResultCard, ScorecardCard } from "./cards";
 import {
   hueDistance,
@@ -129,6 +129,14 @@ describe("fitting text", () => {
       return size;
     };
     expect(sizeOf("RIVER")).toBeLessThan(sizeOf("RIV"));
+  });
+
+  it("gives a score of three figures more room in the slim bar, so that the overs stay whole", () => {
+    expect(slimScoreWidth(9, 2)).toBe(250);
+    expect(slimScoreWidth(99, 9)).toBe(250);
+    expect(slimScoreWidth(108, 3)).toBe(282);
+    expect(slimScoreWidth(208, 10)).toBe(314);
+    expect(slimScoreWidth(null, null)).toBe(250);
   });
 
   it("keeps lower thirds clear of the score bug in each layout", () => {

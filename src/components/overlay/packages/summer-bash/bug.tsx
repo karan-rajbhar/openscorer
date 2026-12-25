@@ -119,6 +119,11 @@ export function codeSize(code: string, base: number): number {
   return Math.round(base * 0.64);
 }
 
+/** The slim bar's score: 250 px hold "99/9" and the overs, each figure more takes 32. */
+export function slimScoreWidth(runs: number | null, wickets: number | null): number {
+  return 250 + 32 * Math.max(0, `${runs ?? 0}/${wickets ?? 0}`.length - 4);
+}
+
 // ---- segments ----------------------------------------------------------------
 
 const K = 24;
@@ -733,7 +738,13 @@ function TopBar({ state, phase, bpo }: BugProps) {
           {code}
         </span>
       </Seg>
-      <Seg tone="glass" side={side} width={250} index={1} className={cn(s.edgeTop, "gap-4 pl-9 pr-7")}>
+      <Seg
+        tone="glass"
+        side={side}
+        width={slimScoreWidth(state.total_runs, state.total_wickets)}
+        index={1}
+        className={cn(s.edgeTop, "gap-4 pl-9 pr-7")}
+      >
         <Score runs={state.total_runs} wickets={state.total_wickets} size={42} />
         <span className={cn(s.figures, "text-[1.375rem] leading-none text-(--sb-mist)")} style={{ fontWeight: 600 }}>
           <Num value={oversText(state.total_balls, bpo)} />
