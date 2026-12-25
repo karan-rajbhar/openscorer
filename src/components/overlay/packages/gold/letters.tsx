@@ -104,6 +104,12 @@ export function Squeeze({ max, min, wide = 86, className, children }: { max: num
   );
 }
 
+/** A name in two lines, cut at the space nearest its middle; one word stays one. */
+export function inTwo(name: string): string[] {
+  const at = [...name.matchAll(/ /g)].map((m) => m.index).sort((a, b) => Math.abs(a - name.length / 2) - Math.abs(b - name.length / 2))[0];
+  return at === undefined ? [name] : [name.slice(0, at), name.slice(at + 1)];
+}
+
 /** A large figure with light on it: its face, and under it its shadow. */
 export const Shine = ({ children, className }: { children: string | number; className?: string }) => (
   <span className={cn(css.shine, className)} data-text={children}>

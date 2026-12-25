@@ -19,7 +19,7 @@ import { Corner } from "./corner";
 import { Crest } from "./crest";
 import { Art, Bat, enamel, glass, slab, SPOT, type Pen, type Stop } from "./draw";
 import css from "./gold.module.css";
-import { At, Name } from "./letters";
+import { At, inTwo, Name } from "./letters";
 import { Root } from "./root";
 import { Blade, Fallen, Made, Strip, Total, type StripPlace } from "./score";
 import { loadPictures } from "./word";
@@ -81,8 +81,8 @@ const withoutTarget = (line: NonNullable<Bar["line"]>) => ({ ...line, facts: lin
 
 // ---- the ground -----------------------------------------------------------------
 
-const Wing = memo(function Wing({ side, at, rows }: { side: SideNo; at: "left" | "right"; rows: boolean }) {
-  const { top, foot, end, field, plate } = WING;
+export const Wing = memo(function Wing({ side, at, rows, field = WING.field }: { side: SideNo; at: "left" | "right"; rows: boolean; field?: number }) {
+  const { top, foot, end, plate } = WING;
   const left = at === "left";
   /** Both are drawn as the left one is: `x` is measured from the end of the wing. */
   const x = (from: number) => (left ? from : across(from));
@@ -117,7 +117,7 @@ const Wing = memo(function Wing({ side, at, rows }: { side: SideNo; at: "left" |
   );
 });
 
-const Plate = memo(function Plate({ side }: { side: SideNo | null }) {
+export const Plate = memo(function Plate({ side, line = true }: { side: SideNo | null; line?: boolean }) {
   const { top, foot, left, right, strip } = PLATE;
   const [y0, y1] = [top + 2.8, foot - 2.4];
   const from = side ? PLATE.enamel : left + 1;
@@ -145,8 +145,8 @@ const Plate = memo(function Plate({ side }: { side: SideNo | null }) {
                 {pen.double(from + 1.6, y0, y1, 1, { m: MID, w: 2.4, gap: 2.8, hair: 1.1 })}
               </>
             )}
-            <path d={slab(side ? from + 9 : from, right - 1, strip, y1, MID)} fill={pen.down(strip, y1, [[0, g("well-0")], [0.3, g("well-0")], [1, g("well-1")]])} />
-            <path d={slab(side ? from + 9 : from, right - 1, strip, strip + 1.4, MID)} fill={pen.keel(from, right, [0.62])} />
+            {line && <path d={slab(side ? from + 9 : from, right - 1, strip, y1, MID)} fill={pen.down(strip, y1, [[0, g("well-0")], [0.3, g("well-0")], [1, g("well-1")]])} />}
+            {line && <path d={slab(side ? from + 9 : from, right - 1, strip, strip + 1.4, MID)} fill={pen.keel(from, right, [0.62])} />}
             <ellipse cx={962} cy={top} rx={150} ry={13} fill={pen.spot([[0, "#fff", 0.5], [0.5, g("metal-1"), 0.12], [1, g("metal-1"), 0]])} />
             <ellipse cx={962} cy={top + 1.2} rx={96} ry={2.6} fill={pen.spot(SPOT)} />
           </>
@@ -296,16 +296,10 @@ export function Ball({ ball, size }: { ball: OverBall; size: number }) {
   );
 }
 
-/** A long name in two lines, cut at the space nearest its middle. */
-function twoLines(name: string): string[] {
-  const at = [...name.matchAll(/ /g)].map((m) => m.index).sort((a, b) => Math.abs(a - name.length / 2) - Math.abs(b - name.length / 2))[0];
-  return name.length < 20 || at === undefined ? [name] : [name.slice(0, at), name.slice(at + 1)];
-}
-
 /** No ball in play, or nobody there yet: the side's name, and what it made. */
 function Facing({ side, score, at }: { side: MatchSide; score: string | null; at: "left" | "right" }) {
   const place = at === "left" ? { x: 350, w: 338 } : { x: 1232, w: 344 };
-  const lines = score ? [] : twoLines(side.name);
+  const lines = score || side.name.length < 20 ? [] : inTwo(side.name);
   return (
     <div className={cn(css.facing, at === "right" && css.toRight)}>
       {score ? (

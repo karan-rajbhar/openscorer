@@ -604,6 +604,10 @@
 .beams {
   opacity: 0.85;
 }
+/* Under a bar on top they would begin in the middle of nowhere. */
+.top .beams {
+  display: none;
+}
 .appear {
   animation: appear 260ms ease-out backwards;
 }
@@ -717,7 +721,7 @@
   color: var(--g-metal-6);
   text-shadow: -1px 2px 0 var(--g-metal-6), -2px 4px 0 var(--g-metal-6), -3px 6px 0 var(--g-metal-7), -4px 8px 0 var(--g-metal-7), -8px 18px 16px rgba(0, 2, 14, 0.7);
 }
-.titleFace .titleLine {
+.titleFace .titleLine > span > span + span {
   background: linear-gradient(var(--g-metal-0) 18%, var(--g-metal-2) 34%, var(--g-metal-4) 47%, var(--g-metal-5) 52%, var(--g-metal-1) 60%, var(--g-metal-3) 84%);
   -webkit-background-clip: text;
   background-clip: text;
@@ -785,6 +789,150 @@
 }
 .low {
   gap: 20px;
+}
+
+/* ---- the opener: the fields come from both sides, the blade falls, the v and the crests land ---- */
+.dim {
+  position: absolute;
+  inset: 0;
+  background: var(--g-gap);
+  opacity: 0.45;
+  animation: appear 260ms ease-out backwards;
+}
+.fromLeft,
+.fromRight,
+.falls,
+.pops,
+.comesDown,
+.comesUp {
+  position: absolute;
+  inset: 0;
+}
+.fromLeft {
+  animation: from-the-left-edge 460ms 40ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.fromRight {
+  animation: from-the-right-edge 460ms 40ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.pops {
+  transform-origin: 960px 531px;
+  animation: land 260ms 470ms cubic-bezier(0.2, 1.2, 0.4, 1) backwards;
+}
+.comesDown {
+  animation: comes-down 380ms 420ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.comesUp {
+  animation: comes-up 380ms 420ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+@keyframes from-the-left-edge {
+  from {
+    transform: translateX(-1140px);
+  }
+}
+@keyframes from-the-right-edge {
+  from {
+    transform: translateX(1140px);
+  }
+}
+@keyframes comes-down {
+  from {
+    transform: translateY(-220px);
+  }
+}
+@keyframes comes-up {
+  from {
+    transform: translateY(180px);
+  }
+}
+.landing {
+  position: absolute;
+  display: flex;
+  justify-content: center;
+}
+.firstWord,
+.lastWord,
+.event,
+.round,
+.where {
+  text-align: center;
+}
+.firstWord {
+  font-weight: 600;
+  letter-spacing: 0.18em;
+}
+.lastWord {
+  font-weight: 800;
+}
+.vee {
+  font-size: 92px;
+  font-weight: 800;
+  font-stretch: 100%;
+}
+.vee > span > span {
+  background: linear-gradient(var(--g-figure-0) 34%, var(--g-figure-1) 58%, var(--g-figure-2) 84%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.event {
+  font-weight: 800;
+}
+.round {
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--g-gold);
+}
+.where {
+  font-weight: 700;
+  letter-spacing: 0.012em;
+}
+.hour {
+  font-size: 33px;
+  font-weight: 700;
+  font-stretch: 82%;
+}
+.hour b {
+  margin-right: 12px;
+  font-size: 62px;
+  font-weight: 800;
+  font-stretch: 80%;
+}
+
+/* ---- the sponsor and the running text ---- */
+.sponsor {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.sponsor img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.sponsorName,
+.tagline {
+  display: flex;
+  text-align: center;
+  font-weight: 800;
+}
+.tagline {
+  font-weight: 600;
+  color: var(--g-mist);
+}
+.tagline > span {
+  text-transform: none;
+}
+.ticker {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 1038px;
+  height: 42px;
+  font-size: 26px;
+  font-weight: 600;
+  font-stretch: 86%;
+  letter-spacing: 0.01em;
+  line-height: 42px;
 }
 
 /* ---- how one thing makes way for the next ---- */

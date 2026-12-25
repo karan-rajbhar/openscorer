@@ -8,11 +8,11 @@ import { g, inkOf } from "./colours";
 import { Art, enamel, glass, slab, SPOT, type Pen } from "./draw";
 
 /**
- * Glass between two cuts. From `x0` to `field` it is a side's enamel, which
- * ends hard and in thinner and thinner blades. From `second` down the glass
- * is darker, under a thin edge of gold: a second line.
+ * Glass between two cuts. From `x0` to `field`, where it has one, it is a
+ * side's enamel, which ends hard and in thinner and thinner blades. From
+ * `second` down the glass is darker, under a thin edge of gold: a second line.
  */
-export const pane = (pen: Pen, side: SideNo | null, x0: number, x1: number, y0: number, y1: number, field: number, second?: number) => {
+export const pane = (pen: Pen, side: SideNo | null, x0: number, x1: number, y0: number, y1: number, field = x0, second?: number) => {
   const m = (y0 + y1) / 2;
   const all = slab(x0, x1, y0, y1, m);
   const ink = inkOf(side);
@@ -31,11 +31,15 @@ export const pane = (pen: Pen, side: SideNo | null, x0: number, x1: number, y0: 
           <path d={slab(field, x1, second, second + 1.6, m)} fill={pen.keel(field, x1, [0.24, 0.7])} />
         </>
       )}
-      <path d={slab(x0, field + 4, y0, y1, m)} fill={g("gap")} />
-      {enamel(pen, side, x0, field, y0, y1, m)}
-      {[[10, 7], [23, 4.4], [33.5, 2.4]].map(([from, w]) => (
-        <path key={from} d={slab(field + from!, field + from! + w!, y0, y1, m)} fill={ink("glow")} />
-      ))}
+      {field > x0 && (
+        <>
+          <path d={slab(x0, field + 4, y0, y1, m)} fill={g("gap")} />
+          {enamel(pen, side, x0, field, y0, y1, m)}
+          {[[10, 7], [23, 4.4], [33.5, 2.4]].map(([from, w]) => (
+            <path key={from} d={slab(field + from!, field + from! + w!, y0, y1, m)} fill={ink("glow")} />
+          ))}
+        </>
+      )}
       <path d={slab(x0, x1, y0, y0 + 1.8, m)} fill={pen.over(x0, x1, [[0, "#fff", 0.8], [0.2, g("lit"), 0.55], [0.45, "#fff"], [0.7, g("lit"), 0.5], [1, "#fff", 0.75]])} />
       <ellipse cx={(x0 + x1) / 2} cy={y0 + 0.9} rx={110} ry={2.6} fill={pen.spot(SPOT)} />
       <path d={slab(x0, x1, y1 - 2.4, y1, m)} fill={pen.keel(x0, x1, [0.3, 0.74])} />
