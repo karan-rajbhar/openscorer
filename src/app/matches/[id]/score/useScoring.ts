@@ -153,7 +153,6 @@ import {
   changesWhatWas,
   inOfflineMode,
   retireLocally,
-  matchWithOut,
   penaltyLocally,
   endInningsLocally,
   deliveriesThisOver,
@@ -1948,14 +1947,12 @@ export function useScoring(
       const innings = prev.innings?.map((inn) => {
         if (inn.innings_number !== state.current_innings) return inn;
 
-        const updatedBatting = (inn.batting_performances ?? []).map((bp) => {
+        let updatedBatting = (inn.batting_performances ?? []).map((bp) => {
           if (state.striker_id && bp.user_id === state.striker_id) {
             return {
               ...bp,
               runs_scored: state.striker_runs ?? bp.runs_scored,
               balls_faced: state.striker_balls ?? bp.balls_faced,
-              // (A wicket taken back leaves them in.)
-              is_out: false,
               is_current_batsman: true,
               is_striker: true,
             };
@@ -1965,7 +1962,6 @@ export function useScoring(
               ...bp,
               runs_scored: state.non_striker_runs ?? bp.runs_scored,
               balls_faced: state.non_striker_balls ?? bp.balls_faced,
-              is_out: false,
               is_current_batsman: true,
               is_striker: false,
             };
@@ -2045,6 +2041,31 @@ export function useScoring(
               full_name: dismissedPlayer?.user?.full_name ?? "Striker",
             },
           });
+        }
+        // Counted on this device, all who are out are known: one taken back is
+        // in again, and a page opened again offers nobody who is out.
+        if (state.out) {
+          const { out } = state;
+          updatedBatting = updatedBatting.map((bp) => {
+            const gone = out.find((o) => o.user_id === bp.user_id);
+            if (gone) return { ...bp, ...gone, is_out: true };
+            return bp.is_out ? { ...bp, is_out: false, dismissal_type: null } : bp;
+          });
+          for (const gone of out) {
+            if (updatedBatting.some((bp) => bp.user_id === gone.user_id)) continue;
+            updatedBatting.push({
+              ...gone,
+              id: gone.user_id,
+              match_id: prev.id,
+              innings_id: inn.id,
+              fours: 0,
+              sixes: 0,
+              is_out: true,
+              is_current_batsman: false,
+              is_striker: false,
+              user: battingTeamPlayers.find((p) => p.user_id === gone.user_id)?.user,
+            });
+          }
         }
 
         const effectiveBowlerId =
@@ -3184,8 +3205,6 @@ export function useScoring(
         setStrikerId((id) => (id === payload.playerId ? null : id));
         setNonStrikerId((id) => (id === payload.playerId ? null : id));
         showWaiting();
-        // Out, they are not among those who can come in.
-        if (payload.type === "retired_out") setMatch((prev) => prev && matchWithOut(prev, payload.playerId));
         return true;
       },
     );
@@ -3387,9 +3406,9 @@ export function useScoring(
           wicketsPerInnings: 2,
           deliveriesInOver: 0,
           figures: undefined,
+          out: undefined,
           lastBatsOn: false,
           loneBatterId: null,
-          loneBatterOut: false,
         };
       }
 

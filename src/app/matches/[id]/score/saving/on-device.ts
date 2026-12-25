@@ -48,8 +48,10 @@ export function retireLocally(
       strikerId: ctx.strikerId === p.playerId ? null : ctx.strikerId,
       nonStrikerId: ctx.nonStrikerId === p.playerId ? null : ctx.nonStrikerId,
     }),
-    totalWickets: ctx.totalWickets + (isOut ? 1 : 0),
-    loneBatterOut: ctx.loneBatterOut || (isOut && ctx.loneBatterId === p.playerId),
+    ...(isOut && {
+      totalWickets: ctx.totalWickets + 1,
+      out: { ...ctx.out, [p.playerId]: p.type },
+    }),
   });
   // The last of them: over, as after a ball. Nobody is to come in.
   return isInningsOver(after) ? { ...after, inningsCompleted: true } : after;
@@ -104,8 +106,8 @@ export function endInningsLocally(
     targetRuns: next.target,
     deliveriesInOver: 0,
     figures: undefined,
+    out: undefined,
     loneBatterId: null,
-    loneBatterOut: false,
   };
 }
 
@@ -200,21 +202,6 @@ export function matchWithSuperOver(prev: Match): Match {
     ],
   };
 }
-
-/** The match with `id` out in the innings in play. */
-export const matchWithOut = (prev: Match, id: string): Match => ({
-  ...prev,
-  innings: prev.innings?.map((i) =>
-    i.innings_number === prev.current_innings
-      ? {
-          ...i,
-          batting_performances: i.batting_performances?.map((b) =>
-            b.user_id === id ? { ...b, is_out: true, dismissal_type: "retired_out" } : b,
-          ),
-        }
-      : i,
-  ),
-});
 
 /** The match with `id` batting on alone in the innings in play (null: two are in), and by its rules from then on. */
 export function matchWithLoneBatter(prev: Match, id: string | null): Match {
@@ -366,9 +353,9 @@ const REPLAY_STEPS: {
     wicketsPerInnings: 2,
     deliveriesInOver: 0,
     figures: undefined,
+    out: undefined,
     lastBatsOn: false,
     loneBatterId: null,
-    loneBatterOut: false,
   }),
 };
 

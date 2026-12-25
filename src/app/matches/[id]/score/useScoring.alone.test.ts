@@ -123,6 +123,12 @@ const shown = (r: Screen) => {
   const inn = match!.innings!.find((i) => i.innings_number === match!.current_innings)!;
   return [`${inn.total_runs}/${inn.total_wickets}`, strikerId, nonStrikerId, batsAlone];
 };
+/** Who is out on the screen's card, how, and with what. */
+const gone = (r: Screen) =>
+  (r.current.match!.innings![0]!.batting_performances ?? [])
+    .filter((b) => b.is_out)
+    .map((b) => `${b.user_id} ${b.dismissal_type} ${b.runs_scored} (${b.balls_faced})`)
+    .sort();
 const stored = () => side.ds.all("innings")[0] as unknown as InningsRow;
 const rule = () => (side.ds.all("matches")[0] as unknown as MatchesRow).last_man_stands;
 
@@ -312,5 +318,27 @@ describe("the last batter, on alone", () => {
     const r = await open();
     expect((await doing(() => r.current.handleBatsAlone("a2"))).error).toBe("Choose both batters");
     expect(getPendingActions(M)).toEqual([]);
+  });
+});
+
+describe.each(["without a signal", "in offline mode"])("%s, the app killed and opened again", (line) => {
+  afterEach(cleanup);
+
+  it("still knows who is out, by a ball and retired, and with what", async () => {
+    let r = await ready(line, {});
+    await tap(r, 2);
+    await tap(r, 0, { isWicket: true, dismissalType: "bowled" });
+    await bat(r, "a3", "a2");
+    await tap(r, 4);
+    expect((await doing(() => r.current.handleRetireBatter({ playerId: "a3", type: "retired_out" }))).error).toBeNull();
+    const out = ["a1 bowled 2 (2)", "a3 retired_out 4 (1)"];
+    expect(gone(r)).toEqual(out);
+    cleanup();
+    r = await open();
+    expect(shown(r)).toEqual(["6/2", null, "a2", false]);
+    expect(gone(r)).toEqual(out);
+    // Taken back, they are in.
+    await doing(() => r.current.handleUndo());
+    expect([shown(r)[1], gone(r)]).toEqual(["a3", out.slice(0, 1)]);
   });
 });
