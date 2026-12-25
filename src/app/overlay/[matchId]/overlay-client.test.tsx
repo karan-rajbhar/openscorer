@@ -119,6 +119,16 @@ describe("OverlayClient", () => {
     expect(element("scoreBug")).toHaveTextContent(scoreOf(231));
   });
 
+  it("shows nothing of a match that is deleted while it is streamed", () => {
+    renderOverlay();
+    act(() => watchOf("overlay_state").next(null));
+    act(() => watchOf("live_state").next({ ...DEMO_MATCH_STATE, match_id: REAL_ID, total_runs: 190, version: 3 }));
+    expect(element("scoreBug")).toHaveTextContent(scoreOf(190));
+    act(() => watchOf("live_state").next(null));
+    wait(1000);
+    expect(document.querySelector("[data-element]")).toBeNull();
+  });
+
   it("is as large as its window, as in a phone's streaming app", () => {
     vi.stubGlobal("innerWidth", 960);
     vi.stubGlobal("innerHeight", 540);
