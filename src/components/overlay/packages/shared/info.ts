@@ -1,0 +1,152 @@
+/**
+ * The strip under a score bar. It says one thing that stays, large (the
+ * chase: {@link infoPill}), and the rest in turns, two or three facts at a
+ * time ({@link infoTurns}): all of them at once would be too small to read on
+ * a phone. Nothing is made up: a fact without its figure is not there.
+ */
+
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import type { Match } from "~/lib/match-types";
+import { playBreakName, standingLine } from "~/lib/multi-innings";
+import type { LiveMatchState } from "../../types";
+import { chaseLine, inningsNo, projectedTotals, shortName } from "./derive";
+import {
+  ballsPerOverOf,
+  inningsBreakOf,
+  inningsTeamName,
+  overlayPhaseOf,
+  oversText,
+  scoreOf,
+  teamCode,
+  tossLineOf,
+} from "./facts";
+
+export interface InfoFact {
+  /** Small, before the value ("Partnership"). None: `value` is a sentence. */
+  label?: string;
+  value: string;
+}
+
+export interface InfoTurn {
+  /** Stays the same while its figures change. */
+  id: "day" | "rates" | "stand" | "first" | "best" | "toss" | "place" | "sponsor";
+  facts: InfoFact[];
+}
+
+const rate = (r: number | null | undefined) =>
+  typeof r === "number" && Number.isFinite(r) ? r.toFixed(2) : null;
+
+/** Only facts whose value is known. */
+const facts = (...all: Array<[label: string | undefined, value: string | number | null | undefined | false]>): InfoFact[] =>
+  all.flatMap(([label, value]) =>
+    value === null || value === undefined || value === false || value === "" ? [] : [{ label, value: String(value) }],
+  );
+
+/** What stays: "Need 19 from 8 balls", "Need 19 to win", "Innings break". Null when nothing is that important. */
+export function infoPill(state: LiveMatchState, match?: Match | null): string | null {
+  const phase = overlayPhaseOf(state);
+  if (phase === "pre" || phase === "done") return null;
+  if (state.innings_per_side === 2 && state.play_break) return playBreakName(state.play_break);
+  if (phase === "break") return "Innings break";
+  const chase = chaseLine(state, ballsPerOverOf(match));
+  if (chase) return chase.text;
+  const open = state.target_runs && !state.innings_completed && state.balls_remaining === null && (state.runs_needed ?? 0) > 0;
+  return open ? `Need ${state.runs_needed} to win` : null;
+}
+
+/** The facts in turns, the most wanted first. `sponsorLine`: what the link says of a sponsor. */
+export function infoTurns(
+  state: LiveMatchState,
+  match?: Match | null,
+  sponsorLine?: string | null,
+): InfoTurn[] {
+  const bpo = ballsPerOverOf(match);
+  const phase = overlayPhaseOf(state);
+  const test = state.innings_per_side === 2;
+  const chasing = !!state.target_runs && !state.innings_completed;
+  const turns: Array<[InfoTurn["id"], InfoFact[]]> = [];
+  const innings = match?.innings ?? [];
+  const codeOf = (teamName: string) =>
+    teamName === state.team2_name ? teamCode(state.team2_short_name, teamName) : teamCode(state.team1_short_name, teamName);
+
+  if (test && phase === "live") {
+    const now = inningsNo(innings, state.innings_number ?? 1);
+    const standing = now && standingLine(innings, { ...now, total_runs: state.total_runs ?? now.total_runs, target_runs: state.target_runs ?? now.target_runs }, state.batting_team_name);
+    turns.push(["day", facts([undefined, `Day ${state.day ?? 1}`], [undefined, standing])]);
+  }
+
+  if (phase === "live") {
+    const projected = projectedTotals(state, bpo, [10]);
+    turns.push([
+      "rates",
+      chasing
+        ? facts(["Target", state.target_runs], ["Run rate", rate(state.current_run_rate)], ["Needed", rate(state.required_run_rate)])
+        : facts(
+            ["Run rate", rate(state.current_run_rate)],
+            ["Projected", !test && projected.find((p) => p.current)?.total],
+            ["At 10 an over", !test && projected.find((p) => !p.current)?.total],
+          ),
+    ]);
+    const out = state.last_wicket;
+    turns.push([
+      "stand",
+      facts(
+        ["Partnership", (state.partnership_balls ?? 0) > 0 && !state.bats_alone && `${state.partnership_runs ?? 0} (${state.partnership_balls})`],
+        ["Last wicket", out?.name && `${shortName(out.name, 20)} ${out.runs ?? 0} (${out.balls ?? 0})`],
+      ),
+    ]);
+  }
+
+  if (phase === "break") {
+    const over = inningsBreakOf(state, innings);
+    turns.push([
+      "first",
+      facts(
+        [over ? codeOf(inningsTeamName(state, over.innings, match?.team1_id)) : undefined, over && `${scoreOf(over.innings)} (${oversText(over.innings.total_balls ?? 0, bpo)})`],
+        ["Target", over?.target ?? state.target_runs],
+        ["Needed", over?.target && rate(state.required_run_rate) && `${rate(state.required_run_rate)} an over`],
+      ),
+    ]);
+  } else if (chasing && !test) {
+    const first = inningsNo(innings, 1);
+    turns.push(["first", first ? facts([codeOf(inningsTeamName(state, first, match?.team1_id)), `${scoreOf(first)} (${oversText(first.total_balls ?? 0, bpo)})`]) : []]);
+  }
+
+  if (phase === "done") turns.push(["best", facts(["Player of the match", match?.player_of_the_match?.full_name])]);
+  turns.push(["toss", facts([undefined, phase === "pre" || (state.total_balls ?? 0) < 30 || phase === "done" ? tossLineOf(state, match) : null])]);
+  turns.push(["place", facts([undefined, state.tournament_name], [undefined, state.venue])]);
+  turns.push(["sponsor", facts([undefined, sponsorLine])]);
+  return turns.filter(([, f]) => f.length).map(([id, f]) => ({ id, facts: f }));
+}
+
+/** How long each turn stays. */
+export const INFO_TURN_MS = 7500;
+
+/** The gallery holds one turn still, by number. */
+export const InfoTurnContext = createContext<number | null>(null);
+
+/** The turn that is on now: the next one every {@link INFO_TURN_MS}, wherever the list has grown or shrunk meanwhile. */
+export function useInfoTurn(turns: readonly InfoTurn[], ms = INFO_TURN_MS): InfoTurn | null {
+  const held = useContext(InfoTurnContext);
+  const [id, setId] = useState<InfoTurn["id"] | null>(null);
+  const latest = useRef(turns);
+  useEffect(() => {
+    latest.current = turns;
+  });
+  const many = turns.length > 1 && held === null;
+  useEffect(() => {
+    if (!many) return;
+    const timer = setInterval(
+      () =>
+        setId((now) => {
+          const list = latest.current;
+          const at = list.findIndex((t) => t.id === now);
+          return list[(Math.max(at, 0) + 1) % list.length]?.id ?? null;
+        }),
+      ms,
+    );
+    return () => clearInterval(timer);
+  }, [many, ms]);
+  if (held !== null) return turns.length ? turns[held % turns.length]! : null;
+  return turns.find((t) => t.id === id) ?? turns[0] ?? null;
+}

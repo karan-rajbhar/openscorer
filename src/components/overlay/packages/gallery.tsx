@@ -13,8 +13,9 @@
  * three_for, five_for, hat_trick, free_hit; a break: drinks, rain_delay,
  * timeout, innings_break, powerplay), `layout` (where the score bar sits:
  * bottom, top, compact; lower thirds keep clear of it), `colours`
- * (the producer's own two, `0f4c81-ffb020`) and `bg=day|night`. Without
- * `element`, an index of links.
+ * (the producer's own two, `0f4c81-ffb020`), `turn` (0, 1, 2 …: what the
+ * strip under the score says) and `bg=day|night`. Without `element`, an
+ * index of links.
  */
 
 import Link from "next/link";
@@ -30,6 +31,7 @@ import { OverlayElement } from "./element";
 import { GALLERY_DATA, GALLERY_STATES, galleryMatch, type GalleryData, type GalleryState } from "./gallery-data";
 import { PACKAGE_MANIFEST } from "./manifest";
 import { OverlayPackageScope } from "./registry";
+import { InfoTurnContext } from "./shared/info";
 import {
   OVERLAY_ELEMENTS,
   type BreakKind,
@@ -350,6 +352,10 @@ export interface OverlayGalleryProps {
   kind?: string | null;
   layout?: string | null;
   colours?: string | null;
+  /** Which turn of the strip under the score: 0 (default), 1, 2 … */
+  turn?: string | null;
+  /** "1": it leaves the picture (as the stage lets it go). */
+  gone?: string | null;
   bg?: string | null;
 }
 
@@ -368,6 +374,8 @@ export function OverlayGallery({
   kind,
   layout,
   colours,
+  turn,
+  gone,
   bg,
 }: OverlayGalleryProps) {
   if (!element || !(OVERLAY_ELEMENTS as readonly string[]).includes(element)) {
@@ -395,7 +403,9 @@ export function OverlayGallery({
         colours={galleryColoursOf(colours)}
         state={props.state}
       >
-        <OverlayElement id={id} present props={props} />
+        <InfoTurnContext.Provider value={Number(turn) || 0}>
+          <OverlayElement id={id} present={gone !== "1"} props={props} />
+        </InfoTurnContext.Provider>
       </OverlayPackageScope>
     </div>
   );

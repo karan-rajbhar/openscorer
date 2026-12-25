@@ -22,6 +22,7 @@ export default async function OverlayGalleryPage({
       kind={one(p.kind)}
       layout={one(p.layout)}
       colours={one(p.colours)}
+      turn={one(p.turn)}
       bg={one(p.bg)}
     />
   );

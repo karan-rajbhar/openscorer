@@ -292,6 +292,7 @@ const aloneState = (state: LiveMatchState): LiveMatchState =>
         non_striker_balls: null,
         non_striker_fours: null,
         non_striker_sixes: null,
+        bats_alone: true,
         partnership_runs: 3,
         partnership_balls: 4,
       }

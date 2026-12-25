@@ -1,8 +1,11 @@
 /**
- * The overlay canvas's grid: 1920x1080, a 5% title-safe inset (96 px left
- * and right, 54 px top and bottom), and where the score bug and lower
- * thirds anchor. Every element positions itself (`fixed`) on this canvas;
- * a package passes its own bug height, the rest is the same for all.
+ * The overlay canvas's grid and its sizes: 1920x1080, an inset of 64 px left
+ * and right and 44 px above and below, and where the score bar and lower
+ * thirds anchor. Every element positions itself (`fixed`) on this canvas; a
+ * look passes its own bar's height, the rest is the same for all.
+ *
+ * Most people see a stream on a phone, where the picture is a fifth or less
+ * of its size: {@link TYPE} is what can still be read there.
  */
 
 import type { CSSProperties } from "react";
@@ -10,18 +13,46 @@ import type { LayoutMode } from "../../types";
 
 export const CANVAS = { width: 1920, height: 1080 } as const;
 
-/** Title safe: 5% of each dimension. */
-export const SAFE = { x: 96, y: 54 } as const;
+/** Nothing that is to be read comes nearer to the edge. */
+export const SAFE = { x: 64, y: 44 } as const;
 
-/** Width and height inside title safe. */
+/** Letters, in px of the canvas. Each look has its own type; it keeps to these at the least. */
+export const TYPE = {
+  /** Nothing is smaller, whatever it says. */
+  least: 24,
+  /** A label over or beside a figure. */
+  label: 26,
+  /** A sentence, a fact in the strip under the score. */
+  text: 30,
+  /** A player in the score bar. */
+  name: 36,
+  /** A row of a card (28 where eleven rows and more have to fit). */
+  row: 34,
+  rowTight: 28,
+  /** Who a lower third is about. */
+  who: 60,
+  /** What a card is called. */
+  title: 60,
+  /** The score, in the bar and in the corner. */
+  score: 80,
+  cornerScore: 72,
+} as const;
+
+/** The score bar along the bottom or the top: the row with the score, and the strip with the facts under it. */
+export const BAR = { row: 112, strip: 52, height: 164 } as const;
+/** A lower third, and how far it stands above the bar. */
+export const LOWER = { height: 208, gap: 20 } as const;
+/** A card over the whole picture. */
+export const CARD = { width: 1720, height: 900 } as const;
+
+/** Width and height inside that. */
 export const SAFE_WIDTH = CANVAS.width - SAFE.x * 2;
 export const SAFE_HEIGHT = CANVAS.height - SAFE.y * 2;
 
 /**
- * Where the score bug sits for a layout: top (along the top of title
- * safe, full width), compact (a corner card at the bottom left) or bottom
- * (along the bottom, full width; also "broadcast"). `marginOffsetPx` is
- * the producer's lift above the bottom edge.
+ * Where the score bar sits for a layout: top (along the top, full width),
+ * compact (a corner card at the bottom left) or bottom (along the bottom,
+ * full width). `marginOffsetPx` is the producer's lift above the bottom edge.
  */
 export function scoreBugAnchor(layout: LayoutMode, marginOffsetPx = 0): CSSProperties {
   if (layout === "top") return { top: SAFE.y, left: SAFE.x, width: SAFE_WIDTH };
