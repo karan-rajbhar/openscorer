@@ -73,9 +73,11 @@ describe("a view", () => {
     ["21", "full", "runsPerOver", {}],
     ["22", "full", "worm", {}],
     ["41", "full", "runRates", {}],
+    ["48", "full", "comparison", {}],
     ["42", "full", "winPredictor", { variant: "card" }],
     ["20", "full", "pointsTable", { table: snapshots.pointsTable }],
     ["43", "full", "leaderboard", { board: snapshots.leaderboard }],
+    ["47", "full", "leaderboard", { board: snapshots.mostWickets }],
     ["44", "full", "nextFixture", { fixture: snapshots.nextFixture }],
     ["29", "full", "playerOfTheMatch", { innings: INNINGS }],
     ["46", "full", "sponsorWall", { sponsors }],
@@ -109,7 +111,8 @@ describe("a view", () => {
     ]
   > = [
     ["an innings", { state: { innings_number: null } }, ["2", "3", "4", "5", "8", "14"]],
-    ["a second innings", { state: { innings_number: 1 } }, ["4", "5", "14"]],
+    ["a second innings", { state: { innings_number: 1 } }, ["4", "5", "14", "48"]],
+    ["a ball in it", { state: { total_balls: 0 } }, ["48"]],
     ["a wicket", { state: { total_wickets: 0, last_wicket: null } }, ["45", "19", "27", "39"]],
     ["the other side's name", { state: { team2_name: null } }, ["13"]],
     ["a striker", { state: { striker_name: null, striker_id: null } }, ["16", "24", "36", "23", "40"]],
@@ -119,11 +122,11 @@ describe("a view", () => {
     ["a whole over", { state: { innings_number: 1, total_balls: 5 } }, ["21", "22", "41"]],
     ["an innings in play", { state: { status: "completed" } }, ["42"]],
     ["the match read", { match: null }, ["6", "7", "29"]],
-    ["the tables", { snapshots: null }, ["20", "43", "44", "36", "37", "38", "39"]],
+    ["the tables", { snapshots: null }, ["20", "43", "47", "44", "36", "37", "38", "39"]],
     [
       "a row in them",
-      { snapshots: { pointsTable: { title: "Group A", rows: [] }, leaderboard: { title: "Most runs", metric: "Runs", rows: [] }, series: {} } },
-      ["20", "43", "36", "37", "38", "39"],
+      { snapshots: { pointsTable: { title: "Group A", rows: [] }, leaderboard: { title: "Most runs", metric: "Runs", rows: [] }, mostWickets: { title: "Most wickets", metric: "Wickets", rows: [] }, series: {} } },
+      ["20", "43", "47", "36", "37", "38", "39"],
     ],
     ["sponsors", { sponsors: [] }, ["46"]],
   ];

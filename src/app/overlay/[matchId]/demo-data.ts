@@ -691,7 +691,7 @@ const LEAGUE_TEAMS = [
   ["Quarry Lane Kites", "QUA", 5, 1, 4, 2, -0.296],
 ] as const;
 
-/** What the control room would load for a tournament match. */
+/** What a tournament match's stream reads of its tournament. */
 export const DEMO_SNAPSHOTS: OverlaySnapshots = {
   pointsTable: {
     title: "Metro T20 League",
@@ -715,6 +715,16 @@ export const DEMO_SNAPSHOTS: OverlaySnapshots = {
       { name: "Callum Price", team: "Hillside Comets", value: 198, detail: "5 inns · SR 152.3" },
       { name: "Nikhil Rao", team: RANGERS.name, value: 176, detail: "5 inns · SR 128.5" },
       { name: "Kabir Shah", team: HAWKS.name, value: 160, detail: "4 inns · SR 145.4" },
+    ],
+  },
+  mostWickets: {
+    title: "Most wickets",
+    metric: "Wickets",
+    rows: [
+      { name: "Luke Bennett", team: HAWKS.name, value: 11, detail: "5 matches · Econ 6.84" },
+      { name: "Omar Siddiqui", team: RANGERS.name, value: 9, detail: "5 matches · Econ 7.10" },
+      { name: "Theo Marsh", team: "Millbrook Foxes", value: 8, detail: "5 matches · Econ 7.45" },
+      { name: "Dev Nair", team: RANGERS.name, value: 7, detail: "4 matches · Econ 6.92" },
     ],
   },
   nextFixture: {

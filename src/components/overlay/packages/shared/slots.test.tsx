@@ -4,12 +4,12 @@ import {
   BAR,
   CANVAS,
   CARD,
+  CORNER,
   LOWER,
-  lowerThirdAnchor,
-  lowerThirdBottom,
   SAFE,
   SAFE_WIDTH,
   scoreBugAnchor,
+  thirdAnchor,
 } from "./layout";
 import { AvatarSlot, CrestSlot } from "./slots";
 
@@ -29,6 +29,9 @@ describe("CrestSlot", () => {
     rerender(<CrestSlot logo={null} name="Hawks" code="HAW" textStyle={{ color: "red" }} />);
     expect(container.textContent).toBe("HAW");
     expect(container.querySelector("[data-crest]")!.getAttribute("aria-hidden")).toBe("true");
+    // A look's own shield in place of the letters.
+    rerender(<CrestSlot logo={null} name="Hawks" code="HAW" fallback={<i>shield</i>} />);
+    expect(container.textContent).toBe("shield");
   });
 });
 
@@ -58,12 +61,16 @@ describe("layout", () => {
     expect(scoreBugAnchor("top")).toEqual({ top: SAFE.y, left: SAFE.x, width: SAFE_WIDTH });
     expect(scoreBugAnchor("bottom", 20)).toEqual({ bottom: SAFE.y + 20, left: SAFE.x, width: SAFE_WIDTH });
     expect(scoreBugAnchor("compact")).toEqual({ bottom: SAFE.y, left: SAFE.x });
-    expect(lowerThirdBottom(BAR.height)).toBe(SAFE.y + BAR.height + LOWER.gap);
-    expect(lowerThirdAnchor(100, 10)).toEqual({ left: SAFE.x, bottom: SAFE.y + 110, maxWidth: SAFE_WIDTH });
+    // Clear of what stands out over the bar too; with the bar at the top it is at the foot.
+    expect(thirdAnchor("bottom").bottom).toBeGreaterThan(SAFE.y + BAR.height + BAR.out);
+    expect(thirdAnchor("top")).toEqual({ left: SAFE.x, bottom: SAFE.y, maxWidth: SAFE_WIDTH });
+    const beside = thirdAnchor("compact");
+    expect(beside.left).toBe(SAFE.x + CORNER.width + CORNER.gap);
+    expect(Number(beside.left) + Number(beside.maxWidth)).toBe(CANVAS.width - SAFE.x);
   });
-  it("leaves room for a card, and for a lower third over the bar, on the canvas", () => {
+  it("a card, and a lower third over the bar, have room on the canvas", () => {
     expect(CARD.width).toBeLessThanOrEqual(SAFE_WIDTH);
     expect(CARD.height).toBeLessThanOrEqual(CANVAS.height - 2 * SAFE.y);
-    expect(BAR.row + BAR.strip).toBe(BAR.height);
+    expect(Number(thirdAnchor("bottom").bottom) + LOWER.height).toBeLessThan(CANVAS.height / 2);
   });
 });

@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("~/lib/firebase/client", () => ({ getFirebaseDb: () => ({}) }));
 vi.mock("~/lib/firebase/realtime", () => ({ watchDoc: () => () => {} }));
@@ -12,214 +12,214 @@ vi.mock("./sound-effects", () => ({
 }));
 
 import { DEMO_MATCH_STATE } from "~/app/overlay/[matchId]/demo-data";
+import type { LiveEvent } from "~/lib/firebase/types";
 import {
   applyOverlayPatch,
   overlayPatchOf,
   type OverlayCommandInput,
   type OverlayStateDoc,
 } from "~/lib/overlay-state";
-import type { LiveEvent } from "~/lib/firebase/types";
+import { playFourFanfare } from "./sound-effects";
 import type { LiveMatchState } from "./types";
-import { useOverlayLayers } from "./use-overlay-state";
+import { useOverlayLayers, type OverlayLayersOptions } from "./use-overlay-state";
+
+/**
+ * What is shown when is the director's, and tested with it (`show/`). Here:
+ * that the hook asks it at the right time, and passes on what it says.
+ */
 
 const NOW = 1_800_000_000_000;
+const S = 1000;
 
-const ev = (type: LiveEvent["type"], extra: Partial<LiveEvent> = {}) =>
-  ({
-    type,
-    player_id: null,
-    name: null,
-    value: null,
-    runs: null,
-    balls: null,
-    wickets: null,
-    number: null,
-    ...extra,
-  }) as LiveEvent;
+const ev = (type: LiveEvent["type"], extra: Partial<LiveEvent> = {}): LiveEvent => ({
+  type,
+  player_id: null,
+  name: "Ben Carter",
+  value: null,
+  runs: null,
+  balls: null,
+  wickets: null,
+  number: null,
+  ...extra,
+});
 
-const row = (over: Partial<LiveMatchState>) =>
-  ({ ...DEMO_MATCH_STATE, events: [], ...over }) as LiveMatchState;
+let seq = 0;
+/** The row of the next ball, written now. */
+const ball = (events: LiveEvent[] = [], more: Partial<LiveMatchState> = {}): LiveMatchState => {
+  seq += 1;
+  const at = new Date().toISOString();
+  return { ...DEMO_MATCH_STATE, tournament_name: null, last_ball_seq: 100 + seq, last_ball_runs: 4, events, updated_at: at, last_change_at: at, ...more };
+};
 
 /** The stored state after a command, as the server writes it. */
-const after = (doc: OverlayStateDoc | null, cmd: OverlayCommandInput) =>
-  applyOverlayPatch(doc, overlayPatchOf(cmd, Date.now())!, null, Date.now());
+const after = (doc: OverlayStateDoc | null, command: OverlayCommandInput) =>
+  applyOverlayPatch(doc, overlayPatchOf(command, Date.now())!, null, Date.now());
 
-function layersFor(state: LiveMatchState) {
-  return renderHook(
-    ({ state, doc }: { state: LiveMatchState; doc: OverlayStateDoc | null }) =>
-      useOverlayLayers({ doc, state, serverNow: NOW, muted: true }),
-    { initialProps: { state, doc: null as OverlayStateDoc | null } },
-  );
+const tick = (ms = 0) => act(() => void vi.advanceTimersByTime(ms));
+
+/** A page that shows the graphics; `set` gives it something new. */
+function page(options: Partial<OverlayLayersOptions> = {}) {
+  let given: OverlayLayersOptions = { doc: null, state: ball(), serverNow: NOW, ...options };
+  const { result, rerender, unmount } = renderHook((o: OverlayLayersOptions) => useOverlayLayers(o), { initialProps: given });
+  return {
+    get now() {
+      return result.current;
+    },
+    set: (next: Partial<OverlayLayersOptions>) => rerender((given = { ...given, ...next })),
+    send: (command: OverlayCommandInput) => rerender((given = { ...given, doc: after(given.doc, command) })),
+    unmount,
+  };
 }
 
-const tick = (ms = 0) => act(() => vi.advanceTimersByTime(ms));
-
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-  vi.setSystemTime(NOW);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: NOW });
+  vi.clearAllMocks();
 });
-afterEach(() => {
-  vi.useRealTimers();
-});
+afterEach(() => void vi.useRealTimers());
 
-describe("automatic graphics", () => {
-  it("take the toss card off after its seconds when the openers are named meanwhile", () => {
-    const s0 = row({ toss_winner_team_id: null });
-    const { result, rerender } = layersFor(s0);
-    const s1 = row({ toss_winner_team_id: "team-1", toss_decision: "bat" });
-    rerender({ state: s1, doc: null });
-    tick();
-    expect(result.current.card).toBe("toss");
-
-    tick(5000);
-    const s2 = row({
-      ...s1,
-      bowler_id: "someone-new",
-      events: [ev("new_bowler", { name: "A Bowler", balls: 0 })],
-    });
-    rerender({ state: s2, doc: null });
-    tick();
-    expect(result.current.strap?.type).toBe("new_bowler");
-
-    // The toss card's 15 s and the strap's 6 s are long up.
-    tick(15_000);
-    expect(result.current.card).toBe("none");
-    expect(result.current.strap).toBeNull();
+describe("the graphics on air", () => {
+  it("come one after another, and go by themselves", () => {
+    const stream = page();
+    stream.set({ state: ball([ev("four"), ev("new_bowler", { name: "Leo Hart", balls: 0 })]) });
+    expect(stream.now.sting?.type).toBe("four");
+    expect(stream.now.strap).toBeNull();
+    expect(stream.now.automatic).toEqual([{ lane: "sting", rule: "sting_four", until: NOW + 4 * S }]);
+    tick(4 * S);
+    expect(stream.now.sting).toBeNull();
+    expect(stream.now.strap?.title).toBe("Leo Hart");
+    tick(6 * S);
+    expect(stream.now.strap).toBeNull();
+    expect(stream.now.automatic).toEqual([]);
   });
 
-  it("take a strap off after its seconds when a four lands meanwhile, and let the producer's through", () => {
-    const s0 = row({});
-    const { result, rerender } = layersFor(s0);
-    const s1 = row({
-      striker_id: "new-batter",
-      events: [ev("new_batter", { name: "N Batter" })],
-    });
-    rerender({ state: s1, doc: null });
-    tick();
-    expect(result.current.strap?.type).toBe("new_batter");
-
-    tick(4000);
-    const s2 = row({
-      ...s1,
-      total_runs: (s1.total_runs ?? 0) + 4,
-      last_ball_seq: (s1.last_ball_seq ?? 0) + 1,
-      events: [ev("four", { name: "N Batter" })],
-    });
-    rerender({ state: s2, doc: null });
-    tick();
-    expect(result.current.sting?.type).toBe("four");
-
-    tick(4000);
-    expect(result.current.strap).toBeNull();
-
-    const doc = after(null, {
-      type: "SHOW_STRAP",
-      strap: {
-        id: "p1",
-        type: "custom",
-        title: "Play resumes at 3:30",
-        durationMs: 8000,
-      },
-    });
-    rerender({ state: s2, doc });
-    tick();
-    expect(result.current.strap?.title).toBe("Play resumes at 3:30");
-  });
-});
-
-describe("the automatic innings-break view", () => {
-  it("leaves the innings-break view after its seconds when the chase's openers are named", () => {
-    const s0 = row({});
-    const { result, rerender } = layersFor(s0);
-    const s1 = row({ last_ball_seq: 99, events: [ev("innings_end")] });
-    rerender({ state: s1, doc: null });
-    tick();
-    expect(result.current.view).toBe("14");
-
-    tick(10_000);
-    rerender({
-      state: row({
-        ...s1,
-        striker_id: "opener",
-        events: [ev("new_batter", { name: "Opener" })],
-      }),
-      doc: null,
-    });
-    tick(30_000);
-    expect(result.current.view).toBeNull();
+  it("need one timer, and leave none behind", () => {
+    const stream = page();
+    tick(5 * S);
+    for (let i = 0; i < 5; i++) {
+      stream.set({ state: ball([ev("four"), ev("wicket"), ev("over_end", { number: i, runs: 4 })]) });
+      expect(vi.getTimerCount()).toBe(1);
+      tick(3 * S);
+      expect(vi.getTimerCount()).toBe(1);
+    }
+    stream.unmount();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("and the other automatic graphics go off with Clear, Back to score bug and Take off", () => {
-    const s0 = row({ toss_winner_team_id: null });
-    const { result, rerender } = layersFor(s0);
-    const s1 = row({
-      toss_winner_team_id: "team-1",
-      last_ball_seq: 99,
-      events: [ev("innings_end")],
-    });
-    rerender({ state: s1, doc: null });
-    tick();
-    expect(result.current.view).toBe("14");
-    expect(result.current.card).toBe("toss");
+  it("are none before the stored state is read, or without a score", () => {
+    const doc = after(null, { type: "SHOW_CARD", card: "toss" });
+    const stream = page({ doc, loaded: false });
+    expect(stream.now).toMatchObject({ card: "none", view: null, strap: null, sting: null });
+    stream.set({ loaded: true });
+    expect(stream.now.card).toBe("toss");
+    expect(page({ doc, state: null }).now.card).toBe("none");
+  });
 
-    // "Back to score bug" takes the automatic view off, not the card.
-    let doc = after(null, { type: "SET_BROADCAST_VIEW", broadcastView: null });
-    rerender({ state: s1, doc });
-    tick();
-    expect(result.current.view).toBeNull();
-    expect(result.current.card).toBe("toss");
+  it("are the producer's own first, which go at their time", () => {
+    const stream = page();
+    stream.send({ type: "SHOW_CARD", card: "partnership", durationMs: 10 * S });
+    stream.set({ state: ball([ev("new_bowler")]) });
+    tick(9 * S);
+    expect(stream.now).toMatchObject({ card: "partnership", strap: null, automatic: [], scene: { card: "partnership" } });
+    tick(1 * S);
+    expect(stream.now).toMatchObject({ card: "none", scene: { card: "none" } });
 
-    // "Take off" on the card.
-    tick(1000);
-    doc = after(doc, { type: "HIDE_CARD" });
-    rerender({ state: s1, doc });
-    tick();
-    expect(result.current.card).toBe("none");
+    stream.send({ type: "SHOW_STRAP", strap: { id: "p1", type: "custom", title: "Play resumes at 3:30", durationMs: 8 * S } });
+    expect(stream.now.strap?.title).toBe("Play resumes at 3:30");
+    tick(8 * S);
+    expect(stream.now.strap).toBeNull();
+  });
 
-    // Clear takes off a strap and the event card on air, and what was queued.
-    const s2 = row({
-      ...s1,
-      total_wickets: (s1.total_wickets ?? 0) + 1,
-      last_ball_seq: 100,
-      events: [
-        ev("wicket", { name: "Out" }),
-        ev("over_end", { number: 4, runs: 3 }),
-      ],
-    });
-    rerender({ state: s2, doc });
-    tick();
-    expect(result.current.sting?.type).toBe("wicket");
-    tick(1000);
-    doc = after(doc, { type: "PANIC_CLEAR" });
-    rerender({ state: s2, doc });
-    tick();
-    expect(result.current.sting).toBeNull();
-    tick(10_000);
-    expect(result.current.strap).toBeNull();
+  it("go when the producer clears the picture", () => {
+    const stream = page();
+    stream.set({ state: ball([ev("wicket"), ev("new_bowler")]) });
+    expect(stream.now.sting?.type).toBe("wicket");
+    stream.send({ type: "PANIC_CLEAR" });
+    expect(stream.now.sting).toBeNull();
+    tick(5 * S);
+    expect(stream.now.strap).toBeNull();
+  });
+
+  it("go on this page alone with Escape, the producer's too, and the next ones come", () => {
+    const stream = page();
+    stream.send({ type: "SHOW_STRAP", strap: { id: "p1", type: "custom", title: "Tea", durationMs: 8 * S } });
+    expect(stream.now.strap).toMatchObject({ title: "Tea" });
+    stream.set({ state: ball([ev("four"), ev("free_hit")]) });
+    expect(stream.now).toMatchObject({ sting: { type: "four" }, strap: null });
+    act(() => stream.now.dismiss());
+    expect(stream.now).toMatchObject({ sting: null, strap: null });
+    tick(5 * S);
+    expect(stream.now.sting).toBeNull();
+    stream.set({ state: ball([ev("six")]) });
+    expect(stream.now.sting?.type).toBe("six");
+  });
+
+  it("play nothing while the score is held", () => {
+    const stream = page();
+    stream.send({ type: "SET_HOLD", hold: "card" });
+    stream.set({ state: ball([ev("four")]) });
+    expect(stream.now).toMatchObject({ hold: "card", sting: null });
+    stream.send({ type: "SET_HOLD", hold: null });
+    expect(stream.now).toMatchObject({ hold: null, sting: null });
   });
 });
 
-describe("a hold", () => {
-  it("fires no automatic graphics while it is on", () => {
-    const s0 = row({});
-    const { result, rerender } = layersFor(s0);
-    let doc = after(null, { type: "SET_HOLD", hold: "card" });
-    rerender({ state: s0, doc });
-    const four = (seq: number) =>
-      row({
-        total_runs: (s0.total_runs ?? 0) + 4 * seq,
-        last_ball_seq: (s0.last_ball_seq ?? 0) + seq,
-        events: [ev("four", { name: "N Batter" })],
-      });
-    rerender({ state: four(1), doc });
-    tick();
-    expect(result.current.sting).toBeNull();
+describe("the time they go by", () => {
+  it("is the server's, whatever this device believes", () => {
+    const doc = after(null, { type: "SHOW_STRAP", strap: { id: "p1", type: "custom", title: "Tea", durationMs: 8 * S } });
+    const state = ball();
+    vi.setSystemTime(NOW + 3600 * S);
+    const stream = page({ doc, state });
+    expect(stream.now.strap?.title).toBe("Tea");
+    tick(8 * S);
+    expect(stream.now.strap).toBeNull();
+  });
 
-    // Back on air: the next moment has its card again.
-    doc = after(doc, { type: "SET_HOLD", hold: null });
-    rerender({ state: four(1), doc });
-    rerender({ state: four(2), doc });
-    tick();
-    expect(result.current.sting?.type).toBe("four");
+  it("is found again after the device's clock was put right", () => {
+    const stream = page();
+    const AHEAD = 3600 * S;
+    /** Rows with the server's time, while this device is an hour ahead. */
+    const four = () => {
+      const at = new Date(Date.now() - AHEAD).toISOString();
+      stream.set({ state: ball([ev("four")], { updated_at: at, last_change_at: at }) });
+    };
+    vi.setSystemTime(NOW + AHEAD);
+    for (let i = 0; i < 3; i++) {
+      tick(20 * S);
+      four();
+    }
+    tick(20 * S);
+    four();
+    expect(stream.now.sting?.type).toBe("four");
+  });
+
+  it("runs behind with the score (?delay=)", () => {
+    const written = ball([], { status: "live", play_break: null });
+    const stream = page({ state: written, delayMs: 30 * S });
+    // A quiet spell has its first line after 75 seconds.
+    tick(104 * S);
+    expect(stream.now.automatic).toEqual([]);
+    tick(1 * S);
+    expect(stream.now.automatic).toEqual([{ lane: "third", rule: "between_overs", until: NOW + 113 * S }]);
+  });
+});
+
+describe("what goes with them", () => {
+  it("is a sound for each event card, once, where the producer wants it", () => {
+    const loud = after(null, { type: "TOGGLE_AUDIO", audioEnabled: true, audioVolume: 0.5 });
+    const pages = [page({ doc: loud }), page({ doc: loud, muted: true }), page()];
+    const four = ball([ev("four")]);
+    for (const stream of pages) stream.set({ state: four });
+    tick(1 * S);
+    expect(playFourFanfare).toHaveBeenCalledTimes(1);
+    expect(playFourFanfare).toHaveBeenCalledWith(0.5);
+  });
+
+  it("is a replay, asked for once", () => {
+    const onReplay = vi.fn();
+    const stream = page({ onReplay, doc: after(null, { type: "SET_AUTO", auto: { replay_four: { on: true, seconds: 20 } } }) });
+    stream.set({ state: ball([ev("four")]) });
+    tick(10 * S);
+    expect(onReplay).toHaveBeenCalledTimes(1);
+    expect(onReplay).toHaveBeenCalledWith(expect.objectContaining({ reason: "four", durationMs: 20 * S }));
   });
 });

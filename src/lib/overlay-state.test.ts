@@ -13,6 +13,7 @@ import {
   snapshotsOf,
   strapEndsAt,
   strapOnAir,
+  type OverlayCommandInput,
   type OverlayStateDoc,
 } from "./overlay-state";
 
@@ -125,6 +126,44 @@ describe("overlayPatchOf", () => {
     expect(doc.cleared).toEqual({ card: NOW, strap: NOW + 1 });
     expect(parseOverlayState(JSON.parse(JSON.stringify(doc)))?.cleared).toEqual(
       doc.cleared,
+    );
+  });
+
+  it("rests what comes by itself after a second take-off in a row", () => {
+    const S = 1000;
+    const after = (...sent: Array<[at: number, cmd: OverlayCommandInput]>) =>
+      sent.reduce<OverlayStateDoc | null>(
+        (doc, [at, cmd]) =>
+          applyOverlayPatch(
+            doc,
+            overlayPatchOf(cmd, NOW + at * S)!,
+            null,
+            NOW + at * S,
+          ),
+        null,
+      )!.cleared?.rest;
+    const clear: OverlayCommandInput = { type: "PANIC_CLEAR" };
+    const cardOff: OverlayCommandInput = { type: "HIDE_CARD" };
+    const viewOff: OverlayCommandInput = {
+      type: "SET_BROADCAST_VIEW",
+      broadcastView: null,
+    };
+    expect(after([0, clear])).toBeUndefined();
+    expect(after([0, clear], [59, clear])).toBe(NOW + 59 * S);
+    expect(after([0, clear], [60, clear])).toBeUndefined();
+    // A card and a view are the same place.
+    expect(after([0, cardOff], [20, viewOff])).toBe(NOW + 20 * S);
+    expect(after([0, cardOff], [1, { type: "HIDE_STRAP" }])).toBeUndefined();
+
+    // Taking off one's own graphics says nothing about the others.
+    const own: OverlayCommandInput = { type: "SHOW_CARD", card: "scorecard" };
+    expect(after([0, own], [5, cardOff], [9, own], [15, cardOff])).toBeUndefined();
+    expect(after([0, own], [5, clear], [9, own], [15, clear])).toBeUndefined();
+    expect(after([0, own], [5, clear], [15, clear])).toBe(NOW + 15 * S);
+
+    const doc = applyOverlayPatch(null, { cleared: { rest: NOW } }, null, NOW);
+    expect(parseOverlayState(JSON.parse(JSON.stringify(doc)))?.cleared).toEqual(
+      { rest: NOW },
     );
   });
 
@@ -479,6 +518,7 @@ describe("replays, holds and snapshots", () => {
         metric: "Runs",
         rows: [{ name: "A", value: 120 }, { name: "", value: 3 }],
       },
+      mostWickets: { title: "Most wickets", rows: [{ name: "B", value: 9 }] },
       nextFixture: { team1: "One", team2: "Two", team1Logo: "javascript:x" },
       series: { "p-1": { matches: 4, runs: 80, best: "3-12" }, "bad id!": { matches: 1 } },
     })!;
@@ -486,6 +526,7 @@ describe("replays, holds and snapshots", () => {
     expect(snap.leaderboard?.rows).toEqual([
       { name: "A", team: null, value: 120, detail: null, playerId: null },
     ]);
+    expect(snap.mostWickets).toMatchObject({ title: "Most wickets", rows: [{ name: "B", value: 9 }] });
     expect(snap.nextFixture?.team1Logo).toBeNull();
     expect(Object.keys(snap.series ?? {})).toEqual(["p-1"]);
     const patch = overlayPatchOf({ type: "SET_SNAPSHOTS", snapshots: snap }, NOW)!;

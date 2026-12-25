@@ -21,6 +21,12 @@ export function oversText(
   return `${Math.floor(b / ballsPerOver)}.${b % ballsPerOver}`;
 }
 
+/** "18.4 overs", "20 overs", "1 over". */
+export function oversWords(balls: number | null | undefined, ballsPerOver = 6): string {
+  const overs = oversText(balls, ballsPerOver).replace(/\.0$/, "");
+  return `${overs} ${overs === "1" ? "over" : "overs"}`;
+}
+
 /** Strike rate to one decimal, or null before a ball is faced. */
 export function strikeRateText(
   runs: number | null | undefined,
@@ -83,7 +89,7 @@ const STRAP_DEFAULTS: Partial<
       ? {
           badge: "Bowling",
           title: s.current_bowler_name,
-          subtitle: `${s.bowler_wickets ?? 0}-${s.bowler_runs ?? 0} off ${oversText(s.bowler_balls, bpo)} overs`,
+          subtitle: `${s.bowler_wickets ?? 0}-${s.bowler_runs ?? 0} off ${oversWords(s.bowler_balls, bpo)}`,
           detail: join(
             s.bowler_maidens !== undefined &&
               s.bowler_maidens !== null &&

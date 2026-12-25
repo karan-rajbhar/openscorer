@@ -8,8 +8,10 @@
  * same extremes (`gallery-data.ts`).
  *
  * Adding a look: an entry here and one in `registry.tsx`, with the same id.
- * Names describe the look ("Night stadium", "Bold stripes"): no league,
- * competition or broadcaster names, logos or marks.
+ * An id stays for good: streams keep it, and phones with an older app know
+ * three of them (Gold, Electric and World Stage took over those of the looks
+ * before them). Names describe the look: no league, competition or
+ * broadcaster names, logos or marks.
  */
 
 export interface PackageManifestEntry {
@@ -22,18 +24,23 @@ export interface PackageManifestEntry {
 export const PACKAGE_MANIFEST: readonly PackageManifestEntry[] = [
   {
     id: "franchise-night",
-    label: "Franchise night",
-    description: "Dark glass lit in the teams' colours, with gold. By day and by night.",
-  },
-  {
-    id: "world-event",
-    label: "World event",
-    description: "White and deep blue, the clearest in bright sun.",
+    label: "Gold",
+    description: "Midnight blue edged with gold, lit in the teams' colours.",
   },
   {
     id: "summer-bash",
-    label: "Summer bash",
-    description: "Loud and neon, for short matches under lights.",
+    label: "Electric",
+    description: "Glass and light, with the players' photos in the score bar.",
+  },
+  {
+    id: "world-event",
+    label: "World Stage",
+    description: "White, with petals in bright colours that open for the big moments.",
+  },
+  {
+    id: "clean-air",
+    label: "Clean Air",
+    description: "White plates and round crests. The clearest in bright sun.",
   },
 ];
 

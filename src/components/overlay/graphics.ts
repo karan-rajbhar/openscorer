@@ -86,9 +86,11 @@ export const VIEWS: ReadonlyArray<{
   { id: "21", label: "Runs per over", size: "full" },
   { id: "22", label: "Worm", size: "full" },
   { id: "41", label: "Run rates", size: "full" },
+  { id: "48", label: "Both sides at this stage", size: "full" },
   { id: "42", label: "Win predictor card", size: "full" },
   { id: "20", label: "Points table", size: "full" },
   { id: "43", label: "Leaderboard", size: "full" },
+  { id: "47", label: "Most wickets", size: "full" },
   { id: "44", label: "Next match", size: "full" },
   { id: "29", label: "Player of the match", size: "full" },
   { id: "46", label: "Our sponsors", size: "full" },
@@ -178,6 +180,9 @@ export function viewAvailable(
       return chartAvailable("worm", state);
     case "41":
       return chartAvailable("run_rate", state);
+    case "48":
+      // The side batting second has faced a ball: as many of the first are set beside it.
+      return innings > 2 || (innings === 2 && (state.total_balls ?? 0) > 0);
     case "23":
       return presentationCardAvailable("partnership", state, match);
     case "29":
@@ -188,6 +193,8 @@ export function viewAvailable(
       return winPredictorAvailable(state);
     case "43":
       return !!snapshots?.leaderboard?.rows.length;
+    case "47":
+      return !!snapshots?.mostWickets?.rows.length;
     case "44":
       return !!snapshots?.nextFixture;
     case "46":
@@ -291,6 +298,8 @@ export function viewGraphic(
       return put("pointsTable", { ...base, table: snapshots!.pointsTable! });
     case "43":
       return put("leaderboard", { ...base, board: snapshots!.leaderboard! });
+    case "47":
+      return put("leaderboard", { ...base, board: snapshots!.mostWickets! });
     case "44":
       return put("nextFixture", { ...base, fixture: snapshots!.nextFixture! });
     case "21":
@@ -299,6 +308,8 @@ export function viewGraphic(
       return put("worm", base);
     case "41":
       return put("runRates", base);
+    case "48":
+      return put("comparison", base);
     case "23":
       return put("partnership", { ...base, variant: "split", strap: null });
     case "29":

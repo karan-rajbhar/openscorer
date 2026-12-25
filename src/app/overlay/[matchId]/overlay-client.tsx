@@ -54,10 +54,12 @@ interface OverlayClientProps {
  * left at the size OBS starts with. It follows two documents,
  * 1 read each per change: `live_state/{matchId}` (every ball) and
  * `overlay_state/{matchId}` (every producer command), plus the live
- * scorecard only while a scorecard is on screen, and reads the match again
- * when it or a squad changes (`useFreshMatch`). Nothing on it is a
- * control: setting up and producing happen on the match page and in the
- * control room.
+ * scorecard only while a scorecard is on screen or comes next, and reads the
+ * match again when it or a squad changes (`useFreshMatch`), and a
+ * tournament's tables when it opens and when an innings ends (`useTables`).
+ * It runs by itself: nobody has to press anything during the match. Nothing
+ * on it is a control: setting up and producing happen on the match page and
+ * in the control room.
  */
 export function OverlayClient({
   matchId,
@@ -98,7 +100,9 @@ export function OverlayClient({
     loaded: !isRealMatch || producer.loaded,
     params,
     state,
+    match: freshMatch,
     serverNow,
+    delayMs,
     ballsPerOver: ballsPerOverOf(freshMatch),
     onReplay: (item: ReplayRequest) =>
       void bridge.replay({ seconds: item.durationMs / 1000 }),
@@ -113,31 +117,25 @@ export function OverlayClient({
   }, []);
   const ready = !isRealMatch || producer.loaded || waited;
 
-  // Scorecards follow the live scorecard while one is on air, held for
-  // `?delay=` like the score.
-  const currentMatch = useStageMatch(
-    matchId,
-    freshMatch,
-    { view: layers.view, card: layers.card },
-    delayMs,
-  );
+  // Scorecards follow the live scorecard while one is on air or comes next,
+  // held for `?delay=` like the score.
+  const currentMatch = useStageMatch(matchId, freshMatch, layers, delayMs);
 
-  // Interact (OBS) or keyboard: Escape takes one-off graphics off here, G
+  // Interact (OBS) or keyboard: Escape takes off here what goes by itself, G
   // shows the safe-zone guides for lining the source up.
   const [showSafeZone, setShowSafeZone] = useState(initialSafeZone);
-  const { dismissSting, dismissStrap } = layers;
+  const { dismiss } = layers;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        dismissSting();
-        dismissStrap();
+        dismiss();
       } else if (e.key === "g" || e.key === "G") {
         setShowSafeZone((v) => !v);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [dismissSting, dismissStrap]);
+  }, [dismiss]);
 
   return (
     <FitStage>

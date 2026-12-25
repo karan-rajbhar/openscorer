@@ -103,6 +103,12 @@ describe.each([true, false])("live_state.events (incremental: %s)", (inc) => {
     expect(live().last_wicket).toBeNull();
   });
 
+  it("credits no bowler with a run out", async () => {
+    const { live, ball } = setup(inc);
+    await ball({ ...A1, runs: 1, wicket: "run_out" });
+    expect(live().last_wicket).toMatchObject({ dismissal_type: "run_out", bowler_name: null });
+  });
+
   it("publishes nothing for an edit", async () => {
     const { side, live, ball } = setup(inc);
     await ball({ ...A1, runs: 1 });
@@ -214,6 +220,8 @@ describe("live_state.events on the delivery path", () => {
       runs: 4,
       wickets: 0,
       player_id: "b1",
+      // The row names no bowler until the next one is picked.
+      bowling: { wickets: 0, runs: 4, balls: 6 },
     });
     expect(byType(live().events, "innings_end")).toMatchObject({
       number: 1,

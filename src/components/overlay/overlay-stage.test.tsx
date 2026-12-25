@@ -86,12 +86,20 @@ describe("what makes way for what", () => {
     expect(onAir()).toEqual(["scoreBug"]);
   });
 
-  it("an event card plays over all of it", () => {
+  it("an event card has only the bar beside it, and what makes way for it comes back", () => {
     const sting = stingFor("six", CHASE, "6");
-    const { then } = stage({ scene, card: "toss", sting });
-    expect(onAir()).toEqual(["sting", "toss"]);
-    then({ scene, sting });
+    const { then } = stage({ scene, strap: STRIKER });
+    then({ scene, strap: STRIKER, sting });
+    expect(onAir()).toEqual(["scoreBug", "sting"]);
+    then({ scene, strap: LUNCH, sting });
+    expect(onAir()).toEqual(["scoreBug", "sting"]);
+    then({ scene, card: "toss", sting });
+    expect(onAir()).toEqual(["scoreBug", "sting"]);
+    // A four leaves the upper half of the picture free: the sponsor stays.
+    then({ scene, strap: STRIKER, sting: stingFor("four", CHASE, "4") });
     expect(onAir()).toEqual(["scoreBug", "sponsors", "sting"]);
+    then({ scene, card: "toss" });
+    expect(onAir()).toEqual(["toss"]);
   });
 
   it("the producer can take the bar off", () => {

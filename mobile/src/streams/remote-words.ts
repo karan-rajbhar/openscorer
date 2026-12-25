@@ -1,6 +1,6 @@
 import type { OverlayCommand } from "~/components/overlay/use-overlay-producer";
 import { byThemselves } from "~/lib/overlay/choices";
-import { deskOf, KIND_SAYS, onAir, type DeskKey, type DeskNow } from "~/lib/overlay/desk";
+import { deskOf, onAir, type DeskKey, type DeskKind, type DeskNow } from "~/lib/overlay/desk";
 import { sceneOf, type OverlayStateDoc } from "~/lib/overlay-state";
 
 /**
@@ -55,9 +55,12 @@ export interface RemoteKey {
   label: string;
   /** Where the heading over it is not beside it. */
   name: string;
+  /** Where on the picture it goes, which is drawn on the key; null: it is no graphic. */
+  kind: DeskKind | null;
   /** `on`: it is on the picture, and a tap takes it off. `off`: it cannot be shown now, and `note` is why. */
   look: "go" | "on" | "off";
-  note: string;
+  /** Whom it is about, or why it is grey; null: its label says it all. */
+  note: string | null;
   /** Asked for as it is tapped: a line has a new id each time. `stay`: what is shown is left there until it is taken off. */
   command: (stay: boolean) => OverlayCommand;
   /** Held under the finger it is left there, one that is up already too; null: a big moment plays once, a break stays anyway. */
@@ -65,8 +68,8 @@ export interface RemoteKey {
 }
 
 const keyOf = ({ id, label, name, who, kind, stays, why, hide, show }: DeskKey): RemoteKey => ({
-  id, label, name,
-  ...(hide ? { look: "on", note: "Tap to take it off", command: () => hide } : { look: why ? "off" : "go", note: why ?? who ?? KIND_SAYS[kind], command: (stay) => show(stay ? null : undefined) }),
+  id, label, name, kind,
+  ...(hide ? { look: "on", note: "Tap to take it off", command: () => hide } : { look: why ? "off" : "go", note: why ?? who, command: (stay) => show(stay ? null : undefined) }),
   hold: why || stays || kind === "moment" ? null : () => show(null),
 });
 
@@ -114,7 +117,7 @@ export function handful(groups: RemoteGroup[]): RemoteKey[] {
 /** What is no graphic: with the sponsors, and under all the others. */
 export function others({ doc }: DeskNow): Record<"next" | "hold" | "clear", RemoteKey> {
   const { hold, sponsors } = sceneOf({}, doc?.scene);
-  const key = (id: string, label: string, look: RemoteKey["look"], note: string, command: OverlayCommand): RemoteKey => ({ id, label, name: label, look, note, command: () => command, hold: null });
+  const key = (id: string, label: string, look: RemoteKey["look"], note: string, command: OverlayCommand): RemoteKey => ({ id, label, name: label, kind: null, look, note, command: () => command, hold: null });
   return {
     next: key("next-sponsor", "Next sponsor", sponsors.length > 1 ? "go" : "off", sponsors.length > 1 ? "In the corner" : sponsors.length ? "There is only one" : "No logos on the stream", { type: "NEXT_SPONSOR" }),
     hold: key("hold-score", "Hold the score", hold ? "on" : "go", hold ? "Tap to let it go on" : "While a mistake is put right", hold ? letGo : { type: "SET_HOLD", hold: "card" }),

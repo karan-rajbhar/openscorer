@@ -12,10 +12,13 @@ vi.mock("~/lib/firebase/server", () => ({
 
 /** Writes to `overlay_state/{id}`: (collection, id, data, options). */
 const set = vi.fn();
+/** What is stored there. */
+const get = vi.fn();
 vi.mock("~/lib/firebase/admin", () => ({
   getAdminFirestore: () => ({
     collection: (name: string) => ({
       doc: (id: string) => ({
+        get: async () => ({ data: () => get(name, id) }),
         set: (data: unknown, options: unknown) => set(name, id, data, options),
       }),
     }),
@@ -89,6 +92,23 @@ describe("POST /api/overlay/command", () => {
       ]),
     );
     expect(options.mergeFields).not.toContain("cleared");
+  });
+
+  it("marks the second take-off in a row, so the show rests", async () => {
+    const at = Date.now() - 20_000;
+    get.mockReturnValue({ scene: {}, cleared: { view: at, card: at, strap: at, sting: at } });
+    await POST(request(command));
+    const [, , data, options] = set.mock.calls[0]!;
+    expect(data.cleared.rest).toBe(data.at);
+    expect(options.mergeFields).toContain("cleared.rest");
+    // Not when it was the producer's own card that went.
+    get.mockReturnValue({ scene: { card: "scorecard" }, cleared: { card: at } });
+    await POST(request(command));
+    expect(set.mock.calls[1]![2].cleared).not.toHaveProperty("rest");
+    // Another command reads nothing.
+    get.mockClear();
+    await POST(request({ matchId: "match-1", payload: { type: "SHOW_CARD", card: "result" } }));
+    expect(get).not.toHaveBeenCalled();
   });
 
   it("changes only what the command sets, and names it for the control room", async () => {

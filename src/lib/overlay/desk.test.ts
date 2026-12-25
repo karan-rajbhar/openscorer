@@ -297,10 +297,6 @@ describe("why something cannot be shown now", () => {
       ["Partnership", "No pair is batting now"],
       ["This over", "No ball in this over yet"],
       ["Both innings", "The match has not started"],
-      ["Runs per over", "Once an over is bowled"],
-      ["Worm", "Once an over is bowled"],
-      ["Run rates", "Once an over is bowled"],
-      ["Wagon wheel", "Nobody on strike has runs yet"],
       ["Toss", "No toss yet"],
       ["Both teams", "No players are picked yet"],
       ["Team 1", "No players are picked yet"],
@@ -311,8 +307,14 @@ describe("why something cannot be shown now", () => {
       ["The scorer's note", "None on the last ball"],
       ["Result", "There is no result yet"],
       ["Player of the match", "Nobody is chosen yet"],
+      ["Runs per over", "Once an over is bowled"],
+      ["Worm", "Once an over is bowled"],
+      ["Run rates", "Once an over is bowled"],
+      ["At this stage", "Once the 2nd innings starts"],
+      ["Wagon wheel", "Nobody on strike has runs yet"],
       ["Points table", "This match is in no tournament"],
       ["Most runs", "This match is in no tournament"],
+      ["Most wickets", "This match is in no tournament"],
       ["Next match", "This match is in no tournament"],
       ["Innings break", "The 1st innings is not over yet"],
       ["Fifty or hundred", "Nobody on strike has fifty runs"],
@@ -329,16 +331,24 @@ describe("why something cannot be shown now", () => {
     expect(keysOf({ ...start, live: null }).filter((k) => !k.why).map((k) => k.name)).toEqual(["Four", "Six", "Wicket", "Free hit"]);
   });
 
+  it("is none for both sides at one stage from the chase's first ball on, after the match too", () => {
+    const why = (live: LiveMatchState) => key("comparison", { ...start, live }).why;
+    expect(HOURS.map((h) => why(h.live))).toEqual(["Once the 2nd innings starts", "Once the 2nd innings starts", "Once the 2nd innings starts", null, null]);
+    expect(why({ ...DEMO_MATCH_STATE, total_balls: 0 })).toBe("Once the 2nd innings starts");
+    // A super over comes after both.
+    expect(why({ ...DEMO_MATCH_STATE, innings_number: 3, total_balls: 0 })).toBeNull();
+  });
+
   it("is said of a tournament's tables only once they are known to be empty", () => {
     const at: DeskNow = { ...start, live: DEMO_MATCH_STATE, match: DEMO_MATCH_DETAILS };
     const of = (tables: DeskNow["tables"], doc: Doc = null) =>
-      ["points_table", "leaders", "next_match", "series_batsman"].map((id) => key(id, { ...at, doc, tables }).why);
+      ["points_table", "leaders", "most_wickets", "next_match", "series_batsman"].map((id) => key(id, { ...at, doc, tables }).why);
     // Only the stream has read them.
-    expect(of(undefined)).toEqual([null, null, null, null]);
-    expect(of(DEMO_SNAPSHOTS)).toEqual([null, null, null, null]);
-    expect(of({})).toEqual(["Nothing in the table yet", "No runs in the tournament yet", "No other match is planned", "No figures there yet"]);
+    expect(of(undefined)).toEqual([null, null, null, null, null]);
+    expect(of(DEMO_SNAPSHOTS)).toEqual([null, null, null, null, null]);
+    expect(of({})).toEqual(["Nothing in the table yet", "No runs in the tournament yet", "No wickets in the tournament yet", "No other match is planned", "No figures there yet"]);
     // Or a control room has sent them.
-    expect(of({}, after(null, { type: "SET_SNAPSHOTS", snapshots: DEMO_SNAPSHOTS }))).toEqual([null, null, null, null]);
+    expect(of({}, after(null, { type: "SET_SNAPSHOTS", snapshots: DEMO_SNAPSHOTS }))).toEqual([null, null, null, null, null]);
     // Batting in the tournament, but nobody is at the crease now.
     expect(key("series_batsman", { ...at, live: DEMO_BREAK_STATE, tables: undefined }).why).toBe("Nobody is on strike");
     const nobody = { ...at, match: { ...DEMO_MATCH_DETAILS, tournament: null, tournament_id: null }, tables: undefined };

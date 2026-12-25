@@ -293,7 +293,10 @@ describe("OverlayClient", () => {
     const fetchMock = vi.fn<(url: string) => Promise<Response>>(async () =>
       Response.json({ live: null, match: DEMO_RESULT_MATCH, serverNow: NOW }),
     );
-    vi.stubGlobal("fetch", fetchMock);
+    // The tournament's tables are another matter (`use-tables.test.tsx`).
+    vi.stubGlobal("fetch", async (url: string) =>
+      url.endsWith("/tables") ? Response.json({ snapshots: {} }) : fetchMock(url),
+    );
     try {
       renderOverlay();
       // The producer has the player of the match on air.
@@ -342,22 +345,24 @@ describe("OverlayClient", () => {
 
   it("answers two keys: Escape takes off what goes by itself, G shows the guides", () => {
     renderOverlay();
-    act(() =>
-      watchOf("overlay_state").next({
-        version: 1,
-        at: NOW,
-        scene: {},
-        strap: { id: "s1", type: "custom", title: "Tea", durationMs: 8000, at: NOW },
-        cue: { id: "c1", kind: "six", at: NOW },
-      }),
-    );
+    const line = {
+      version: 1,
+      at: NOW,
+      scene: {},
+      strap: { id: "s1", type: "custom", title: "Tea", durationMs: 8000, at: NOW },
+    };
+    act(() => watchOf("overlay_state").next(line));
     wait(0);
     expect(element("message")).toBeInTheDocument();
+    const cue = { id: "c1", kind: "six", at: NOW };
+    act(() => watchOf("overlay_state").next({ ...line, version: 2, cue }));
+    wait(0);
     expect(element("sting")).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "Escape" });
     wait(0);
-    expect(element("message")).toBeNull();
     expect(element("sting")).toBeNull();
+    // Nor does the line come up that was waiting under it.
+    expect(element("message")).toBeNull();
     expect(element("scoreBug")).toBeInTheDocument();
 
     const guides = () => screen.queryByRole("img", { name: /Safe-zone/ });
