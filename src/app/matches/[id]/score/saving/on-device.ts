@@ -37,7 +37,7 @@ import { changesBalls, isCorrection } from "./corrections";
 import { isSquadAddition } from "./queueing";
 
 /** A retirement on the local context (offline): the batter leaves the crease. */
-export function retireLocally(
+function retireLocally(
   ctx: ReplayedContext,
   p: RetireBatterPayload,
 ): ReplayedContext {
@@ -62,7 +62,7 @@ export function retireLocally(
  * side count at once; runs to the fielding side are credited by the server
  * to that side's own innings.
  */
-export function penaltyLocally(
+function penaltyLocally(
   ctx: LocalScoringContext,
   p: AwardPenaltyPayload,
   match: DeviceInningsMatch | null,

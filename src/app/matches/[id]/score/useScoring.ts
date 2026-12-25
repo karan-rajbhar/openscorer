@@ -152,8 +152,6 @@ import {
   type ReplayedContext,
   changesWhatWas,
   inOfflineMode,
-  retireLocally,
-  penaltyLocally,
   endInningsLocally,
   deliveriesThisOver,
   matchWithEnded,
@@ -2775,10 +2773,16 @@ export function useScoring(
     setLastOverBowlerId(ctx.lastOverBowlerId ?? null);
   };
 
-  /** The score with all that waits, worked out on this device, on the screen. */
+  /**
+   * The score with all that waits, worked out on this device, on the screen.
+   * Without the server's to count on (the app sent on while this page was
+   * closed): what was queued just now, on what shows.
+   */
   const showWaiting = () => {
     const confirmed = snapshotRef.current ?? deviceConfirmedRef.current;
+    const shown = localCtxRef.current;
     if (confirmed) showOnDevice(scoreOnDevice(notConfirmed(), confirmed));
+    else if (shown) showOnDevice(replayOnDevice(shown, getPendingActions(matchId).slice(-1), match));
   };
 
   /** `at` with another innings in play, on the screen too: its sides, and nothing bowled in it yet. */
@@ -3199,11 +3203,6 @@ export function useScoring(
         if (!queueAction(matchId, "retireBatter", payload, id, options)) {
           return false;
         }
-        if (localCtxRef.current) {
-          localCtxRef.current = retireLocally(localCtxRef.current, payload);
-        }
-        setStrikerId((id) => (id === payload.playerId ? null : id));
-        setNonStrikerId((id) => (id === payload.playerId ? null : id));
         showWaiting();
         return true;
       },
@@ -3224,13 +3223,6 @@ export function useScoring(
       (id, options) => {
         if (!queueAction(matchId, "awardPenalty", payload, id, options)) {
           return false;
-        }
-        if (localCtxRef.current) {
-          localCtxRef.current = penaltyLocally(
-            localCtxRef.current,
-            payload,
-            match,
-          );
         }
         // Not on the score, they would be entered once more.
         showWaiting();

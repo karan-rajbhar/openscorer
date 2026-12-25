@@ -45,7 +45,7 @@ import { ADMIN, syntheticTables } from "~/lib/firebase/scoring/__fixtures__/gold
 import { stage2Driver, type Stage2Side } from "~/lib/firebase/scoring/__fixtures__/stage2";
 import { serverClientFor, type ServerClient } from "~/lib/firebase/server-client";
 import type { InningsRow, MatchesRow } from "~/lib/firebase/types";
-import { rememberScorer } from "~/lib/offline-match-cache";
+import { noteSentElsewhere, rememberScorer } from "~/lib/offline-match-cache";
 import { getDeadLetterActions, getPendingActions } from "~/lib/offline-queue";
 import type { ReplayBatch } from "~/lib/scoring-replay/protocol";
 import { wicketsOfInnings } from "./innings-notice";
@@ -311,6 +311,23 @@ describe("the last batter, on alone", () => {
     await tap(r, 1);
     expect(shown(r)).toEqual(["2/1", "a2", null, true]);
     await same(r);
+  });
+
+  it("is counted on what shows when the app sent on while its page was closed", async () => {
+    await ready("without a signal", { last_man_stands: true, wickets_per_innings: 1 });
+    cleanup();
+    // The server's score as kept here is from before that: not one to count on.
+    noteSentElsewhere(M);
+    const r = await open();
+    await doing(() => r.current.handleAwardPenalty({ teamId: "TA", runs: 5, type: "bonus", reason: "" }));
+    expect(shown(r)).toEqual(["5/0", "a1", "a2", false]);
+    await out(r);
+    await doing(() => r.current.handleReplaceBatter({ fromId: "a2", toId: "a9" }));
+    expect(shown(r)).toEqual(["5/1", "a9", null, true]);
+    await doing(() => r.current.handleRetireBatter({ playerId: "a9", type: "retired_out" }));
+    expect(shown(r)).toEqual(["5/2", null, null, false]);
+    expect(gone(r)).toEqual(["a1 run_out 0 (1)", "a9 retired_out 0 (0)"]);
+    expect(wicketsOfInnings(r.current.match!, r.current.match!.innings![0]!).allOut).toBe(true);
   });
 
   it("is not there in a super over, the match's third innings: that is over at two wickets", async () => {
