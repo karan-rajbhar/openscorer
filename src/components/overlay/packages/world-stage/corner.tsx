@@ -2,13 +2,13 @@
 
 /** The score as a block in the corner: the bar's plate, grown, with a window of pearl for who bats and who bowls. */
 import { cn } from "~/lib/utils";
-import { CORNER, nameForms, SAFE, trayOf, useBar, type BarPlay, type BatterNow, type MatchSide } from "../shared";
+import { CANVAS, CORNER, nameForms, SAFE, trayOf, useBar, type BarPlay, type BatterNow, type MatchSide } from "../shared";
 import type { OverlayElementProps } from "../types";
 import { Between, OPEN, paintFan, Tab } from "./bar";
 import { Ball, Bat, Medallion, ToCome, useSide } from "./emblems";
 import { Digits, Lit, Name } from "./letters";
 import { useMotion, useTurns, useWicket } from "./live";
-import { Art, arched, box, enamel, fill, lacquer, pearl, relief, within, type Pen } from "./paint";
+import { archPath, Art, arched, box, enamel, fill, lacquer, pearl, relief, within, type Pen } from "./paint";
 import s from "./stage.module.css";
 import { Strip } from "./strip";
 import { useTheme, WICKET, type Theme } from "./theme";
@@ -21,7 +21,10 @@ const [TOP, FOOT] = [80, 157];
 const SEAL = { x: 72, y: 82, r: 57 } as const;
 const PAIR = { x: 52, y: 43, r: 34 } as const;
 
-const edge = arched(0, 0, WIDTH, HEIGHT, { sag: 9, left: 13 });
+const SHAPE = { sag: 9, left: 13 } as const;
+const edge = arched(0, 0, WIDTH, HEIGHT, SHAPE);
+/** Where it stands on the picture, lifted by so many px. */
+export const cornerOutline = (lift: number) => archPath(SAFE.x, CANVAS.height - SAFE.y - HEIGHT - lift, WIDTH, HEIGHT, SHAPE)(-1);
 
 const paintOut = (g: Pen, c: Theme) => within(g, edge(4.8), () => enamel(g, [0, FOOT, WIDTH, HEIGHT - FOOT], { ...c, ...WICKET }, 0.5));
 

@@ -9,8 +9,9 @@
 import type { ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { lchOf, nameForms, trayOf, useBar, type Bar, type BarPlay, type BatterNow, type MatchSide } from "../shared";
+import type { LayoutMode } from "../../types";
 import type { OverlayElementProps } from "../types";
-import { Corner } from "./corner";
+import { Corner, cornerOutline } from "./corner";
 import { Ball, Bat, Medallion, ToCome, useSide } from "./emblems";
 import { Digits, Lit, Name, Snug } from "./letters";
 import { useHot, useMotion, useTurns, useWicket } from "./live";
@@ -36,10 +37,18 @@ const TOP = 44;
 /** `above`: from its place at the foot of the picture to the one at the top. */
 export const RIBBON = { y: Y, height: H, above: TOP - Y } as const;
 
+/** The outline of all of it, lifted by so many px: an event card leaves it out of its night. */
+export function outlineOf(layout: LayoutMode, lift: number): string {
+  if (layout === "compact") return cornerOutline(lift);
+  const up = layout === "top" ? TOP - Y : -lift;
+  const [head, foot, plateHead] = [Y + up, FOOT + up, 933 + up];
+  return `M0 ${head}H60A57 57 0 0 1 132 ${head}H${MID - HALF}L${MID - HALF - 1} ${plateHead + 13}Q${MID} ${plateHead - 9} ${MID + HALF + 1} ${plateHead + 13}L${MID + HALF} ${head}H1788A57 57 0 0 1 1860 ${head}H1920V${foot}H1858A57 57 0 0 1 1790 ${foot}H130A57 57 0 0 1 62 ${foot}H0Z`;
+}
+
 export function paintRibbon(g: Pen, c: Theme): void {
   const all = box(-30, Y, 1980, H);
-  shadow(g, all, clear(SHADE, 0.4), 12, 9);
-  shadow(g, all, clear(SHADE, 0.35), 3, 3);
+  shadow(g, all, clear(SHADE, 0.38), 12, 8);
+  shadow(g, all, clear(SHADE, 0.34), 3, 2);
   fill(g, all, pearl(g, Y, H));
   within(g, all, () => silk(g, [150, Y, 1620, H], [MID, 993], 150, c, (away) => smooth(50, 120, away - HALF) * (1 - smooth(300, 480, away - HALF)) * 0.3));
   roll(g);
@@ -51,7 +60,7 @@ export function paintRibbon(g: Pen, c: Theme): void {
 }
 
 /** A white foot would be none. */
-const footOf = (main: string, trim: string) => (lchOf(main).l > 0.75 && lchOf(trim).l < 0.75 ? trim : main);
+export const footOf = (main: string, trim: string) => (lchOf(main).l > 0.75 && lchOf(trim).l < 0.75 ? trim : main);
 
 /** The light along the ribbon, over everything that lies in it. */
 const roll = (g: Pen) => fill(g, box(0, Y, 1920, H), gradient(g, 0, Y, 0, FOOT, "#ffffff38 0%, #ffffff00 30%, #0b144600 62%, #0b144629 100%"));
@@ -77,8 +86,8 @@ function paintHot(g: Pen, { c, full }: { c: Theme; full: boolean }): void {
   roll(g);
 }
 
-/** The fan around a medallion of the radius `r`, in the side's two colours by turns. */
-export function paintFan(g: Pen, { x, y, r, rings = 4, main, trim }: { x: number; y: number; r: number; rings?: number; main: string; trim: string }): void {
+/** The fan around a medallion of the radius `r`, in the side's two colours by turns. `names`: to which side of it names stand, where only its innermost petals show. */
+export function paintFan(g: Pen, { x, y, r, rings = 4, names = 0, main, trim }: { x: number; y: number; r: number; rings?: number; names?: -1 | 0 | 1; main: string; trim: string }): void {
   const inks = [trim, main].map((colour) => foldInk(inLight(colour, 0.28), inLight(colour, -0.32)));
   drawRose(g, {
     x,
@@ -87,7 +96,7 @@ export function paintFan(g: Pen, { x, y, r, rings = 4, main, trim }: { x: number
     radius: r * (rings > 3 ? 4.7 : 3.85),
     to: rings,
     edge: { width: 0.9, alpha: 0.7 },
-    paint: ({ ring }) => ({ ink: inks[ring % 2]!, alpha: ring < 2 ? 1 : 0.6 }),
+    paint: ({ ring, x: at }) => (ring > 0 && (at - x) * names > 0 ? null : { ink: inks[ring % 2]!, alpha: ring < 2 ? 1 : 0.6 }),
   });
 }
 

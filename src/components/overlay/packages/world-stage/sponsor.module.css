@@ -1,0 +1,14 @@
+/* The sponsor's corner and the running text. */
+.corner { position: fixed; }
+.mark { position: relative; }
+.logo { position: absolute; left: 30px; top: 12px; width: calc(100% - 136px); height: 64px; object-fit: contain; }
+.words { position: absolute; left: 28px; top: 5px; width: calc(100% - 126px); height: 76px; display: flex; flex-direction: column; justify-content: center; text-align: center; text-transform: uppercase; }
+.name { font-weight: 760; line-height: 36px; color: var(--ws-ink); }
+.tagline { font-weight: 560; line-height: 25px; letter-spacing: 0.02em; text-transform: none; color: var(--ws-ink3); }
+.comes { animation: come 0.4s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.line { position: fixed; left: 0; bottom: 0; width: 1920px; overflow: hidden; color: var(--ws-onLacquer); animation: up 0.36s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.text { position: relative; font-size: 26px; font-weight: 600; line-height: 46px; letter-spacing: 0.02em; }
+.ends { position: absolute; left: 0; top: 4px; right: 0; bottom: 0; background: linear-gradient(90deg, var(--ws-lacquer2), rgba(0, 0, 0, 0) 90px, rgba(0, 0, 0, 0) 1830px, var(--ws-lacquer2)); }
+
+@keyframes up { from { transform: translateY(100%); } }
+@keyframes come { from { transform: translateX(60px); opacity: 0; } }

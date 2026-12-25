@@ -109,12 +109,13 @@ export const SEAM = "#03061f";
 export const SHADE = "#04082a";
 
 /** The signature shape: an arched upper edge like the front of a stage, sides that lean in towards the foot. `i`: how far inside the edge. */
-export const arched =
+export const archPath =
   (x: number, y: number, width: number, height: number, { sag = 14, left = 20, right = left }: { sag?: number; left?: number; right?: number } = {}) =>
-  (i = 0): Path2D => {
+  (i = 0): string => {
     const [a, b, t, d] = [x + i, x + width - i, y + i, y + height - i];
-    return new Path2D(`M${a} ${t + sag}Q${(a + b) / 2} ${t - sag} ${b} ${t + sag}L${b - right} ${d}H${a + left}Z`);
+    return `M${a} ${t + sag}Q${(a + b) / 2} ${t - sag} ${b} ${t + sag}L${b - right} ${d}H${a + left}Z`;
   };
+export const arched = (...shape: Parameters<typeof archPath>) => (i = 0) => new Path2D(archPath(...shape)(i));
 
 /** White enamel with a bright upper edge, as a stretch of the ribbon. */
 export const pearl = (g: Pen, y: number, height: number) => gradient(g, 0, y, 0, y + height, PEARL);
