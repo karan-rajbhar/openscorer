@@ -157,6 +157,14 @@ describe("a view", () => {
     }
   });
 
+  it("tells at the break how the wickets fell in the innings just over", () => {
+    const now = { ...galleryMatch("break", "normal"), layout: "bottom" as const, sponsor: null };
+    const innings = now.match.innings!;
+    expect(viewGraphic("45", now, innings)).toMatchObject({ props: { innings: FIRST, teamName: HAWKS } });
+    const nobodyOut = innings.map((i) => ({ ...i, total_wickets: 0 }));
+    expect(viewGraphic("45", { ...now, match: { ...now.match, innings: nobodyOut } }, nobodyOut)).toBeNull();
+  });
+
   it("waits for an innings that is not read yet", () => {
     expect(viewGraphic("4", CHASE, [FIRST!])).toBeNull();
     expect(viewGraphic("5", CHASE, [FIRST!])).toBeNull();

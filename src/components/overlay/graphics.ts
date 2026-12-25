@@ -12,7 +12,9 @@ import { winPredictorFromLive } from "~/lib/win-predictor";
 import {
   ballsPerOverOf,
   chartAvailable,
+  inningsBreakOf,
   inningsTeamName,
+  overlayPhaseOf,
   playerInSlot,
   strapText,
   wagonWheelAvailable,
@@ -119,6 +121,10 @@ export interface GraphicData {
   sponsors?: readonly SponsorItem[];
 }
 
+/** At the break the innings just over: nobody is out in the next one yet. */
+const justOver = (state: LiveMatchState, innings: Innings[] = []) =>
+  overlayPhaseOf(state) === "break" ? inningsBreakOf(state, innings)?.innings : undefined;
+
 /** Whether a view has the data it shows. */
 export function viewAvailable(
   view: BroadcastViewId,
@@ -138,7 +144,7 @@ export function viewAvailable(
     case "5":
       return innings >= 2;
     case "45":
-      return (state.total_wickets ?? 0) > 0;
+      return (justOver(state, match?.innings)?.total_wickets ?? state.total_wickets ?? 0) > 0;
     case "6":
       return playingXi(match?.team1?.team_players).length > 0;
     case "7":
@@ -243,7 +249,7 @@ export function viewGraphic(
       return s && put("bowlingCard", { ...base, innings: s.inn, teamName: s.bowling });
     }
     case "45": {
-      const s = of(state.innings_number ?? 1);
+      const s = of(justOver(state, innings)?.innings_number ?? state.innings_number ?? 1);
       return s && put("fallOfWickets", { ...base, innings: s.inn, teamName: s.batting });
     }
     case "6":

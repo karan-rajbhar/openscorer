@@ -111,6 +111,13 @@ describe.each(PACKAGE_MANIFEST.map((p) => p.id))("on %s", (look) => {
     expect(words).not.toMatch(/157/);
   });
 
+  it("the wickets told at the break are those of the innings just over", () => {
+    const { state } = galleryMatch("break", "normal");
+    const { words } = drawElement(look, "fallOfWickets", {}, { state, innings: DEMO_MATCH_DETAILS.innings![0]!, teamName: state.team2_name! });
+    expect(words).toMatch(/156/);
+    expect(words).not.toMatch(/138|\b0 ?[/-] ?0\b/);
+  });
+
   it("a player's profile has their photo, where there is one", () => {
     const photo = galleryMatch("live", "photos").career.avatarUrl!;
     expect(drawElement(look, "playerProfile", { data: "photos" }).html).toContain(photo);
