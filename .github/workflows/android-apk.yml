@@ -202,6 +202,9 @@ jobs:
           KEY="$RUNNER_TEMP/signing.jks"
           trap 'rm -f "$KEY"' EXIT
           printf '%s' "$SIGNING_KEY" | base64 -d > "$KEY"
+          # Gradle signed it with Android's debug key. Next to a second signature that
+          # one no longer fits, and the whole file counts as broken: it goes first.
+          zip -q -d app-release.aab 'META-INF/MANIFEST.MF' 'META-INF/*.SF' 'META-INF/*.RSA'
           jarsigner -keystore "$KEY" -storepass:env SIGNING_PASSWORD -signedjar Scorer.aab app-release.aab openscorer
           jarsigner -verify Scorer.aab | grep "jar verified"
           keytool -printcert -jarfile Scorer.aab | tr -d ':' | grep -i "$CERTIFICATE_SHA1"
