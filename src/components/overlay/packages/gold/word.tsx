@@ -2,7 +2,9 @@
 
 /** The great words. The known ones are cast once and for all (docs/overlay-art/gold), a milestone's own title is set in letters. */
 
+import { useState } from "react";
 import { cn } from "~/lib/utils";
+import { useImageFallback } from "../shared/use-image-fallback";
 import css from "./gold.module.css";
 import { At, Name } from "./letters";
 
@@ -23,22 +25,39 @@ const PICTURES = {
 } as const;
 export type PictureName = keyof typeof PICTURES;
 
-/** `x`, `y`: where the middle of the word's foot stands. */
-export function Picture({ of, x = 0, y = 0, scale = 1, className }: { of: PictureName; x?: number; y?: number; scale?: number; className?: string }) {
-  const [file, dx, dy, w, h] = PICTURES[of];
+const srcOf = (of: PictureName) => `/overlay/gold/${PICTURES[of][0]}.webp`;
+
+/** `x`, `y`: where the middle of the word's foot stands. One that does not load leaves nothing, no empty frame. */
+export function Picture({ of, x = 0, y = 0, scale = 1, className, onError }: { of: PictureName; x?: number; y?: number; scale?: number; className?: string; onError?: () => void }) {
+  const [, dx, dy, w, h] = PICTURES[of];
+  const image = useImageFallback(srcOf(of));
+  if (!image.show) return null;
+  const lost = () => {
+    image.onError();
+    onError?.();
+  };
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={`/overlay/gold/${file}.webp`} alt="" className={cn(css.place, className)} style={{ left: x + dx * scale, top: y + dy * scale, width: w * scale, height: h * scale, maxWidth: "none" }} />;
+  return <img src={srcOf(of)} alt="" onError={lost} className={cn(css.place, className)} style={{ left: x + dx * scale, top: y + dy * scale, width: w * scale, height: h * scale, maxWidth: "none" }} />;
 }
 
-const kept: HTMLImageElement[] = [];
+/** A picture that did not come is asked for again after so long. */
+const AGAIN_MS = 30_000;
+const kept = new Map<PictureName, HTMLImageElement>();
 /** Has them at hand before the first is wanted: a six does not wait for its letters. */
 export function loadPictures() {
-  if (kept.length) return;
-  for (const [file] of Object.values(PICTURES)) {
+  for (const of of Object.keys(PICTURES) as PictureName[]) {
+    if (kept.has(of)) continue;
     const image = new Image();
-    image.src = `/overlay/gold/${file}.webp`;
-    kept.push(image);
+    image.onerror = () => setTimeout(() => (image.src = srcOf(of)), AGAIN_MS);
+    image.src = srcOf(of);
+    kept.set(of, image);
   }
+}
+
+/** Whether a word can be shown as it was cast: not while one of its pictures is still on its way, or did not come. */
+export function useCast(names: readonly PictureName[]) {
+  const [lost, setLost] = useState(() => names.map((of) => kept.get(of)).some((image) => image && !(image.complete && image.naturalWidth)));
+  return { cast: names.length > 0 && !lost, onError: () => setLost(true) };
 }
 
 /** Words nobody can know before, as near to the cast ones as letters come. */
