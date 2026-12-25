@@ -3,15 +3,50 @@
  * bat, the stumps. Each is drawn once and moves as a whole.
  */
 
-import { type CSSProperties, type ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { cn } from "~/lib/utils";
+import type { LayoutMode } from "../../types";
 import { el, paint, type Paint } from "./colour";
 import styles from "./electric.module.css";
-import { Art, Glow, LEAN, ref, Stops, useArtId } from "./material";
+import { Art, Band, Glow, Lean, LEAN, ref, Stops, useArtId } from "./material";
 import type { Point } from "./photo";
 
 /** In a big picture everything climbs too: so many px for each px to the right, around the picture's middle. */
 export const RISE = 0.112;
 export const climbed = ([x, y]: Point): Point => [x, y - RISE * (x - 960)];
+
+/** What climbs: its children's own right is up along the slope. */
+export const Climb = ({ children }: { children: ReactNode }) => <div className={styles.climb}>{children}</div>;
+
+/** A piece of a picture that comes on its own, `ms` after the first. */
+export const Comes = ({ how, ms = 0, children }: { how: "shoots" | "meets" | "lands" | "strikes" | "wipes" | "rises" | "falls"; ms?: number; children: ReactNode }) => (
+  <div className={cn(styles.layer, styles[how])} style={{ animationDelay: `${ms}ms` }}>
+    {children}
+  </div>
+);
+
+/** The night over the whole ground, with the sides' lights in it. Where the score stands it falls off (`clear`): that stays lit. */
+export function Night({ clear, lights }: { clear?: LayoutMode; lights: ReadonlyArray<readonly [side: Paint, x: number, y: number]> }) {
+  const top = clear === "top";
+  const [from, to] = top ? [200, 1300] : [-100, clear === "compact" ? 870 : clear ? 946 : 1400];
+  const thick = clear ? 0 : 0.1;
+  const veil = (y: number, colour: string, opacity: number): [number, string, number] => [Math.max(0, y) / 1080, colour, opacity && opacity + thick];
+  return (
+    <Comes how="falls">
+      <Art width={1920} height={1080}>
+        <Band x1={0} x2={1920} y1={0} y2={1080} stops={[veil(from - 90, el("n0"), top ? 0 : 0.8), veil(from, el("n0"), 0.8), veil(from + 420, el("n1"), 0.74), veil(to - 150, el("n0"), 0.84), veil(to - 60, el("n0"), 0.42), veil(to, el("n0"), 0)]} />
+        {lights.map(([side, cx, cy]) => (
+          <Glow key={cx} cx={cx} cy={top ? cy + 330 : cy} rx={960} ry={top ? 480 : 560} stops={[[0, paint(side)("glow"), 0.34], [1, paint(side)("glow"), 0]]} />
+        ))}
+        <Lean mid={540}>
+          {([[120, 260, 0.13], [900, 130, 0.12], [1180, 420, 0.18], [1700, 60, 0.28], [1790, 8, 0.6], [330, 3, 0.45]] as const).map(([px, width, opacity]) => (
+            <Band key={px} x1={px} x2={px + width} y1={Math.max(-10, from - 40)} y2={Math.min(1090, to - 60)} stops={[[0, el("beam"), top ? 0 : opacity], [0.14, el("beam"), opacity], [1, el("beam"), 0]]} />
+          ))}
+        </Lean>
+      </Art>
+    </Comes>
+  );
+}
 
 /** Red means out, for every side. */
 const RED = { pale: "#ffd9d2", hot: "#ff5a48", main: "#e0101f", deep: "#8a0a18", dark: "#42040d" };
@@ -230,5 +265,25 @@ export function Raised({ side }: { side: Paint }) {
       <path d="M-48 -96L48 -122V-94L-48 -68Z" fill={c("edge")} />
       <path d="M-44 14V-290Q-44 -308 -20 -313" fill="none" stroke="#fff" strokeWidth={4} strokeLinecap="round" opacity={0.9} />
     </Flying>
+  );
+}
+
+/** The tournament's cup, with the ball in it. */
+export function Cup({ size }: { size: number }) {
+  const id = useArtId();
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 150 150" className={styles.piece}>
+      <linearGradient id={`${id}g`} gradientUnits="userSpaceOnUse" x1={34} y1={10} x2={118} y2={60}>
+        <Stops list={[[0, "#fff6d2"], [0.28, "#f3c75a"], [0.5, "#b57d1d"], [0.62, "#ffe9a6"], [0.82, "#dca33a"], [1, "#8f5e12"]]} />
+      </linearGradient>
+      <path d="M38 30H15Q14 72 50 80M112 30H135Q136 72 100 80" fill="none" stroke="#7a5010" strokeWidth={11} />
+      <path d="M38 30H15Q14 72 50 80M112 30H135Q136 72 100 80" fill="none" stroke={ref(`${id}g`)} strokeWidth={8} />
+      <path d="M32 14H118V48Q118 94 82 104V120H98L106 138H44L52 120H68V104Q32 94 32 48Z" fill={ref(`${id}g`)} stroke="#7a5010" strokeWidth={1.5} />
+      <path d="M40 20V50Q41 78 56 91" fill="none" stroke="#fff" strokeWidth={4} strokeLinecap="round" opacity={0.7} />
+      <path d="M32 14H118V21H32ZM52 120H98V124H50Z" fill="#fff" opacity={0.4} />
+      <g transform="translate(75 54) rotate(24)">
+        <Leather r={21} />
+      </g>
+    </svg>
   );
 }

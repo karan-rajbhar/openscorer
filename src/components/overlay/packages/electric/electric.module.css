@@ -300,6 +300,11 @@
     11px 0 0 0 var(--edge);
   transform: skewX(-15deg);
 }
+.tag[data-live] {
+  color: var(--el-tile-ink);
+  background: linear-gradient(90deg, var(--el-tile-a) 30%, var(--el-tile-b));
+  box-shadow: inset 0 1.5px 0 #d8f8ff;
+}
 .tag > span {
   display: block;
   font-weight: 700;
@@ -320,12 +325,212 @@
   overflow: visible;
 }
 
+/* ---- the opener: when and where, who pays for it; and the league over the bar ---- */
+.above {
+  font-weight: 600;
+  font-stretch: 84%;
+  letter-spacing: 3px;
+  text-align: center;
+}
+/* The small word a little further along the lean, and right over the large one. */
+.sidename {
+  position: absolute;
+  line-height: 0.92;
+  text-align: center;
+}
+.sidename > .above {
+  padding-bottom: 10px;
+  transform: translateX(22px);
+}
+.cup {
+  position: absolute;
+  left: 64px;
+  top: 38px;
+}
+.when,
+.league {
+  position: absolute;
+  display: flex;
+  align-items: stretch;
+  transform: skewX(-15deg);
+}
+.when {
+  right: 78px;
+  top: 884px;
+  height: 112px;
+  box-shadow: 0 14px 22px rgba(2, 0, 15, 0.5);
+}
+.when::after {
+  position: absolute;
+  right: 0;
+  bottom: -6px;
+  left: 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--el-volt), #fff 16%, var(--el-volt) 34%, var(--el-vio) 60%);
+  content: "";
+}
+.when .plaque {
+  box-shadow: inset 0 1.5px 0 #fff;
+  transform: none;
+}
+.when .place > *,
+.league > :not(i) {
+  display: block;
+  transform: skewX(15deg);
+}
+.hour {
+  display: grid;
+  place-items: center;
+  padding: 0 34px;
+  color: var(--el-tile-ink);
+  background: linear-gradient(90deg, var(--el-tile-a) 30%, var(--el-tile-b));
+  box-shadow: inset 0 1.5px 0 #d8f8ff;
+  font-size: 70px;
+}
+.hour .num {
+  transform: skewX(11.6deg);
+}
+.place,
+.league {
+  background: linear-gradient(90deg, var(--el-g0), var(--el-g1) 45%, var(--el-g2));
+  box-shadow: inset 0 1.5px 0 var(--el-hair);
+}
+.place {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  max-width: 920px;
+  padding: 0 38px;
+}
+.place .lab {
+  color: var(--el-soft);
+}
+.when i,
+.league i {
+  width: 9px;
+  margin-left: 4px;
+  background: var(--el-vio);
+}
+.when i[data-slat="b"],
+.league i[data-slat="b"] {
+  width: 5px;
+  background: var(--el-volt);
+}
+.league {
+  left: 72px;
+  top: -900px;
+  height: 52px;
+  align-items: center;
+  padding-left: 78px;
+  color: var(--el-ink);
+  font-size: 24px;
+}
+.league > svg {
+  position: absolute;
+  left: -10px;
+  top: -13px;
+}
+.league .name {
+  overflow: hidden;
+  max-width: 580px;
+  text-overflow: ellipsis;
+}
+.league .lab {
+  margin-left: 16px;
+  color: var(--el-soft);
+  font-size: 22px;
+}
+.league i {
+  align-self: stretch;
+}
+.league .lab + i,
+.league .name + i {
+  margin-left: 24px;
+}
+.league i[data-slat="rule"] {
+  width: 1.6px;
+  margin: 13px 0 13px 16px;
+  background: var(--el-soft);
+}
+
+/* ---- sponsors and the running text ---- */
+.plaque {
+  display: inline-flex;
+  color: #0b0824;
+  background: linear-gradient(#fff, #f3f5ff 48%, #cfd5ec);
+  box-shadow:
+    inset 0 1.5px 0 #fff,
+    13px 0 0 -4px var(--el-vio),
+    0 10px 18px rgba(2, 0, 15, 0.4);
+  transform: skewX(-15deg);
+}
+.brand {
+  display: grid;
+  place-items: center;
+  padding: 0 34px;
+  transform: skewX(15deg);
+}
+.brand img {
+  display: block;
+  object-fit: contain;
+}
+.brand img[data-plain] {
+  filter: grayscale(1);
+}
+.sponsor {
+  right: 84px;
+}
+.turn {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.motto {
+  padding: 0 22px;
+  margin: 4px 22px 0 0;
+  color: var(--el-ink);
+  background: linear-gradient(90deg, var(--el-g0), var(--el-g2));
+  box-shadow: inset 0 1.5px 0 var(--el-volt);
+  font-size: 20px;
+  line-height: 34px;
+  transform: skewX(-15deg);
+}
+.motto > span {
+  display: block;
+  transform: skewX(15deg);
+}
+.ticker {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 44px;
+}
+.crawl {
+  position: absolute;
+  inset: 0 58px 0 62px;
+  font-size: 25px;
+  font-weight: 600;
+  font-stretch: 88%;
+  line-height: 45px;
+  text-transform: none;
+}
+
 /* How they come: the enamel shoots in from the left, up its slope; the word lands on it; the player rises; the plate is wiped on. */
 .falls {
   animation: falls 0.22s ease-out backwards;
 }
 .shoots {
   animation: shoots 0.42s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.meets {
+  animation: meets 0.42s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.strikes {
+  animation: strikes 0.34s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+  transform-origin: 958px 540px;
 }
 .lands {
   animation: lands 0.46s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
@@ -362,6 +567,21 @@
 @keyframes shoots {
   from {
     transform: translateX(-2300px);
+  }
+}
+@keyframes meets {
+  from {
+    transform: translateX(2300px);
+  }
+}
+@keyframes strikes {
+  0% {
+    opacity: 0;
+    transform: scale(2.2);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(0.94);
   }
 }
 @keyframes lands {

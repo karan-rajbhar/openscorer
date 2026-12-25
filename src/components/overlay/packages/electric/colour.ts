@@ -90,7 +90,7 @@ function enamel({ main: chosen, trim }: SideColours, own: OwnColours | null) {
   const t = lchOf(tint);
   const film = tint === main ? { hot, foot, deep } : { hot: tone(tint, 0.14, 1.05, toLight(t)), foot: tone(tint, -0.14, 1.03, toShade(t)), deep: tone(tint, -0.24, 1, toShade(t)) };
   const line = contrast(trim, "#0b1150") > 2 ? trim : dark ? main : WHITE;
-  const body = contrast(line, WHITE) < 1.6 ? (pale ? tint : glow) : line;
+  const body = contrast(line, WHITE) < 1.4 ? (pale ? tint : glow) : line;
   const ball = dark ? INK : edge;
   const dim = t.l < 0.3;
   const figure = dim ? "#04060a" : tone(tint, contrast(WHITE, tint) < 4.5 ? -0.48 : -0.3, 1, toShade(t) * 1.3);

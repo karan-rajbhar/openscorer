@@ -6,7 +6,7 @@ import { useState } from "react";
 import type { Match } from "~/lib/match-types";
 import { useBar, type Bar, type BarPlay } from "../shared/bar";
 import { avatarOf, type BatterNow } from "../shared/derive";
-import { inningsLabel } from "../shared/facts";
+import { inningsLabel, roundOf } from "../shared/facts";
 import { Fit, nameForms, teamForms } from "../shared/fit";
 import { scoreText, type MatchSide } from "../shared/marks";
 import type { OverlayElementProps } from "../types";
@@ -14,6 +14,7 @@ import { A0, B1, Bat, BatShape, EndCrests, Ends, FIGURES, FOOT, Gauge, GLASS, Ma
 import { el, paint } from "./colour";
 import { Corner } from "./corner";
 import styles from "./electric.module.css";
+import { Cup } from "./event-art";
 import { Facing } from "./facing";
 import { Info, useJust } from "./info-cell";
 import { Figures, Letters, On } from "./letters";
@@ -65,10 +66,33 @@ export function ScoreBar({ state, match, layout, sponsorLine }: OverlayElementPr
   if (layout === "compact") return <Corner bar={bar} innings={innings} />;
   return (
     <Letters className={styles.bar} style={{ top: layout === "top" ? 44 : 950 }} aria-label="Score">
+      {layout === "bottom" && <League state={state} />}
       {play && <InPlay bar={bar} play={play} framed={framed} match={match} innings={innings} top={layout === "top"} />}
       {facing && <Facing bar={bar} facing={facing} />}
       <EndCrests left={left} right={right} />
     </Letters>
+  );
+}
+
+/** Which match this is, small in the picture's upper left corner. */
+function League({ state }: { state: OverlayElementProps["scoreBug"]["state"] }) {
+  const [event, round] = [state.tournament_name?.trim(), roundOf(state)];
+  if (!event) return null;
+  return (
+    <span className={styles.league}>
+      <Cup size={76} />
+      <span className={styles.name} style={{ fontSize: Math.max(20, Math.min(24, 1130 / event.length)) }}>
+        {event}{" "}
+      </span>
+      {round && (
+        <>
+          <i data-slat="rule" />
+          <span className={styles.lab}>{round}</span>
+        </>
+      )}
+      <i data-slat="a" />
+      <i data-slat="b" />
+    </span>
   );
 }
 

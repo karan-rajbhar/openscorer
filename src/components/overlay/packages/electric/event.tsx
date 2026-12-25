@@ -7,7 +7,7 @@
  * behind them: they are a band over the bar.
  */
 
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties } from "react";
 import { cn } from "~/lib/utils";
 import type { TeamMark } from "../parts";
 import { Fit, nameForms, teamForms } from "../shared/fit";
@@ -17,9 +17,9 @@ import type { OverlayElementProps } from "../types";
 import { el, paint, type Paint } from "./colour";
 import { Crest } from "./crest";
 import styles from "./electric.module.css";
-import { Balls, climbed, Dash, Glint, Raised, Six, Splinters, Wicket } from "./event-art";
+import { Balls, Climb, climbed, Comes, Dash, Glint, Night, Raised, Six, Splinters, Wicket } from "./event-art";
 import { balanced, Letters, On } from "./letters";
-import { Art, at, Band, Enamel, Flare, Glass, Glow, Lean, Lit, Shadow, Slashes, Slat } from "./material";
+import { Art, at, Enamel, Flare, Glass, Glow, Lean, Lit, Shadow, Slashes, Slat } from "./material";
 import { Frame, RIM } from "./photo";
 import { CAP, Shout, sized, wordWidth } from "./shout";
 
@@ -28,15 +28,6 @@ const MID = 560;
 const x = (px: number, y: number) => at(px, y, MID);
 /** And in the band. */
 const STRIP_MID = 720;
-
-/** What climbs: its children's own right is up along the slope. */
-const Climb = ({ children }: { children: ReactNode }) => <div className={styles.climb}>{children}</div>;
-/** A piece of it that comes on its own, `ms` after the first. */
-const Comes = ({ how, ms = 0, children }: { how: "shoots" | "lands" | "wipes" | "rises"; ms?: number; children: ReactNode }) => (
-  <div className={cn(styles.layer, styles[how])} style={{ animationDelay: `${ms}ms` }}>
-    {children}
-  </div>
-);
 
 export function Event(props: OverlayElementProps["sting"]) {
   const moment = momentOf(props);
@@ -54,25 +45,6 @@ interface PictureProps extends Pick<OverlayElementProps["sting"], "kind" | "layo
   moment: Moment;
   /** There is a photo of whom it is about. */
   face: boolean;
-}
-
-/** The night over the whole ground. It ends where the bar is: that stays lit. */
-function Night({ layout, side }: Pick<PictureProps, "layout"> & { side: Paint }) {
-  const [from, to] = layout === "top" ? [200, 1300] : [-100, layout === "compact" ? 870 : 946];
-  const veil = (y: number, colour: string, opacity: number): [number, string, number] => [y / 1080, colour, opacity];
-  return (
-    <div className={cn(styles.layer, styles.falls)}>
-      <Art width={1920} height={1080}>
-        <Band x1={0} x2={1920} y1={0} y2={1080} stops={[veil(Math.max(0, from - 90), el("n0"), from > 0 ? 0 : 0.8), veil(Math.max(0, from), el("n0"), 0.8), veil(from + 420, el("n1"), 0.74), veil(to - 150, el("n0"), 0.84), veil(to - 60, el("n0"), 0.42), veil(to, el("n0"), 0)]} />
-        <Glow cx={1560} cy={from > 0 ? 660 : 330} rx={960} ry={from > 0 ? 480 : 560} stops={[[0, paint(side)("glow"), 0.34], [1, paint(side)("glow"), 0]]} />
-        <Lean mid={540}>
-          {([[120, 260, 0.13], [900, 130, 0.12], [1180, 420, 0.18], [1700, 60, 0.28], [1790, 8, 0.6], [330, 3, 0.45]] as const).map(([px, width, opacity]) => (
-            <Band key={px} x1={px} x2={px + width} y1={Math.max(-10, from - 40)} y2={to - 60} stops={[[0, el("beam"), from > 0 ? 0 : opacity], [0.14, el("beam"), opacity], [1, el("beam"), 0]]} />
-          ))}
-        </Lean>
-      </Art>
-    </div>
-  );
 }
 
 /** Below a bar that is on top the picture moves down, and beside the corner it is smaller. */
@@ -206,7 +178,7 @@ function Reached({ moment, kind, layout, face }: PictureProps) {
   const alone = !moment.side && !face;
   return (
     <>
-      <Night layout={layout} side={side} />
+      <Night clear={layout} lights={[[side, 1560, 330]]} />
       <div className={styles.layer} style={PLACE[layout]}>
         <Climb>
           <Comes how="shoots">
@@ -264,7 +236,7 @@ function Out({ moment, layout, face }: PictureProps) {
   const c = paint(side);
   return (
     <>
-      <Night layout={layout} side={side} />
+      <Night clear={layout} lights={[[side, 1560, 330]]} />
       <div className={styles.layer} style={PLACE[layout]}>
         <Climb>
           <Comes how="shoots">
