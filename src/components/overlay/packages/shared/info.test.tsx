@@ -53,7 +53,7 @@ describe("what takes turns", () => {
     expect(infoTurns(first.state, first.match)).toEqual([]);
     const chase = galleryMatch("live", "bare");
     expect(said(infoTurns(chase.state, chase.match))).toEqual({
-      rates: ["Target 157", "Needed 8.40"],
+      rates: ["Target 157", "Needed 7.85"],
       first: ["BLU 156/5 (20)"],
     });
   });
