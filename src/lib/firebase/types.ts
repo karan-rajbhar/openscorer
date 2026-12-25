@@ -872,6 +872,8 @@ export interface LiveEvent {
   number: number | null;
   /** over_end: its bowler's figures in the innings (absent on older rows). */
   bowling?: { wickets: number; runs: number; balls: number };
+  /** over_end: its balls, as in `this_over_balls` (absent on older rows). */
+  over?: string;
   /** A batter's: their fours and sixes in the innings, this ball's too (absent on older rows, as is `out`). */
   fours?: number;
   sixes?: number;

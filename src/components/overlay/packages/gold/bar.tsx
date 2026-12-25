@@ -45,6 +45,7 @@ export function ScoreBug(props: OverlayElementProps["scoreBug"]) {
   if (props.layout === "compact") return <Corner {...bar} fallen={fallen} />;
   const { left, right, play, facing, line } = bar;
   const place = play ? LINE : { ...LINE, from: PLATE.left + 1, cut: null };
+  const over = play && overOf(play);
   return (
     <Root label="Score" className={cn(props.layout === "top" && css.onTop)}>
       <div className={cn(css.half, css.leftHalf)}>
@@ -56,14 +57,14 @@ export function ScoreBug(props: OverlayElementProps["scoreBug"]) {
       <div className={cn(css.half, css.rightHalf)}>
         <div className={css.wing}>
           <Wing side={right.no} at="right" rows={!!play?.bowler} />
-          {play ? <Bowling play={play} side={right} /> : <Facing side={right} score={facing!.right} at="right" />}
+          {over ? <Bowling bowler={play!.bowler} over={over} side={right} /> : <Facing side={right} score={facing!.right} at="right" />}
         </div>
       </div>
       {play && <Marks {...play} />}
       <div className={css.plate}>
         <Plate side={play ? left.no : null} />
         {play ? <Score play={play} left={left} right={right} /> : <Middle text={facing!.middle} />}
-        <Strip line={line && play?.target ? withoutTarget(line) : line} place={place} />
+        <Strip line={line && over?.beside?.label === "Target" ? withoutTarget(line) : line} place={place} />
         {play && (
           <OnMore count={play.wickets}>
             <Fallen {...fallen} place={place} />
@@ -244,12 +245,18 @@ const Strike = ({ down }: { down: number }) => (
   </div>
 );
 
-function Bowling({ play, side }: { play: BarPlay; side: MatchSide }) {
-  const { bowler, target } = play;
-  if (!bowler) return <Facing side={side} score={null} at="right" />;
+/** The balls of the over, and what stands beside them; a long over takes that room too. */
+function overOf({ bowler, balls, toCome, target }: BarPlay) {
+  const tray = (room: number) => ({ balls, toCome, ...trayOf(balls, toCome, { room, size: 29, least: 26, gap: 5, letter: 0.34 }) });
+  const short = tray(214);
+  if (!bowler || balls.length + toCome > 7 || short.shown.length < balls.length) return { ...tray(351), beside: null };
   const beside = target ? { label: "Target", value: String(target) } : bowler.economy ? { label: "Econ", value: bowler.economy } : null;
-  // A long over takes the room of what stands beside it.
-  const long = play.balls.length + play.toCome > 7;
+  return { ...short, beside };
+}
+
+function Bowling({ bowler, over, side }: { bowler: BarPlay["bowler"]; over: ReturnType<typeof overOf>; side: MatchSide }) {
+  if (!bowler) return <Facing side={side} score={null} at="right" />;
+  const { beside } = over;
   return (
     <>
       <Swap id={bowler.id ?? bowler.name} value={bowler} by="slide">
@@ -261,8 +268,8 @@ function Bowling({ play, side }: { play: BarPlay; side: MatchSide }) {
           </At>
         )}
       </Swap>
-      <Over balls={play.balls} toCome={play.toCome} room={long ? 351 : 206} />
-      {beside && !long && (
+      <Over {...over} />
+      {beside && (
         <At x={1594} y={ROWS[1]} to="end" className={css.beside}>
           {beside.label} <b>{beside.value}</b>
         </At>
@@ -271,8 +278,7 @@ function Bowling({ play, side }: { play: BarPlay; side: MatchSide }) {
   );
 }
 
-function Over({ balls, toCome, room }: { balls: OverBall[]; toCome: number; room: number }) {
-  const { shown, size } = trayOf(balls, toCome, { room, size: 29, least: 26, gap: 5, letter: 0.34 });
+function Over({ balls, shown, size, toCome }: { balls: OverBall[]; shown: OverBall[]; size: number; toCome: number }) {
   return (
     <div className={css.over}>
       {shown.map((b, i) => (

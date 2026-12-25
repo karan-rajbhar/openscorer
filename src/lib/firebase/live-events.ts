@@ -10,7 +10,7 @@
  * none, so an undone ball never fires anything.
  */
 
-import { isWicketFall } from "../cricket";
+import { deliveryLabel, isWicketFall } from "../cricket";
 import { battingRowsOf, bowlingRowsOf } from "./scorecard";
 import { NON_BOWLER_DISMISSALS } from "./scoring/recompute";
 import type {
@@ -236,6 +236,7 @@ function overEndEvent(d: DeliveryContext, nameOf: NameOf): LiveEvent[] {
         ),
         wickets: shown.filter(isWicketFall).length,
       }),
+      over: shown.map(deliveryLabel).join(" "),
       ...(bowler && {
         bowling: {
           wickets: bowler.wickets_taken ?? 0,

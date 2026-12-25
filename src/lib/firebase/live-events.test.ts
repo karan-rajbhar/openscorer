@@ -220,8 +220,9 @@ describe("live_state.events on the delivery path", () => {
       runs: 4,
       wickets: 0,
       player_id: "b1",
-      // The row names no bowler until the next one is picked.
+      // The row names no bowler until the next one is picked, and forgets the over's balls.
       bowling: { wickets: 0, runs: 4, balls: 6 },
+      over: "0 0 0 0 0 4",
     });
     expect(byType(live().events, "innings_end")).toMatchObject({
       number: 1,
