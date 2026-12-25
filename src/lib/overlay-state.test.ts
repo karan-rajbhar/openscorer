@@ -20,15 +20,15 @@ const NOW = 1_700_000_000_000;
 
 describe("overlayPatchOf", () => {
   it("keeps what stays on air in the scene, field by field", () => {
-    expect(overlayPatchOf({ type: "SET_THEME", theme: "light" }, NOW)).toEqual({
-      scene: { theme: "light" },
-    });
+    expect(
+      overlayPatchOf({ type: "SET_THEME", theme: "summer-bash" }, NOW),
+    ).toEqual({ scene: { theme: "summer-bash" } });
     expect(
       overlayPatchOf({ type: "SET_BROADCAST_VIEW", broadcastView: null }, NOW),
     ).toEqual({ scene: { view: null }, cleared: { view: NOW } });
     expect(
       overlayPatchOf({ type: "SHOW_CARD", card: "scorecard" }, NOW),
-    ).toEqual({ scene: { card: "scorecard" } });
+    ).toMatchObject({ scene: { card: "scorecard" } });
     expect(
       overlayPatchOf(
         { type: "TOGGLE_TICKER", visible: true, tickerText: " Next: Sat " },
@@ -38,11 +38,15 @@ describe("overlayPatchOf", () => {
   });
 
   it("maps old theme ids to the current themes", () => {
-    expect(
-      overlayPatchOf({ type: "SET_THEME", theme: "starsports" }, NOW),
-    ).toEqual({
-      scene: { theme: "standard" },
-    });
+    for (const [old, now] of [
+      ["starsports", "franchise-night"],
+      ["light", "world-event"],
+      ["volt", "summer-bash"],
+    ]) {
+      expect(overlayPatchOf({ type: "SET_THEME", theme: old }, NOW)).toEqual({
+        scene: { theme: now },
+      });
+    }
   });
 
   it("turns an event card into a cue stamped with the server's time", () => {
@@ -100,9 +104,12 @@ describe("overlayPatchOf", () => {
       cleared: { strap: NOW },
     });
     // Another view on air is not a take off.
-    expect(
-      overlayPatchOf({ type: "SET_BROADCAST_VIEW", broadcastView: "14" }, NOW),
-    ).toEqual({ scene: { view: "14", card: "none" } });
+    const next = overlayPatchOf(
+      { type: "SET_BROADCAST_VIEW", broadcastView: "14" },
+      NOW,
+    );
+    expect(next).toMatchObject({ scene: { view: "14", card: "none" } });
+    expect(next).not.toHaveProperty("cleared");
     let doc = applyOverlayPatch(
       null,
       overlayPatchOf({ type: "HIDE_CARD" }, NOW)!,
@@ -165,7 +172,7 @@ describe("the stored state", () => {
   it("is what applying each command gives, and survives a read back", () => {
     let doc: OverlayStateDoc | null = null;
     const commands = [
-      { type: "SET_THEME", theme: "custom", id: "a" },
+      { type: "SET_THEME", theme: "world-event", id: "a" },
       { type: "SET_LAYOUT", layout: "top", id: "b" },
       { type: "SHOW_CARD", card: "toss", id: "c" },
       { type: "TRIGGER_STING", stingType: "wicket", id: "d" },
@@ -176,7 +183,7 @@ describe("the stored state", () => {
     expect(doc).toMatchObject({
       version: 4,
       last_command_id: "d",
-      scene: { theme: "custom", layout: "top", card: "toss" },
+      scene: { theme: "world-event", layout: "top", card: "toss" },
       cue: { id: "d", kind: "wicket", at: NOW },
     });
     expect(parseOverlayState(JSON.parse(JSON.stringify(doc)))).toEqual(doc);
@@ -188,7 +195,11 @@ describe("the stored state", () => {
       scene: { theme: "volt", layout: "diagonal", card: "toss", sponsors: "x" },
       cue: { id: "x", kind: "dance", at: 1 },
     });
-    expect(parsed?.scene).toEqual({ theme: "standard", card: "toss" });
+    expect(parsed?.scene).toEqual({
+      theme: "summer-bash",
+      card: "toss",
+      view: null,
+    });
     expect(parsed?.cue).toBeNull();
     expect(parseOverlayState(null)).toBeNull();
   });
@@ -218,25 +229,128 @@ describe("sponsorsFromLines", () => {
 describe("sceneOf", () => {
   it("starts from the defaults and the link, and the control room wins", () => {
     expect(sceneOf({}, null)).toMatchObject({
-      theme: "standard",
+      theme: "franchise-night",
+      colours: null,
       layout: "bottom",
       view: null,
       showBug: true,
       sound: false,
     });
-    // Every old theme was a dark bar: Standard.
+    // An old link names a look that is gone: the one nearest to it.
     expect(
       sceneOf({ layout: "compact", theme: "minimal" }, null),
     ).toMatchObject({
       layout: "compact",
-      theme: "standard",
+      theme: "world-event",
     });
-    expect(sceneOf({ theme: "light" }, null).theme).toBe("light");
-    // The old graphics-suite link shows the suite's scorebar.
-    expect(sceneOf({ layout: "broadcast" }, null).view).toBe("1");
+    // The old graphics-suite link: the score bar, as every link starts.
+    expect(sceneOf({ layout: "broadcast" }, null)).toEqual(sceneOf({}, null));
     expect(sceneOf({ layout: "compact" }, { layout: "top" }).layout).toBe(
       "top",
     );
+  });
+});
+
+describe("one graphic at a time", () => {
+  it("takes a view off for a card and a card off for a view", () => {
+    let doc: OverlayStateDoc | null = null;
+    const put = (cmd: Parameters<typeof overlayPatchOf>[0]) => {
+      doc = applyOverlayPatch(doc, overlayPatchOf(cmd, NOW)!, null, NOW);
+      return doc.scene;
+    };
+    expect(
+      put({ type: "SET_BROADCAST_VIEW", broadcastView: "22" }),
+    ).toMatchObject({ view: "22", card: "none" });
+    expect(put({ type: "SHOW_CARD", card: "toss" })).toMatchObject({
+      view: null,
+      card: "toss",
+    });
+    expect(
+      put({ type: "SET_BROADCAST_VIEW", broadcastView: "46" }),
+    ).toMatchObject({ view: "46", card: "none" });
+  });
+
+  it("shows the card where both were stored before that was so", () => {
+    expect(
+      parseOverlayState({ scene: { view: "22", card: "toss" } })?.scene,
+    ).toEqual({ view: null, card: "toss" });
+    expect(
+      parseOverlayState({ scene: { view: "22", card: "none" } })?.scene,
+    ).toEqual({ view: "22", card: "none" });
+  });
+});
+
+describe("the producer's own colours", () => {
+  const colours = { primary: "#0f4c81", accent: "#FFB020" };
+
+  it("sets them, and takes them off again", () => {
+    expect(overlayPatchOf({ type: "SET_COLOURS", colours }, NOW)).toEqual({
+      scene: { colours },
+    });
+    expect(overlayPatchOf({ type: "SET_COLOURS", colours: null }, NOW)).toEqual(
+      { scene: { colours: null } },
+    );
+  });
+
+  it("takes the command of an app from before the three looks", () => {
+    expect(
+      overlayPatchOf({ type: "SET_CUSTOM_COLORS", customColors: colours }, NOW),
+    ).toEqual({ scene: { colours } });
+  });
+
+  it.each([
+    ["no colours", undefined],
+    ["one colour", { primary: "#0f4c81" }],
+    ["a colour's name", { primary: "red", accent: "#ffb020" }],
+    ["a short colour", { primary: "#0f4c81", accent: "#fb0" }],
+    ["more than a colour", { primary: "#0f4c81;x:url(//a)", accent: "#ffb020" }],
+    ["a list", { primary: ["#0f4c81"], accent: ["#ffb020"] }],
+  ])("refuses %s", (_what, given) => {
+    const sent = given as never;
+    expect(
+      overlayPatchOf({ type: "SET_COLOURS", colours: sent }, NOW),
+    ).toBeNull();
+    expect(
+      overlayPatchOf({ type: "SET_CUSTOM_COLORS", customColors: sent }, NOW),
+    ).toBeNull();
+    // Stored all the same, it is as if there were none.
+    expect(parseOverlayState({ scene: { colours: sent } })?.scene).toEqual({});
+  });
+
+  it("keeps only the two colours, and keeps them when the look changes", () => {
+    const patch = overlayPatchOf(
+      { type: "SET_COLOURS", colours: { ...colours, more: "x" } as never },
+      NOW,
+    )!;
+    let doc = applyOverlayPatch(null, patch, "c", NOW);
+    doc = applyOverlayPatch(
+      doc,
+      overlayPatchOf({ type: "SET_THEME", theme: "world-event" }, NOW)!,
+      "t",
+      NOW,
+    );
+    const read = parseOverlayState(JSON.parse(JSON.stringify(doc)))!;
+    expect(read.scene).toEqual({ colours, theme: "world-event" });
+    expect(sceneOf({ theme: "summer-bash" }, read.scene)).toMatchObject({
+      colours,
+      theme: "world-event",
+    });
+  });
+
+  it("goes on with the two colours of the former look Custom", () => {
+    const stored = { theme: "custom", customColors: colours };
+    expect(parseOverlayState({ scene: stored })?.scene).toEqual({
+      theme: "franchise-night",
+      colours,
+    });
+    // Its colours were kept beside every other look, and not drawn there.
+    expect(
+      parseOverlayState({ scene: { ...stored, theme: "light" } })?.scene,
+    ).toEqual({ theme: "world-event" });
+    // Taken off since.
+    expect(
+      parseOverlayState({ scene: { ...stored, colours: null } })?.scene.colours,
+    ).toBeNull();
   });
 });
 
@@ -334,7 +448,7 @@ describe("replays, holds and snapshots", () => {
   it("takes the new graphics' views, straps and message forms", () => {
     expect(
       overlayPatchOf({ type: "SET_BROADCAST_VIEW", broadcastView: "42" }, NOW),
-    ).toEqual({ scene: { view: "42", card: "none" } });
+    ).toMatchObject({ scene: { view: "42" } });
     const patch = overlayPatchOf(
       {
         type: "SHOW_STRAP",

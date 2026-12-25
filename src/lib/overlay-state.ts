@@ -343,9 +343,12 @@ export function sponsorsFromLines(
   return out;
 }
 
+const isHex = (v: unknown): v is string =>
+  typeof v === "string" && HEX.test(v);
+
 function coloursOf(v: unknown): OwnColours | undefined {
   const c = v as OwnColours | null | undefined;
-  return c && HEX.test(c.primary) && HEX.test(c.accent)
+  return isHex(c?.primary) && isHex(c?.accent)
     ? { primary: c.primary, accent: c.accent }
     : undefined;
 }

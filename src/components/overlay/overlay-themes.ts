@@ -37,13 +37,13 @@ export const DEFAULT_OVERLAY_THEME = "franchise-night";
  * Looks there were once: links in OBS and stored settings still name them,
  * and each is drawn in the look nearest to it. Any other id: the default.
  */
-export const FORMER_THEMES: Readonly<Record<string, string>> = {
-  light: "world-event",
-  minimal: "world-event",
-  "hundred-ball": "summer-bash",
-  thehundred: "summer-bash",
-  volt: "summer-bash",
-};
+export const FORMER_THEMES: ReadonlyMap<string, string> = new Map([
+  ["light", "world-event"],
+  ["minimal", "world-event"],
+  ["hundred-ball", "summer-bash"],
+  ["thehundred", "summer-bash"],
+  ["volt", "summer-bash"],
+]);
 
 /**
  * A look's id from a URL, a command or storage (today's, a former one or
@@ -52,7 +52,7 @@ export const FORMER_THEMES: Readonly<Record<string, string>> = {
 export function resolveOverlayTheme(id: string | null | undefined): string {
   const key = id?.trim().toLowerCase() ?? "";
   if (isPackageId(key)) return key;
-  return FORMER_THEMES[key] ?? DEFAULT_OVERLAY_THEME;
+  return FORMER_THEMES.get(key) ?? DEFAULT_OVERLAY_THEME;
 }
 
 /** The same for an auction's big screen, which starts in the app's own navy. */
