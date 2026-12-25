@@ -121,7 +121,7 @@ describe("the scorers of a tournament", () => {
     expect(await scorersOf(made.data!.id as string)).toEqual(["org", "mina"]);
 
     // All but the one that was played.
-    await ds.delete("matches", (await matchesOf("cup")).map((m) => m.id));
+    for (const { id } of await matchesOf("cup")) await ds.delete("matches", id);
     expect(await generateTournamentFixtures("cup", START)).toMatchObject({ success: true });
     expect((await matchesOf("cup")).map((m) => m.match_admins)).toEqual(Array(5).fill(["org", "mina"]));
 

@@ -65,7 +65,7 @@ const store = (tables = seed()) => {
   return Object.assign(ds, { firestore: serializableFirestore(ds) });
 };
 
-const listOf = async (ds: DataSource) => (await ds.getById("tournaments", "cup"))?.scorer_ids ?? [];
+const listOf = async (ds: DataSource) => ((await ds.getById("tournaments", "cup"))?.scorer_ids ?? []) as string[];
 const scorersOf = async (ds: DataSource) =>
   Object.fromEntries((await ds.query("matches", [])).map((m) => [m.id, m.match_admins]));
 

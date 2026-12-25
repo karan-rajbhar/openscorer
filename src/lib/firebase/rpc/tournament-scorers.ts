@@ -25,7 +25,7 @@ export const ORGANISERS_ONLY = "Only the tournament's organisers can change who 
 /** Matches changed in one go. A ball of one that is being played waits for it. */
 const PORTION = 20;
 
-const isOver = (match: { status?: unknown }) => FINISHED_STATUSES.includes(String(match.status));
+const isOver = (status: unknown) => FINISHED_STATUSES.includes(String(status));
 
 /**
  * Makes matches of a tournament agree with its list as it is then, about
@@ -48,7 +48,7 @@ async function followScorerList(
       ]);
       const list = tournament?.scorer_ids ?? [];
       return matches.filter((match) => {
-        if (isOver(match) || match.tournament_id !== tournamentId) return false;
+        if (isOver(match.status) || match.tournament_id !== tournamentId) return false;
         const now = match.match_admins ?? [];
         const others = people.filter((id) => id !== match.created_by);
         const come = others.filter((id) => list.includes(id) && !now.includes(id));
@@ -115,7 +115,7 @@ export async function changeTournamentScorer(
   const matches = await ds.query("matches", [
     { field: "tournament_id", op: "==", value: tournamentId },
   ]);
-  const open = matches.filter((m) => !isOver(m)).map((m) => m.id);
+  const open = matches.filter((m) => !isOver(m.status)).map((m) => m.id);
   return { already, matches: await followScorerList(ds, tournamentId, open, [userId]) };
 }
 

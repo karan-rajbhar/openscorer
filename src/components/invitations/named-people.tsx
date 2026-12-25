@@ -38,7 +38,10 @@ interface NamedPeopleProps {
     invite: (
       email: string,
       of: string,
-    ) => Promise<{ error: string } | { message: string; shareEmail: string | null }>;
+    ) => Promise<
+      | { error: string }
+      | { error?: undefined; message: string; shareEmail: string | null }
+    >;
     takeBack: (invitationId: string, of: string) => Promise<Failed>;
   };
   /** What somebody can do from now on, after their name. */
@@ -147,7 +150,7 @@ export function NamedPeople({
     e.preventDefault();
     setShareText(null);
     const res = await send(text, actions.invite(text, of));
-    if (!res || "error" in res) return;
+    if (!res || res.error !== undefined) return;
     toast.success(res.message);
     if (res.shareEmail) setShareText(message(inviter, res.shareEmail));
     setTyped("");
