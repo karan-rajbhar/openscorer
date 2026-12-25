@@ -1,9 +1,10 @@
 /**
- * The stream's director. Three places, and at most one graphic in each: the
- * event card, the lower third, and the full picture, which never stands beside
- * a lower third. In them, the producer's own first (`by-hand.ts`), then the
- * moments of the match one after another (`autoGraphics`), and between those
- * the turns of the show (`turns.ts`).
+ * The stream's director. One graphic at a time: an event card, a full picture
+ * or a lower third. An event card always goes up, and what had come by itself
+ * is over with it; the producer's own comes back after it. For the other two,
+ * the producer's own first (`by-hand.ts`), then the moments of the match one
+ * after another (`autoGraphics`), and between those the turns of the show
+ * (`turns.ts`).
  *
  * Pure: {@link runShow} is told what there is and the server's time, and says
  * what is on air and when it has to be asked again. What it needs to know of
@@ -41,6 +42,8 @@ const SEEN_MS = 4_000;
 const EARLY_MS = 1_000;
 /** A full card is named so long before it comes: what it shows has to be read. */
 const SOON_MS = 20_000;
+/** With less than this left after an event card the producer's own is over too. */
+const BACK_MS = 3_000;
 
 /** The most telling first. */
 const TELLING: readonly StingKind[] = [
@@ -84,6 +87,8 @@ export interface ShowMemory {
   lines: WaitingLine[];
   /** On air. `rule` null: the producer's own event card. */
   sting: { sting: ActiveEventSting; rule: AutoRuleId | null; until: number } | null;
+  /** When the latest event card is over, or was. */
+  clear: number;
   third: Turn | null;
   full: Turn | null;
   /** The last turn of the show that went up: it does not come back. */
@@ -97,7 +102,7 @@ export interface ShowOnAir {
   view: BroadcastViewId | null;
   /** What of it came by itself, by which rule, and when it goes (server time, ms). */
   automatic: Array<{ lane: "sting" | "third" | "full"; rule: AutoRuleId; until: number }>;
-  /** The full card that comes by itself next, a little before it does. */
+  /** The card that comes next, a little before it does: by itself, or the producer's own after an event card. */
   soon: { view: BroadcastViewId | null; card: PresentationCardType } | null;
 }
 
@@ -119,7 +124,7 @@ export const NOTHING_ON_AIR: ShowOnAir = { sting: null, strap: null, card: "none
 export function runShow(before: ShowMemory | null, input: ShowInput, now: number): ShowStep {
   const { state, doc } = input;
   const show: ShowMemory = {
-    ...(before ?? { ...nothing(), played: null, turn: null }),
+    ...(before ?? { ...nothing(), clear: -Infinity, played: null, turn: null }),
     state,
     planned: !!state.updated_at && input.snapshots !== undefined,
     cleared: doc?.cleared ?? {},
@@ -130,6 +135,7 @@ export function runShow(before: ShowMemory | null, input: ShowInput, now: number
   if (sceneOf({}, doc?.scene).hold !== null) {
     // While the score is held nothing plays, and nothing is kept for afterwards.
     Object.assign(show, nothing());
+    endCard(show, now);
   } else {
     if (before) takeOff(show, before.cleared);
     dropWhatIsOff(show, input);
@@ -227,7 +233,7 @@ function playCue(show: ShowMemory, before: ShowMemory | null, { state, doc, dela
     show.played = cue;
     if (show.sting?.sting.type !== cue.kind) {
       const sting = stingFor(cue.kind, state, cue.id);
-      show.sting = { sting, rule: null, until: now + sting.durationMs };
+      putUpCard(show, sting, null, now + sting.durationMs);
     }
   }
   const { played } = show;
@@ -239,16 +245,31 @@ function playCue(show: ShowMemory, before: ShowMemory | null, { state, doc, dela
 
 // ---- who has which place ---------------------------------------------------------
 
+/** What had come by itself is over with an event card. */
+function putUpCard(show: ShowMemory, sting: ActiveEventSting, rule: AutoRuleId | null, until: number) {
+  Object.assign(show, { sting: { sting, rule, until }, clear: until, third: null, full: null });
+}
+
+/** At its end, or taken off before that. */
+function endCard(show: ShowMemory, now: number) {
+  show.sting = null;
+  show.clear = Math.min(show.clear, now);
+}
+
+/** What the producer has up; under an event card what comes back of it. */
+const handAt = ({ clear }: ShowMemory, input: ShowInput, now: number) => byHandAt(input, Math.max(now, clear + BACK_MS));
+
 /** `join`: the page has just come, and a turn that is on goes on here. */
 function goOn(show: ShowMemory, plan: Turn[], input: ShowInput, now: number, join: boolean) {
-  const hand = byHandAt(input, now);
-  const byHand = !!hand.full || !!hand.third;
+  if (!show.sting || now >= show.sting.until) endCard(show, now);
   const due = plan.find((turn) => turn.from <= now && now < turn.until);
+  const hand = handAt(show, input, now);
+  const byHand = !!hand.full || !!hand.third;
 
   leave(show, due, input, now, byHand);
   if (!show.sting && show.cards.length) {
     const [{ sting, rule, ms }, ...rest] = show.cards as [WaitingCard, ...WaitingCard[]];
-    show.sting = { sting, rule, until: now + ms };
+    putUpCard(show, sting, rule, now + ms);
     show.cards = rest;
   }
   // Nothing begins under an event card.
@@ -264,8 +285,7 @@ function goOn(show: ShowMemory, plan: Turn[], input: ShowInput, now: number, joi
 
 /** Off goes what has had its time, or its reason. */
 function leave(show: ShowMemory, due: Turn | undefined, input: ShowInput, now: number, byHand: boolean) {
-  const { sting, third, full } = show;
-  if (sting && now >= sting.until) show.sting = null;
+  const { third, full } = show;
   // A line that is up finishes, whatever the plan is by then.
   if (third && (byHand || now >= third.until || !hasData(third.put, input))) show.third = null;
   if (full && full.rule !== "toss") show.full = due?.id === full.id ? due : null;
@@ -304,22 +324,27 @@ const pictureOf = (put: Put | null | undefined) => ({
   view: put?.kind === "view" ? put.view : null,
 });
 
-function onAirOf({ sting, third, full, turn }: ShowMemory, input: ShowInput, now: number, plan: Turn[]): ShowOnAir {
-  const hand = byHandAt(input, now);
-  const picture = hand.full ?? full?.put;
-  const line = picture ? undefined : (hand.third ?? third?.put);
+function onAirOf(show: ShowMemory, input: ShowInput, now: number, plan: Turn[]): ShowOnAir {
+  const { sting, third, full, turn } = show;
+  const hand = handAt(show, input, now);
+  // An event card has the picture to itself.
+  const put = sting ? null : (hand.full ?? full?.put ?? hand.third ?? third?.put);
   const automatic: ShowOnAir["automatic"] = [];
   if (sting?.rule) automatic.push({ lane: "sting", rule: sting.rule, until: sting.until });
   if (third) automatic.push({ lane: "third", rule: third.rule, until: third.until });
   if (full) automatic.push({ lane: "full", rule: full.rule, until: full.until });
-  const soon = plan.find((t) => !isThird(t.put) && t.id !== turn && now < t.until && t.from <= now + SOON_MS);
+  const back = sting && (hand.full ?? hand.third);
+  const soon =
+    back && back.kind !== "strap"
+      ? back
+      : plan.find((t) => !isThird(t.put) && t.id !== turn && now < t.until && t.from <= now + SOON_MS)?.put;
   return {
     sting: sting?.sting ?? null,
     // Another id is another line, though its words are the same.
-    strap: line?.kind !== "strap" ? null : third ? { ...line.strap, id: third.id } : line.strap,
-    ...pictureOf(picture ?? line),
+    strap: put?.kind !== "strap" ? null : third ? { ...put.strap, id: third.id } : put.strap,
+    ...pictureOf(put),
     automatic,
-    soon: soon ? pictureOf(soon.put) : null,
+    soon: soon ? pictureOf(soon) : null,
   };
 }
 

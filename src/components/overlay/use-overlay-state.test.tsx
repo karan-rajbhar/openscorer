@@ -142,8 +142,9 @@ describe("the graphics on air", () => {
   it("go on this page alone with Escape, the producer's too, and the next ones come", () => {
     const stream = page();
     stream.send({ type: "SHOW_STRAP", strap: { id: "p1", type: "custom", title: "Tea", durationMs: 8 * S } });
+    expect(stream.now.strap).toMatchObject({ title: "Tea" });
     stream.set({ state: ball([ev("four"), ev("free_hit")]) });
-    expect(stream.now).toMatchObject({ sting: { type: "four" }, strap: { title: "Tea" } });
+    expect(stream.now).toMatchObject({ sting: { type: "four" }, strap: null });
     act(() => stream.now.dismiss());
     expect(stream.now).toMatchObject({ sting: null, strap: null });
     tick(5 * S);

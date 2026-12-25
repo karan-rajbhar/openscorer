@@ -10,7 +10,10 @@
  * - `cue`: the latest one-off event card (`{ id, kind, at }`);
  * - `cleared`: when a layer was last taken off (Clear, Take off, Back to
  *   score bug), so the overlay also takes off the graphic it put up there
- *   by itself;
+ *   by itself, and `rest`, when that was twice in a row: then nothing comes
+ *   by itself until the match goes on;
+ * - `snapshots`: the tournament's table, leaders and players' figures as a
+ *   control room sent them, until the overlay has read them itself;
  * - `version`, `last_command_id`, `at`: every command bumps the version and
  *   names the control room's id for it (its confirmation that the command
  *   went on air), `at` being the server time of that write.
