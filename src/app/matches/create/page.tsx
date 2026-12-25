@@ -199,8 +199,11 @@ function MatchSetupForm({
         (t) => !created.has(t.id),
       ),
     ]).map((t) => {
-      const added = addedPlayers[t.id];
-      if (!added) return t;
+      // Read again meanwhile, the team has them itself.
+      const added = addedPlayers[t.id]?.filter(
+        (id) => !t.player_ids?.includes(id),
+      );
+      if (!added?.length) return t;
       return {
         ...t,
         player_count: (t.player_count ?? 0) + added.length,

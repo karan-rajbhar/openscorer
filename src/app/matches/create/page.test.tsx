@@ -338,7 +338,7 @@ describe("New match form", () => {
       data: { user_id: "p1", full_name: "Ravi" },
       error: null,
     } as never);
-    render(<CreateMatchPage />);
+    const { rerender } = render(<CreateMatchPage />);
     chooseTeam(/opponent/i, "Hawks");
     fireEvent.click(screen.getByRole("button", { name: "Add players to Hawks" }));
     const input = screen.getByLabelText("Add a player to Hawks");
@@ -347,9 +347,14 @@ describe("New match form", () => {
     await waitFor(() =>
       expect(createPlayerQuick).toHaveBeenCalledWith("t3", "Ravi"),
     );
-    expect(await screen.findByText(/Added: Ravi/)).toHaveTextContent(
-      "1 player in the squad",
+    const added = await screen.findByText(/Added: Ravi/);
+    expect(added).toHaveTextContent("1 player in the squad");
+    // The teams are read again, as after one is made here: Ravi is in its own list now.
+    wizard.teams = TEAMS.map((t) =>
+      t.id === "t3" ? { ...t, player_count: 1, player_ids: ["p1"] } : t,
     );
+    rerender(<CreateMatchPage />);
+    expect(added).toHaveTextContent("1 player in the squad");
   });
 
   it("schedules for later only once a date is set", async () => {
