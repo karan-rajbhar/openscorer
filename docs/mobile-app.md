@@ -205,6 +205,10 @@ Two parts the club and tournament pages share.
 - "Full scorecard" opens that innings from its start. The page is made anew for it (`key`): `TabbedPage` stays where it was scrolled to when its tab is changed from outside.
 - Head to head reads every match of both sides: at once before the start, later only when it is tapped.
 
+**Scorecard** (`scorecard.tsx`): one innings at a time, as on paper, with captain and keeper marked "(c)" and "(wk)" as in the squad.
+
+- A tap on a bowler opens a line below them (`bowler-line.tsx`): "14 dots, 3 fours, 1 six, 2 wides, 0 no-balls", and the way to their page. The ball log is read only then. Where it is not there, or some of their balls are not in it, the line leaves that out: no 0 that nobody counted.
+
 **Balls** (`balls.tsx`): every ball in words, the latest on top. The words are the site's (`src/lib/ball-words.ts`).
 
 - While somebody reads further down, a new ball waits until the top is in sight again. It would push away the line they are reading.

@@ -1,5 +1,5 @@
 import { CircleDot } from "lucide-react-native";
-import type { ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { Crest } from "@/ui/avatar";
 import { Bat } from "@/ui/bat";
@@ -10,7 +10,7 @@ import { T, type TProps } from "@/ui/text";
 import { alpha, TOUCH, useColors } from "@/ui/theme";
 import type { ReportInnings } from "~/lib/match-report";
 import type { Match } from "~/lib/match-types";
-import { batterSaid, bowlerSaid, inningsSaid, paceOf, type BatterRow, type BowlerRow } from "./innings-card";
+import { batterSaid, bowlerSaid, inningsSaid, paceOf, type BatterRow, type BowlerRow, type Role } from "./innings-card";
 import { plainOvers } from "./match-words";
 
 /**
@@ -56,30 +56,33 @@ function Heads({ title, of }: { title: string; of: readonly string[] }) {
 }
 
 interface PlayerRowProps {
-  id: string | null; name: string; said: string; figures: readonly (string | number)[];
+  id: string | null; name: string; role?: Role; said: string; figures: readonly (string | number)[];
   /** The column that counts, and whether it is something to be proud of. */
   main: number; good: boolean;
   /** Beside the name, and below it. */
   lead?: ReactNode; under?: ReactNode;
   quiet?: boolean;
+  /** A tap opens something below, and does not lead to the player. */
+  opens?: { open: boolean; onPress: () => void };
 }
 
-function PlayerRow({ id, name, said, figures, main, good, lead, under, quiet = false }: PlayerRowProps) {
+function PlayerRow({ id, name, role, said, figures, main, good, lead, under, quiet = false, opens }: PlayerRowProps) {
   const { line, below } = useLines();
-  return (
-    <ToPlayer id={id} said={said}>
-      <View style={[line, { paddingVertical: 8 }, below && { flexDirection: "column", alignItems: "stretch", gap: 6 }]}>
-        <View style={[{ flexDirection: "row", alignItems: "center", gap: 4 }, !below && { flex: 1 }]}>
-          {lead}
-          <View style={{ flex: 1 }}>
-            <T v="label" c={quiet ? "muted" : "foreground"} numberOfLines={2}>{name}</T>
-            {under}
-          </View>
+  const row = (
+    <View style={[line, { paddingVertical: 8 }, below && { flexDirection: "column", alignItems: "stretch", gap: 6 }]}>
+      <View style={[{ flexDirection: "row", alignItems: "center", gap: 4 }, !below && { flex: 1 }]}>
+        {lead}
+        <View style={{ flex: 1 }}>
+          {/* A line more for the mark: behind a long name it would be what is cut. */}
+          <T v="label" c={quiet ? "muted" : "foreground"} numberOfLines={role ? 3 : 2}>{name}{role ? <T v="tiny" c="muted">{role.mark}</T> : null}</T>
+          {under}
         </View>
-        <Cells of={figures} look={(i) => (i === main ? { v: "strong", c: good ? "link" : quiet ? "muted" : "foreground" } : { v: "small", c: quiet || i === 4 ? "muted" : "foreground" })} />
       </View>
-    </ToPlayer>
+      <Cells of={figures} look={(i) => (i === main ? { v: "strong", c: good ? "link" : quiet ? "muted" : "foreground" } : { v: "small", c: quiet || i === 4 ? "muted" : "foreground" })} />
+    </View>
   );
+  if (!opens) return <ToPlayer id={id} said={said}>{row}</ToPlayer>;
+  return <Press unstable_pressDelay={SCROLL_DELAY} onPress={opens.onPress} accessibilityLabel={said} accessibilityState={{ expanded: opens.open }}>{row}</Press>;
 }
 
 /** Who batted, each with how it ended; at the crease the bat says who faces. */
@@ -92,7 +95,7 @@ export function Batters({ rows }: { rows: readonly BatterRow[] }) {
       {rows.map((b) => (
         <PlayerRow
           key={b.userId ?? b.name}
-          id={b.userId} name={b.name} said={batterSaid(b)}
+          id={b.userId} name={b.name} role={b.role} said={batterSaid(b)}
           figures={[`${b.runs}${b.notOut ? "*" : ""}`, b.balls, b.fours, b.sixes, b.strikeRate]}
           main={0} good={b.runs >= 50}
           lead={b.facing !== undefined && <Bat size={16} color={b.facing ? colors.link : alpha(colors.mutedText, 0.35)} />}
@@ -104,21 +107,25 @@ export function Batters({ rows }: { rows: readonly BatterRow[] }) {
   );
 }
 
-/** Who bowled; while it is played, who bowls now and, quieter, who does from the other end. */
-export function Bowlers({ rows }: { rows: readonly BowlerRow[] }) {
+/** Who bowled; while it is played, who bowls now and, quieter, who does from the other end. `more`: what a tap opens below one of them. */
+export function Bowlers({ rows, more }: { rows: readonly BowlerRow[]; more?: (row: BowlerRow) => ReactNode }) {
   const colors = useColors();
+  const [open, setOpen] = useState<string | null>(null);
   if (rows.length === 0) return null;
   return (
     <>
       <Heads title="Bowler" of={["O", "M", "R", "W", "Econ"]} />
       {rows.map((b) => (
-        <PlayerRow
-          key={b.userId ?? b.name}
-          id={b.userId} name={b.name} said={bowlerSaid(b)}
-          figures={[plainOvers(b.overs), b.maidens, b.runs, b.wickets, b.economy]}
-          main={3} good={b.wickets >= 3} quiet={b.bowling === false}
-          lead={b.bowling !== undefined && <CircleDot size={16} color={b.bowling ? colors.link : alpha(colors.mutedText, 0.35)} />}
-        />
+        <Fragment key={b.userId ?? b.name}>
+          <PlayerRow
+            id={b.userId} name={b.name} role={b.role} said={bowlerSaid(b)}
+            figures={[plainOvers(b.overs), b.maidens, b.runs, b.wickets, b.economy]}
+            main={3} good={b.wickets >= 3} quiet={b.bowling === false}
+            lead={b.bowling !== undefined && <CircleDot size={16} color={b.bowling ? colors.link : alpha(colors.mutedText, 0.35)} />}
+            opens={more && b.userId ? { open: open === b.userId, onPress: () => setOpen(open === b.userId ? null : b.userId) } : undefined}
+          />
+          {more && b.userId && open === b.userId ? more(b) : null}
+        </Fragment>
       ))}
     </>
   );

@@ -11,6 +11,8 @@ import { fallenOf, openInnings, standsOf, type FallenRow, type StandRow } from "
 import { Batters, Bowlers, InningsHead, ToPlayer, useLines } from "./innings-table";
 import { InningsTabs } from "./innings-tabs";
 import { isLive } from "./match-words";
+import { BowlerLine } from "./bowler-line";
+import { marked, waitingOf } from "./scorecard-rows";
 
 /** One innings at a time, as on paper: batting, bowling, wickets, and who batted together. `picked`: the one asked for. */
 export function Scorecard({ match, picked, onPick }: { match: Match; picked: string | null; onPick: (id: string) => void }) {
@@ -19,16 +21,17 @@ export function Scorecard({ match, picked, onPick }: { match: Match; picked: str
   const shown = all.find((i) => i.id === picked) ?? openInnings(match, watched);
   const stored = match.innings?.find((i) => i.id === shown?.id);
   if (!shown || !stored) return <T c="muted" center>No innings yet.</T>;
+  const [batting, bowling] = stored.team_id === match.team2_id ? [match.team2, match.team1] : [match.team1, match.team2];
   const note = [all.length > 2 && shown.heading, shown.target && `Target ${shown.target}`].filter(Boolean).join(" · ");
   return (
     <>
       <InningsTabs items={inningsChoices(match)} value={shown.id} onChange={onPick} />
       <Card style={{ overflow: "hidden" }}>
-        <InningsHead team={stored.team_id === match.team2_id ? match.team2 : match.team1} inn={shown} note={note} />
-        <Batters rows={shown.batters} />
-        <Rest inn={shown} />
+        <InningsHead team={batting} inn={shown} note={note} />
+        <Batters rows={marked(shown.batters, batting)} />
+        <Rest inn={shown} waiting={waitingOf(shown, batting)} />
       </Card>
-      {shown.bowlers.length > 0 && <Card style={{ overflow: "hidden" }}><Bowlers rows={shown.bowlers} /></Card>}
+      {shown.bowlers.length > 0 && <Card style={{ overflow: "hidden" }}><Bowlers rows={marked(shown.bowlers, bowling)} more={(b) => <BowlerLine match={match} inn={stored} bowler={b} />} /></Card>}
       <Fallen rows={fallenOf(match, stored)} />
       <Stands rows={standsOf(match, stored)} />
     </>
@@ -36,7 +39,7 @@ export function Scorecard({ match, picked, onPick }: { match: Match; picked: str
 }
 
 /** Extras, and who did not bat, or not yet. */
-function Rest({ inn }: { inn: ReportInnings }) {
+function Rest({ inn, waiting }: { inn: ReportInnings; waiting: string[] }) {
   const { line } = useLines();
   return (
     <>
@@ -47,9 +50,9 @@ function Rest({ inn }: { inn: ReportInnings }) {
           <Num v="strong">{inn.extras.total}</Num>
         </View>
       )}
-      {inn.didNotBat.length > 0 && !inn.forfeited && (
+      {waiting.length > 0 && !inn.forfeited && (
         <View style={{ ...line, paddingVertical: 10 }}>
-          <T v="small" c="muted" style={{ flex: 1 }}>{inn.inProgress ? "Yet to bat" : "Did not bat"}: {inn.didNotBat.join(", ")}</T>
+          <T v="small" c="muted" style={{ flex: 1 }}>{inn.inProgress ? "Yet to bat" : "Did not bat"}: {waiting.join(", ")}</T>
         </View>
       )}
     </>
