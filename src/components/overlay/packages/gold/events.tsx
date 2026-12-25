@@ -61,7 +61,7 @@ function Whole({ kind, moment, face }: { kind: Grand; moment: Moment; face: Face
   // How they were out has a line of its own under the name.
   const how = person && line.length ? line : null;
   const [y0, y1] = how ? [648, 842] : [726, 846];
-  const [x0, x1, field] = face ? [566, 1660, 636] : [360, 1580, 552];
+  const [x0, x1, field] = face ? [566, how ? 1716 : 1660, 636] : [360, 1580, 552];
   return (
     <>
       <div className={cn(css.layer, css.appear)}>
@@ -72,7 +72,7 @@ function Whole({ kind, moment, face }: { kind: Grand; moment: Moment; face: Face
         <Dust steel={kind === "wicket"} />
       </div>
       {kind === "six" && usual && <Flight x={at.x - 1186} y={at.y - 624 - (face ? 0 : 70)} />}
-      {face && <div className={cn(css.layer, css.along)}>{face({ x0: 200, x1: 622, y0: 128, y1: 842 })}</div>}
+      {face && <div className={cn(css.layer, css.along)}>{face({ x0: 242, x1: 640, y0: 118, y1: 842 })}</div>}
       {!usual ? (
         <div className={cn(css.layer, css.slam)}>
           <Title text={word} x={at.x} y={at.y} w={face ? 1130 : 1560} max={300} />
@@ -93,10 +93,10 @@ function Whole({ kind, moment, face }: { kind: Grand; moment: Moment; face: Face
             </span>
           )}
           <div className={css.line} style={{ left: field + 72, top: y0, width: x1 - field - 72 - (how ? 34 : 50), height: how ? 118 : y1 - y0 }}>
-            <Who moment={moment} max={66} notes={how ? [] : moment.facts.map(({ label, value }) => `${value} ${label}`)} />
+            <Who moment={moment} max={66} gone={kind === "wicket"} notes={how ? [] : moment.facts.map(({ label, value }) => `${value} ${label}`)} />
           </div>
           {how && (
-            <div className={cn(css.line, css.second)} style={{ left: field + 44, top: 766, width: x1 - field - 44 - 62, height: 74 }}>
+            <div className={css.line} style={{ left: field + 44, top: 766, width: x1 - field - 44 - 62, height: 74 }}>
               <span className={css.how}>
                 <Name forms={how} max={34} min={26} />
               </span>
@@ -176,7 +176,7 @@ function Band({ kind, moment, face }: { kind: StingKind; moment: Moment; face: F
               ) : (
                 <>
                   {moment.figure && (
-                    <span className={css.gold}>
+                    <span className={cn(css.figure, css.gold)}>
                       <Shine>{moment.figure.value}</Shine>
                     </span>
                   )}
@@ -215,8 +215,8 @@ function Band({ kind, moment, face }: { kind: StingKind; moment: Moment; face: F
 
 // ---- whose it was ------------------------------------------------------------------
 
-/** The name, and at the end of the line what they have made of it. */
-function Who({ moment: { person, figure, line }, max, notes }: { moment: Moment; max: number; notes: string[] }) {
+/** The name, and at the end of the line what they have made of it: in gold, but for somebody who is out. */
+function Who({ moment: { person, figure, line }, max, gone, notes }: { moment: Moment; max: number; gone: boolean; notes: string[] }) {
   const under = [...(figure?.note ? [figure.note] : []), ...notes];
   return (
     <>
@@ -224,7 +224,7 @@ function Who({ moment: { person, figure, line }, max, notes }: { moment: Moment;
         <Name forms={person ? nameForms(person.name) : line} max={person ? max : 48} min={34} />
       </span>
       {figure && (
-        <span className={cn(css.gold, css.grandFigure)}>
+        <span className={cn(css.figure, css.grandFigure, !gone && css.gold)}>
           <Shine>{figure.value}</Shine>
         </span>
       )}
