@@ -1,0 +1,199 @@
+/* ---- facts ---- */
+
+.stats {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+}
+
+.stat {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.fact {
+  display: flex;
+  flex-direction: column-reverse;
+  padding: 0 26px 0 16px;
+}
+
+.stat:first-child .fact {
+  padding-left: 0;
+}
+
+.stat:last-child .fact {
+  padding-right: 0;
+}
+
+.fact dt {
+  font-size: max(22px, calc(23px * var(--k, 1)));
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--air-text-3);
+}
+
+.fact dd {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  margin: 0;
+  line-height: 1.08;
+}
+
+.fact b {
+  font-size: max(30px, calc(44px * var(--k, 1)));
+  font-weight: 750;
+  color: var(--air-text);
+}
+
+.fact dd > span {
+  font-size: max(22px, calc(23px * var(--k, 1)));
+  font-weight: 560;
+  color: var(--air-text-3);
+}
+
+.fact dd[data-words] b {
+  font-size: max(26px, calc(34px * var(--k, 1)));
+  line-height: 1.4;
+}
+
+.stats[data-small] .fact {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.stats[data-small] b {
+  font-size: max(26px, calc(32px * var(--k, 1)));
+}
+
+.rule {
+  flex-shrink: 0;
+  overflow: visible;
+  fill: none;
+  stroke: rgba(11, 18, 51, 0.24);
+  stroke-width: 1.4;
+}
+
+.rule [data-lit] {
+  stroke: #fff;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 30px;
+}
+
+.over {
+  flex-shrink: 0;
+  width: min-content;
+  font-size: 24px;
+  line-height: 1.16;
+  font-weight: 740;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.grid {
+  display: grid;
+  gap: 0 48px;
+  margin: 0;
+  padding: 18px 0 22px;
+}
+
+.grid > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 4px 12px;
+  box-shadow: inset 0 -1.4px 0 rgba(11, 18, 51, 0.18), 0 1px 0 #fff;
+}
+
+.grid dt {
+  font-size: 27px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--air-text-2);
+}
+
+.grid dd {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+}
+
+.grid b {
+  font-size: 60px;
+  line-height: 1.1;
+  font-weight: 760;
+  font-stretch: 106%;
+  color: var(--line);
+}
+
+.grid dd > span {
+  font-size: 24px;
+  color: var(--air-text-3);
+}
+
+/* ---- people ---- */
+
+.portrait {
+  position: relative;
+  display: block;
+  flex-shrink: 0;
+}
+
+.portrait img {
+  position: absolute;
+  max-width: none;
+  object-fit: cover;
+  clip-path: circle(50%);
+}
+
+/* ---- sponsors ---- */
+
+.sponsor {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sponsor img {
+  max-width: 100%;
+  max-height: 100%;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.sponsorName {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  text-align: center;
+  line-height: 1.12;
+  font-weight: 760;
+  font-stretch: 88%;
+  text-transform: uppercase;
+  color: var(--air-text);
+}
+
+.board {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

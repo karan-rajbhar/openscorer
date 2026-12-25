@@ -1,0 +1,127 @@
+"use client";
+
+import { useRef } from "react";
+import type { FactItem, LookParts, PersonMark, SideNo, TeamMark } from "../../parts";
+import type { SponsorItem } from "../../../types";
+import { useImageFallback } from "../../shared/use-image-fallback";
+import { Painted } from "../canvas";
+import { useAir, type Dye } from "../colours";
+import { Medal } from "../medal";
+import { piece, type Ctx, type Material } from "../paint";
+import { paintFrame } from "./figure-paint";
+import css from "./bits.module.css";
+import { useSqueeze } from "./sheet";
+
+/** A side's crest is its medal, everywhere. */
+export const Crest = ({ team, size }: { team: TeamMark; size: number }) => <Medal team={team} size={size} />;
+
+/** The seam between two facts: the S as a fine line. */
+export const Rule = ({ h = 60, lean = 18 }: { h?: number; lean?: number }) => (
+  <svg className={css.rule} width={lean + 4} height={h} aria-hidden="true">
+    <path d={`M${lean + 1.5} 0C${lean + 1.5} ${h / 3} 1.5 ${(2 * h) / 3} 1.5 ${h}`} />
+    <path d={`M${lean + 3} 0C${lean + 3} ${h / 3} 3 ${(2 * h) / 3} 3 ${h}`} data-lit="" />
+  </svg>
+);
+
+/** Facts beside each other, a seam between two of them: the figure over its word. */
+export function Stats({ items, dark = false, small = false }: { items: readonly FactItem[]; dark?: boolean; small?: boolean }) {
+  const ref = useRef<HTMLDListElement>(null);
+  useSqueeze(ref, items.map((f) => `${f.label} ${f.value} ${f.note ?? ""}`).join("|"));
+  return (
+    <dl ref={ref} className={css.stats} data-dark={dark ? "" : undefined} data-small={small ? "" : undefined}>
+      {items.map((f, i) => (
+        <div key={f.label} className={css.stat} data-strong={f.strong ? "" : undefined}>
+          {i > 0 && <Rule h={small ? 44 : 58} lean={small ? 14 : 18} />}
+          <span className={css.fact}>
+            <dt>{f.label}</dt>
+            <dd data-words={typeof f.value === "string" && /\p{L}{2}/u.test(f.value) ? "" : undefined}>
+              <b>{f.value}</b>
+              {f.note && <span>{f.note}</span>}
+            </dd>
+          </span>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** One person: a coin as the crests are, with their photo in it. Without one: somebody in a cap against the light, in the side's colours. */
+export function Portrait({ person, width, height }: { person: PersonMark; width: number; height: number }) {
+  const air = useAir();
+  const { show, onError } = useImageFallback(person.photo);
+  const size = Math.min(width, height);
+  const u = size / 116;
+  const inset = (size < 70 ? 9 : 11) * u;
+  return (
+    <span className={css.portrait} style={{ width: size, height: size }}>
+      <Painted width={size} height={size} pad={Math.ceil(14 * u + 16)} paint={paintFrame} from={{ r: size / 2, dye: air.side(person.side), figure: !show }} />
+      {show && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={person.photo!} alt="" onError={onError} style={{ left: inset, top: inset, width: size - 2 * inset, height: size - 2 * inset }} />
+      )}
+    </span>
+  );
+}
+
+/** A sponsor's logo, or their name in the look's letters. */
+export function SponsorMark({ sponsor, width, height, size = 27 }: { sponsor: SponsorItem; width: number; height: number; size?: number }) {
+  const { show, onError } = useImageFallback(sponsor.logoUrl);
+  const lines = sponsor.name.length * size * 0.52 > width * 1.75 ? 3 : 2;
+  return (
+    <span className={css.sponsor} style={{ width, height }}>
+      {show ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={sponsor.logoUrl!} alt={sponsor.name} onError={onError} />
+      ) : (
+        <span className={css.sponsorName} style={{ fontSize: lines > 2 ? Math.max(22, size * 0.8) : size, fontStretch: lines > 2 ? "78%" : undefined, WebkitLineClamp: lines }}>
+          {sponsor.name}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function paintBoard(ctx: Ctx, { w, h, mat }: { w: number; h: number; mat: Material; dye: Dye }) {
+  const lean = Math.min(40, h * 0.24);
+  const end = { lean, y: 0, h };
+  piece(ctx, { y: 0, h, left: { mid: lean / 2, ...end }, right: { mid: w - lean / 2, ...end }, round: 10 }, mat);
+}
+
+/** On a plate of pearl, both its ends cut. */
+export function Sponsor({ sponsor, width, height }: { sponsor: SponsorItem; width: number; height: number }) {
+  const air = useAir();
+  return (
+    <span className={css.board} style={{ width, height }}>
+      <Painted width={width} height={height} pad={26} paint={paintBoard} from={{ w: width, h: height, mat: air.material("pearl"), dye: air.side(null) }} />
+      <SponsorMark sponsor={sponsor} width={width - 110} height={height - 44} size={Math.min(60, Math.max(26, height * 0.26))} />
+    </span>
+  );
+}
+
+export const Facts: LookParts["Facts"] = ({ label, items, layout = "row", side = null }) => {
+  if (layout === "grid") return <Grid items={items} side={side} />;
+  return (
+    <div className={css.row}>
+      {label && <span className={css.over}>{label}</span>}
+      <Stats items={items} />
+    </div>
+  );
+};
+
+/** A card that is about them: large, each in a field of its own. */
+function Grid({ items, side }: { items: readonly FactItem[]; side: SideNo | null }) {
+  const columns = items.length === 4 || items.length === 2 ? 2 : Math.min(3, items.length);
+  return (
+    <dl className={css.grid} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, "--line": side ? `var(--air-side${side}-line)` : "var(--air-text)" } as React.CSSProperties}>
+      {items.map((f) => (
+        <div key={f.label} data-strong={f.strong ? "" : undefined}>
+          <dt>{f.label}</dt>
+          <dd>
+            <b>{f.value}</b>
+            {f.note && <span>{f.note}</span>}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
