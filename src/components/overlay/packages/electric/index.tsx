@@ -8,7 +8,7 @@ import { electricVars } from "./colour";
 import { Event } from "./event";
 import { OWN_MOTION } from "./motion";
 import { Opener } from "./opener";
-import { PARTS } from "./parts";
+import { PARTS, PIECE_MOTION } from "./parts";
 import { FACES } from "./parts/faces";
 import { SponsorCorner, Ticker } from "./sponsor";
 
@@ -20,7 +20,7 @@ export const ELECTRIC: BroadcastPackage = {
   palette: ({ colours }) => ({ ...STANDARD_PALETTE, ...(colours && { bar: colours.primary, accent: colours.accent }) }),
   vars: electricVars,
   fonts: packageFonts({ display: mona }, "'Arial Narrow', sans-serif"),
-  motion: OWN_MOTION,
+  motion: { ...PIECE_MOTION, ...OWN_MOTION },
   parts: { ...PARTS, ...FACES },
   elements: { ...PIECES, scoreBug: ScoreBar, sting: Event, matchIntro: Opener, sponsors: SponsorCorner, ticker: Ticker },
 };

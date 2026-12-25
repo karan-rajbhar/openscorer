@@ -10,7 +10,6 @@ import { namesInLine } from "../../shared/fit";
 import { Bat } from "../bar-parts";
 import { Crest } from "../crest";
 import look from "../electric.module.css";
-import { Figures } from "../letters";
 import css from "./parts.module.css";
 import { Plate } from "./plate";
 
@@ -21,6 +20,9 @@ const formsOf = (cell: Forms | number) => (typeof cell === "object" ? cell : [St
 /** The letters for a plate of this height: from the picture's down to the smallest that reads. */
 const sizesFor = (plate: number) => ({ name: within(23, plate * 0.6, 34), text: within(22, plate * 0.54, 27), figure: within(26, plate * 0.74, 42), quiet: within(23, plate * 0.56, 29) });
 
+/** Words that follow a number at its right end keep away from it. */
+const airOf = (c: TableColumn, after: TableColumn | undefined) => (after && endOf(after) === "end" && endOf(c) === "start" ? 22 : undefined);
+
 /** The whole words over the columns ("Runs", not "R"), where every single letter has the room for its word. */
 function headsOf(columns: readonly TableColumn[]): string[] {
   const long = columns.map(({ says, width = 200 }) => (says && says.length * 12 < width ? says : null));
@@ -29,26 +31,44 @@ function headsOf(columns: readonly TableColumn[]): string[] {
 }
 const endOf = ({ align, kind }: TableColumn) => ({ left: "start", center: "center", right: "end" })[align ?? (kind === "name" || kind === "text" ? "left" : "right")];
 
-function Cell({ column: c, row, sizes }: { column: TableColumn; row: TableRow; sizes: ReturnType<typeof sizesFor> }) {
+/** Numbers of a column stand under each other: every digit in a cell of one width. */
+const Aligned = ({ children: text }: { children: string }) => (
+  <>
+    <span className="sr-only">{text}</span>
+    <span aria-hidden="true">
+      {[...text].map((letter, i) => {
+        const digit = /\d/.test(letter);
+        return (
+          <i key={i} className={look.digit} data-digit={digit || undefined} data-deco={digit ? undefined : ""}>
+            {letter}
+          </i>
+        );
+      })}
+    </span>
+  </>
+);
+
+function Cell({ column: c, row, sizes, after }: { column: TableColumn; row: TableRow; sizes: ReturnType<typeof sizesFor>; after?: TableColumn }) {
   const cell = row.cells[c.id];
-  const shared = { role: "cell", style: { justifyContent: endOf(c) } as CSSProperties };
+  const shared = { role: "cell", style: { justifyContent: endOf(c), paddingLeft: airOf(c, after) } as CSSProperties };
   if (c.kind !== "name" && c.kind !== "text") {
     const main = c.kind === "figure";
     return (
       <span {...shared} className={cn(css.cell, main ? look.num : cn(look.lab, css.quiet))} style={{ ...shared.style, fontSize: main ? sizes.figure : sizes.quiet }}>
-        {cell != null && <Figures>{String(cell)}</Figures>}
+        {cell != null && (main ? String(cell) : <Aligned>{String(cell)}</Aligned>)}
       </span>
     );
   }
   const who = c.kind === "name";
-  // "c Shah b Khan" is a sentence; who is still in is called so.
-  const called = who || row.tone === "now";
+  // "c Shah b Khan" is a sentence; who is still in is called so, and what a row in the middle is about.
+  const called = who || row.tone === "now" || c.align === "center";
   // The bat after a name counts as a letter of it.
   const forms = formsOf(cell ?? "").map((form) => (who && row.mark ? `${form}\u2003` : form));
   return (
-    <span {...shared} className={cn(css.cell, called ? look.name : cn(look.lab, css.quiet, css.said))}>
-      {who && row.crest && <Crest team={row.crest} size={sizes.name * 1.45} style={{ flex: "none" }} />}
-      <Fit forms={forms} max={who ? sizes.name : sizes.text} min={22} style={{ flex: "1 1 0" }}>
+    <span {...shared} className={cn(css.cell, css.word, called ? look.name : cn(look.lab, css.quiet, css.said))}>
+      {/* So small, its letters could not be read; the name stands beside it. */}
+      {who && row.crest && <Crest team={{ ...row.crest, code: "" }} size={sizes.name * 1.45} style={{ flex: "none" }} />}
+      <Fit forms={forms} max={who ? sizes.name : sizes.text} min={22} style={{ flex: "1 1 0", textAlign: c.align }}>
         {(i) => (
           <>
             {forms[i]!.trim()}
@@ -69,12 +89,12 @@ export function Table({ label, columns, rows }: TableProps) {
   const sizes = sizesFor(pitch - GAP);
   const heads = columns.some((c) => c.label) ? headsOf(columns) : null;
   return (
-    <div role="table" aria-label={label} className={css.table} style={{ "--cols": gridColumns(columns), "--gap": `${pitch < 52 ? 10 : 16}px` } as CSSProperties}>
+    <div role="table" aria-label={label} className={css.table} style={{ "--cols": gridColumns(columns), "--gap": `${pitch < 52 ? 10 : 16}px`, "--step": `${Math.min(28, Math.floor(250 / rows.length))}ms` } as CSSProperties}>
       {heads && (
         <div role="row" className={cn(css.row, css.heads, look.lab)} style={{ height: Math.min(40, pitch - GAP) }}>
           <Plate />
           {columns.map((c, i) => (
-            <span key={c.id} role="columnheader" aria-label={c.says} className={css.cell} style={{ justifyContent: endOf(c), textTransform: /^\d/.test(heads[i]!) ? "none" : undefined }}>
+            <span key={c.id} role="columnheader" aria-label={c.says} className={css.cell} style={{ justifyContent: endOf(c), paddingLeft: airOf(c, columns[i - 1]), textTransform: /^\d/.test(heads[i]!) ? "none" : undefined }}>
               {heads[i]}
             </span>
           ))}
@@ -83,8 +103,8 @@ export function Table({ label, columns, rows }: TableProps) {
       {rows.map((row, i) => (
         <div key={row.id} role="row" data-tone={row.tone} className={css.row} style={{ height: pitch - GAP, "--i": i } as CSSProperties}>
           <Plate kind={row.tone ? "lit" : "glass"} />
-          {columns.map((c) => (
-            <Cell key={c.id} column={c} row={row} sizes={sizes} />
+          {columns.map((c, k) => (
+            <Cell key={c.id} column={c} row={row} sizes={sizes} after={columns[k - 1]} />
           ))}
         </div>
       ))}

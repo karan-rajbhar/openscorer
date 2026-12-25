@@ -134,6 +134,7 @@
 .title {
   flex: 1 1 0;
   min-width: 0;
+  padding-right: 10px;
 }
 .where {
   max-width: 420px;
@@ -148,6 +149,8 @@
 }
 .body {
   position: relative;
+  /* So that a pane lies behind all that is in it. */
+  isolation: isolate;
 }
 /* A chart stands on one pane of glass; its lines of measure are only felt. */
 .pane {
@@ -161,7 +164,9 @@
   font-weight: 600;
   font-stretch: 84%;
 }
-.body > svg[role="img"] ~ .pane {
+.body > svg[role="img"] ~ .pane,
+.body > [data-whole] ~ .pane {
+  z-index: -1;
   display: block;
 }
 .body > svg[role="img"] [stroke="var(--el-hair)"] {
@@ -326,12 +331,18 @@
   position: relative;
   object-fit: contain;
 }
+/* All of them on one card: they keep away from its head and its rail. */
+.body > div > .sponsor {
+  top: 22px;
+  margin-bottom: 22px;
+}
 
 /* ---- lower thirds ---- */
 .third {
   position: relative;
   width: max-content;
-  max-width: 100%;
+  max-width: calc(100% - 40px);
+  margin: 0 20px;
 }
 .back,
 .slat,
@@ -374,9 +385,6 @@
   align-items: center;
   padding: 0 30px 0 calc(var(--from) + 34px);
 }
-.called > .tile {
-  margin-right: -30px;
-}
 /* Where there is no room for the figures of before, they are in the next line: that is not seen. Its sides are free, for they lean. */
 .second {
   position: relative;
@@ -392,15 +400,6 @@
   flex: 1 0 auto;
   align-items: center;
   height: 100%;
-}
-.called > .tile,
-.tile > .tile {
-  flex: none;
-}
-.tile > .tile > .plate,
-.called > .tile > .plate {
-  --start: 0px;
-  --end: 0px;
 }
 .tile[data-lit],
 .fold[data-lit] {
@@ -498,6 +497,16 @@
   transform: skewX(-15deg);
 }
 
+.large {
+  margin: 0 40px 26px 34px;
+}
+.over {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding: 26px 16px 26px 30px;
+}
+
 /* A producer's words. */
 .line {
   position: relative;
@@ -555,4 +564,103 @@
   flex: none;
   gap: 8px;
   align-items: baseline;
+}
+.grounds,
+.beside {
+  position: absolute;
+  inset: 0;
+}
+.photo {
+  position: absolute;
+  inset: 0 auto auto 0;
+}
+
+/* ---- in: first the ground, then who, then how many ---- */
+@keyframes lay {
+  from {
+    clip-path: inset(-60px 100% -60px -60px);
+  }
+  to {
+    clip-path: inset(-60px -60px -60px -60px);
+  }
+}
+@keyframes come {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+@keyframes light {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translate(60px, 0);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+}
+.plate,
+.grounds {
+  --late: calc(var(--i, 0) * var(--step, 25ms));
+  animation: lay 0.32s cubic-bezier(0.25, 0.8, 0.25, 1) backwards;
+}
+.body .plate {
+  animation-delay: calc(70ms + var(--late));
+}
+.beside {
+  animation: enter 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s backwards;
+}
+.head > *,
+.names > :not(.plate) {
+  animation: come 0.24s ease-out 0.16s backwards;
+}
+.row > .word,
+.heads > .cell {
+  animation: come 0.24s ease-out calc(200ms + var(--i, 0) * var(--step, 25ms)) backwards;
+}
+.row > .cell:not(.word),
+.fold > :not(.plate) {
+  animation: light 0.24s ease-out calc(360ms + var(--i, 0) * var(--step, 25ms)) backwards;
+}
+.foot > *,
+.body > svg {
+  animation: light 0.28s ease-out 0.46s backwards;
+}
+.third .back,
+.third .rail,
+.line .back,
+.line .rail {
+  animation: lay 0.3s ease-out backwards;
+}
+.photo {
+  animation: rise 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) 0.08s backwards;
+}
+.second .plate {
+  animation-delay: 0.12s;
+}
+.called > :not(.plate),
+.line > :not(.plate, .back, .rail, .slat, .edge) {
+  animation: come 0.24s ease-out 0.18s backwards;
+}
+.set > *,
+.figure,
+.share,
+.note,
+.second ol {
+  animation: light 0.26s ease-out 0.34s backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-calm] .sheet *,
+  [data-calm] .third *,
+  [data-calm] .line * {
+    animation: none !important;
+  }
 }

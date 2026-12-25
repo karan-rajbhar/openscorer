@@ -31,7 +31,7 @@ export function Sponsor({ sponsor, width, height }: { sponsor: SponsorItem; widt
         // eslint-disable-next-line @next/next/no-img-element
         <img src={sponsor.logoUrl} alt={sponsor.name} onError={logo.onError} style={inner} />
       ) : (
-        <Rows forms={[sponsor.name]} {...inner} max={Math.min(44, height * 0.46)} min={22} most={2} className={look.name} />
+        <Rows forms={[sponsor.name]} {...inner} max={Math.min(58, height * 0.46)} min={22} most={2} className={look.name} />
       )}
     </span>
   );

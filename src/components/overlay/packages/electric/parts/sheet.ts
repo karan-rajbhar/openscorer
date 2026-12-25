@@ -25,16 +25,16 @@ export function useSheet(head: number) {
       const all = sheet.offsetHeight;
       if (!all) return;
       const body = sheet.querySelector<HTMLElement>("[data-body]")!;
-      // A chart is no stair of rows: it stands on one pane, and the card's left side is one line too.
-      const chart = !!body.querySelector(':scope > svg[role="img"]');
-      set((now) => (now.height === all && now.whole === chart ? now : { height: all, whole: chart }));
+      // A chart is no stair of rows: it stands on one pane, and the card's left side is one line too. So do two players with what each made.
+      const one = !!body.querySelector(':scope > svg[role="img"], :scope > [data-whole]');
+      set((now) => (now.height === all && now.whole === one ? now : { height: all, whole: one }));
       const edge = body.offsetWidth - parseFloat(getComputedStyle(body).paddingRight) - 1;
       for (const plate of body.querySelectorAll<HTMLElement>("[data-plate]")) {
         const box = plate.parentElement!;
         const [x, y] = placeIn(sheet, box);
         const [end, middle] = [x + box.offsetWidth, y + box.offsetHeight / 2];
         plate.style.setProperty("--end", `${end >= edge ? Math.round(at(sheet.offsetWidth, middle, all / 2) - end) : 0}px`);
-        if (chart && box === body) plate.style.setProperty("--start", `${Math.round(at(0, middle, head / 2))}px`);
+        if (one && box === body) plate.style.setProperty("--start", `${Math.round(at(0, middle, head / 2))}px`);
       }
     };
     lay();
