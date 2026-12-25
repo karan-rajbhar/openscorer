@@ -75,7 +75,8 @@ export const TERMS: LegalText = {
       title: "What happens when something is reported?",
       body: [
         "Every player, team, club, tournament and match has \"Report\" behind the three dots on its page. You need no account to use it. We look at every report.",
-        "What breaks these terms we take down: a picture, a name, or more. We can block the account that made it, and then nobody can sign in with it.",
+        "A picture reported as naked or sexual is hidden at once, until we have looked at it. If nothing is wrong with it, we put it back.",
+        "What breaks these terms we take down: a picture, a name, or more. We can block the account that made it, and then nobody can sign in with it. What is a crime we report to the police.",
         `You can also write to ${MAIL}, about a report or anything else that is wrong here. ${OFFICER} looks after complaints and is the Grievance Officer. [Contact and complaints](/contact) says how soon you hear from us.`,
         "If you think we got it wrong, tell us so in the same way.",
       ],

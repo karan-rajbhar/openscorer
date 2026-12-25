@@ -36,7 +36,7 @@ export function Scoreboard({ s }: { s: LoadedScreen }) {
         sideOnPhones
         // Between innings the break card follows the score: no empty
         // "Select striker" / "No bowler yet" rows above it.
-        scoreOnly={s.atInningsBreak}
+        scoreOnly={s.atInningsBreak || s.nobodyComesIn}
         status={<ScoringStatus s={s} onBoard />}
         onEndInnings={
           // Once the innings is over, its banner says what happens next.

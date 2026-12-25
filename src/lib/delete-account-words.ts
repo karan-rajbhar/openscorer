@@ -23,6 +23,7 @@ export const DELETE_ACCOUNT = {
   stays: [
     ["Matches with their scores", `Teams, clubs, tournaments and auctions too: they belong to the others as well, and a club you own goes to its next admin. Where your name was, it says "${FORMER_PLAYER}", without a photo or a page.`],
     ["What others typed themselves", "Such as a team named after you"],
+    ["A picture taken off because of a report", "For 180 days, as India's rules ask. Only we can open it."],
     ["Safety copies", "For up to 14 days"],
   ],
   alone: "Only you run these",

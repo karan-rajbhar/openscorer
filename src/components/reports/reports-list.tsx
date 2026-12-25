@@ -24,7 +24,7 @@ export function ReportsList({ given }: { given: Reports }) {
       confirmLabel: label,
       destructive: what !== "fine",
     });
-    if (yes) await act(report.id, what);
+    if (yes) await act(report, what);
   };
 
   const cards = (reports: ShownReport[]) => (
@@ -62,7 +62,7 @@ export function ReportsList({ given }: { given: Reports }) {
       {closed.length > 0 && (
         <section className="space-y-3">
           <SectionHeader title="Dealt with" />
-          {cards(closed.map((report) => ({ ...report, can: [] })))}
+          {cards(closed)}
         </section>
       )}
     </>

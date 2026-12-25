@@ -13,6 +13,7 @@ vi.mock("sonner", () => ({ toast: { error: told } }));
 
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { useReport } from "./use-report";
+import type { ReportReason } from "./words";
 
 const maker = { id: "x", name: "Asha Menon" };
 const report = () => renderHook(() => useReport("team", "t1"));
@@ -38,7 +39,8 @@ describe("a report", () => {
     expect(result.current.sent).toBeNull();
     await act(async () => answer({ data: { key: "k", maker }, error: null }));
     expect(sendReport.mock.calls).toEqual([["team", "t1", "rude"]]);
-    expect(result.current).toMatchObject({ sent: { key: "k", maker }, sending: null, error: null });
+    // What it was is needed after it: some of them are thanked for with more.
+    expect(result.current).toMatchObject({ sent: { key: "k", maker, why: "rude" }, sending: null, error: null });
   });
 
   it("says why it did not go, and goes at the next tap", async () => {
@@ -77,9 +79,9 @@ describe("a report", () => {
 });
 
 describe("a second report of the same thing", () => {
-  const again = async () => {
+  const again = async (why: ReportReason = "rude") => {
     const { result } = report();
-    await act(() => result.current.send("rude"));
+    await act(() => result.current.send(why));
     return result.current.sent;
   };
 
@@ -87,11 +89,20 @@ describe("a second report of the same thing", () => {
     auth.user = null;
     await again();
     // Thanked all the same.
-    expect(await again()).toEqual({ key: null, maker: null });
+    expect(await again()).toEqual({ key: null, maker: null, why: "rude" });
     expect(sendReport).toHaveBeenCalledTimes(1);
     vi.spyOn(Date, "now").mockReturnValue(new Date().getTime() + 8 * 24 * 60 * 60 * 1000);
-    expect(await again()).toEqual({ key: "k", maker });
+    expect(await again()).toEqual({ key: "k", maker, why: "rude" });
     expect(sendReport).toHaveBeenCalledTimes(2);
+  });
+
+  it("goes all the same when it is about a picture that is hidden at once: it may be another one", async () => {
+    auth.user = null;
+    await again();
+    expect(await again("sexual")).toMatchObject({ key: "k" });
+    expect(await again("child")).toMatchObject({ key: "k", why: "child" });
+    expect(await again("child")).toMatchObject({ key: "k" });
+    expect(sendReport).toHaveBeenCalledTimes(4);
   });
 
   it("is told apart by the server for who is", async () => {
@@ -106,6 +117,6 @@ describe("a second report of the same thing", () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("full");
     });
-    expect(await again()).toEqual({ key: "k", maker });
+    expect(await again()).toMatchObject({ key: "k", maker });
   });
 });

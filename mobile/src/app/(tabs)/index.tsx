@@ -12,6 +12,7 @@ import { LIVE_MS, useFollowing, useLatest, useLive, useMyMatches, useSoon, useTe
 import { FirstSteps } from "@/home/first-steps";
 import { actOf, actWords, homeParts } from "@/home/home-parts";
 import { NewVersion } from "@/home/new-version";
+import { RulesAgain } from "@/legal/rules-again";
 import { MatchCard } from "@/matches/match-card";
 import { MatchRows, MatchRowsBone } from "@/matches/match-rows";
 import { NotLoaded } from "@/matches/not-loaded";
@@ -95,6 +96,7 @@ export default function Home() {
       </View>
       <View style={[COLUMN, { gap: 16 }]}>
         <NewVersion />
+        {user ? <RulesAgain uid={user.id} /> : null}
         {who ? <OnHome uid={who.id} asks={asks.data ?? []} alone={!who.teamIds.length} /> : null}
         {who ? <FirstSteps key={`${who.id} ${who.teamIds}`} who={who} /> : null}
         {everybodys.every((s) => s === "failed") ? (

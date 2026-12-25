@@ -14,7 +14,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/reports",
 }));
 const { state, told } = vi.hoisted(() => ({
-  state: { ds: null as unknown, me: null as string | null },
+  state: { ds: null as unknown, me: null as string | null, storage: null as unknown },
   told: { success: vi.fn(), error: vi.fn() },
 }));
 vi.mock("sonner", () => ({ toast: told }));
@@ -28,19 +28,24 @@ vi.mock("~/lib/firebase/server", async () => {
         ds: state.ds as never,
         db: null,
         getUser: async () => (state.me ? ({ id: state.me, email: null, phone: null, user_metadata: {} } as never) : null),
+        storage: state.storage as never,
       }),
   };
 });
 
 import { ReportsRow } from "~/components/reports/reports-row";
+import { cardDate, timeOfDay } from "~/lib/dates";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { keepWaiting } from "~/lib/reports/on-device";
 import { addLine, addReport, reportId } from "~/lib/reports/store";
-import { NAME_REMOVED, YOUR_OWN } from "~/lib/reports/words";
+import { NAME_REMOVED, YOUR_OWN, reportNumber } from "~/lib/reports/words";
 import { getQueryClient, QueryProvider } from "~/providers/query-provider";
+import { memoryStorage } from "~/test/memory-storage";
+import { sendReport } from "./actions";
 import ReportsPage, { generateMetadata } from "./page";
 
 let ds: MemoryDataSource;
+let its: ReturnType<typeof memoryStorage>;
 const open = async () => render(await ReportsPage(), { wrapper: QueryProvider });
 const card = (name: string) => screen.getAllByRole("listitem").find((li) => li.textContent.includes(name))!;
 const tap = (inside: HTMLElement, name: string) => act(async () => void fireEvent.click(within(inside).getByRole("button", { name })));
@@ -64,7 +69,8 @@ beforeEach(async () => {
       { id: "t2", name: "Mira's team", created_by: "mod", logo_url: null },
     ],
   });
-  state.ds = ds;
+  its = memoryStorage();
+  Object.assign(state, { ds, storage: its.storage });
   const send = async (id: string, name: string, maker: string, minute: string) =>
     addReport(ds, { kind: "team", id, name, maker, by: "asha", why: "rude" }, new Date(`2026-12-24T10:${minute}:00Z`));
   const { key } = await send("t1", "Rude XI", "maker", "03");
@@ -107,8 +113,7 @@ describe("the reports, on the website", () => {
     await tap(screen.getByRole("dialog"), "Take the name off");
     await waitFor(() => expect(card(NAME_REMOVED)).toBeDefined());
     expect((await ds.getById("teams", "t1"))!.name).toBe(NAME_REMOVED);
-    const done = screen.getAllByRole("listitem")[0]!;
-    expect(done).toHaveTextContent(NAME_REMOVED);
+    const done = card(NAME_REMOVED);
     expect(done).toHaveTextContent("Name taken off");
     expect(done).toHaveTextContent("Mira Das");
     expect(within(done).getAllByRole("button").map((b) => b.textContent)).toEqual(["Block the account"]);
@@ -142,6 +147,78 @@ describe("the reports, on the website", () => {
     expect(card("Rude XI")).toHaveTextContent("Noel Dias");
     // What was done can still be followed by more only when it is reported again.
     expect(within(card("Rude XI")).queryByRole("button")).toBeNull();
+  });
+});
+
+describe("a picture that is hidden until a moderator has looked, on the website", () => {
+  const reported = async (why: string) => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await ds.update("teams", "t1", { logo_url: its.put("team-logos/t1/logo-1.png") });
+    state.me = "asha";
+    expect((await sendReport("team", "t1", why)).error).toBeNull();
+    state.me = "mod";
+    await open();
+    return card("Rude XI");
+  };
+
+  it("is covered, shown after a tap, and put back when nothing is wrong with it", async () => {
+    const report = await reported("sexual");
+    expect(report).toHaveTextContent(/Hidden since .*\. It stays hidden until you decide\./);
+    expect(report).toHaveTextContent("Naked or sexual");
+    expect(report).not.toHaveTextContent("1930");
+    expect(within(report).queryByRole("img")).toBeNull();
+    await tap(report, "Show the picture");
+    // Straight from where it is kept: our picture service would keep a copy.
+    const src = within(report).getByRole("img").getAttribute("src")!;
+    expect(src).not.toContain("/_next/image");
+    expect(its.opens(src)).toBe(true);
+    await tap(report, "Cover the picture");
+    expect(within(report).queryByRole("img")).toBeNull();
+
+    expect(within(report).getByRole("button", { name: "Leave the picture off" })).toBeInTheDocument();
+    await tap(report, "Nothing wrong with it");
+    const question = screen.getByRole("dialog", { name: "Nothing wrong with it?" });
+    expect(question).toHaveTextContent("The picture is back on every page, and the report is closed.");
+    await tap(question, "Nothing wrong with it");
+    await waitFor(() => expect(card("Rude XI")).toHaveTextContent("Picture put back by Mira Das"));
+    expect(told.success).toHaveBeenCalledWith("Picture put back");
+    expect(its.opens((await ds.getById("teams", "t1"))!.logo_url as string)).toBe(true);
+  });
+
+  it("says about a child whom to tell, and the number that whoever sent it was given", async () => {
+    const report = await reported("child");
+    expect(report).toHaveTextContent("Something sexual with a child in it");
+    expect(report).toHaveTextContent("Report it at cybercrime.gov.in or call 1930. Do not save or send the picture.");
+    expect(within(report).getByRole("link", { name: "cybercrime.gov.in" })).toHaveAttribute("href", "https://cybercrime.gov.in");
+    expect(report).toHaveTextContent(reportNumber("/teams/t1"));
+  });
+
+  it("can be put back later too, from what was dealt with", async () => {
+    await reported("sexual");
+    await tap(card("Rude XI"), "Leave the picture off");
+    await tap(screen.getByRole("dialog"), "Leave the picture off");
+    await waitFor(() => expect(card("Rude XI")).toHaveTextContent("Picture taken off by Mira Das"));
+    document.body.innerHTML = "";
+    getQueryClient().clear();
+    await open();
+    expect(within(card("Rude XI")).getAllByRole("button").map((b) => b.textContent)).toEqual(["Show the picture", "Put the picture back"]);
+    await tap(card("Rude XI"), "Put the picture back");
+    await tap(screen.getByRole("dialog", { name: "Put the picture back?" }), "Put the picture back");
+    await waitFor(() => expect(card("Rude XI")).toHaveTextContent("Picture put back by Mira Das"));
+    expect(its.opens((await ds.getById("teams", "t1"))!.logo_url as string)).toBe(true);
+  });
+
+  it("is not the only thing with a time: the most urgent comes first, and what is late says so", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-24T12:00:00Z"), toFake: ["Date"] });
+    await addReport(ds, { kind: "team", id: "t2", name: "Mira's team", maker: "mod", by: null, why: "pretends" }, new Date("2026-12-24T09:59:00Z"));
+    const { container } = await open();
+    const time = (at: string) => `${cardDate(at)}, ${timeOfDay(at)}`;
+    expect(card("Mira's team")).toHaveTextContent(`Overdue since ${time("2026-12-24T11:59:00Z")}`);
+    expect(card("Rude XI")).toHaveTextContent(`Deal with it by ${time("2026-12-25T22:03:00Z")}`);
+    expect(card("Gone XI")).not.toHaveTextContent(/Overdue|Deal with it/);
+    const at = ["Mira's team", "Rude XI", "Gone XI"].map((name) => container.textContent.indexOf(name));
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    vi.useRealTimers();
   });
 });
 

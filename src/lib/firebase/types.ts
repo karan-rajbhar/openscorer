@@ -561,7 +561,10 @@ export type InningsSummaryEntry = Pick<
   | "target_runs"
 > &
   // Only when true, so older summaries stay as they were.
-  Partial<Pick<InningsRow, "declared" | "follow_on">>;
+  Partial<Pick<InningsRow, "declared" | "follow_on">> & {
+    /** Whoever batted on alone is out (`isAllOut`), whatever the wickets say. */
+    all_out?: boolean;
+  };
 
 /** A break in a two-innings match's play. */
 export type PlayBreak = "lunch" | "tea" | "stumps";

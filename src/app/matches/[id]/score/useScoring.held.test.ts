@@ -543,6 +543,38 @@ describe("the page closed, or another one over it, with a ball held back", () =>
     expect(onServer()).toEqual(["4"]);
   });
 
+  // The score kept on the phone is from before that one. With nothing to count
+  // on, the ball after it was saved and not shown, and was entered once more.
+  it("sent by the app, has the next one shown too while the score cannot be read", async () => {
+    rememberScorer(M, ADMIN);
+    const stop = onQueueFree(() => void sendWaiting(phone));
+    const r = await ready();
+    await tap(r, 4);
+    cleanup();
+    await saved();
+    await settled();
+    stop();
+    net.reading = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+    const again = await open();
+    expect(total(again)).toBe(4);
+    await tap(again, 6, { hold: false });
+    expect(onServer()).toEqual(["4", "6"]);
+    expect(total(again)).toBe(10);
+    await signal(false);
+    await tap(again, 0, { isWicket: true, dismissalType: "bowled" });
+    expect(total(again)).toBe(10);
+    expect(again.current.strikerId).toBeNull();
+    net.reading = good.reading;
+    await signal(true);
+    await saved();
+    await settled();
+    expect(onServer()).toEqual(["4", "6", "0"]);
+    expect(total(again)).toBe(10);
+    expect(notSaved()).toEqual([]);
+  });
+
   // The page waits for what came before it, is closed, and then queues it.
   it("scored as the page closed, is sent by the app like any other", async () => {
     rememberScorer(M, ADMIN);
@@ -821,6 +853,37 @@ describe("on a slow line, the page closed with a ball on its way", () => {
     await pass(1_000);
     expect(total(again)).toBe(5);
     expect(onServer()).toEqual(["4", "1"]);
+  });
+
+  // The answer to the first ball was all that page heard, and the one open by
+  // then had read the second too. It went back to the first, and what was
+  // tapped there was refused as if another phone had scored.
+  it("does not go back to an answer from before the score it has read", async () => {
+    const before = await ready();
+    stopTheClock();
+    const site = fetch;
+    vi.stubGlobal("fetch", async (...asked: Parameters<typeof fetch>) => {
+      const n = sent.length;
+      const out = await site(...asked);
+      if (n > 1) return out;
+      await takes(n === 0 ? 2_000 : 12_000)();
+      if (n === 1) throw new TypeError("Failed to fetch");
+      return out;
+    });
+    await tap(before, 1);
+    await tap(before, 2);
+    cleanup();
+    const { result: now } = renderHook(() => useScoring(M));
+    await pass(8_000);
+    expect(total(now)).toBe(3);
+    net.gate = takes(5_000);
+    await tap(now, 1);
+    await pass(8_000);
+    expect(total(now)).toBe(4);
+    await tap(now, 2);
+    await pass(20_000);
+    expect(notSaved()).toEqual([]);
+    expect(onServer()).toEqual(["1", "2", "1", "2"]);
   });
 
   // It was taken to be in the queue, where a full phone had no room for it.

@@ -173,8 +173,45 @@ async function toBuffer(
   return Buffer.from(await body.arrayBuffer());
 }
 
+const isMissing = (err: unknown) => (err as { code?: unknown }).code === 404;
+
+/**
+ * Moves a file, folder and all, and gives it the key `key`: the link it had
+ * opens nothing any more. Can be done again, one that was moved is as good.
+ * The new link; null: there is no such file.
+ */
+async function move(
+  from: string,
+  to: string,
+  key: string,
+  options?: UploadOptions,
+): Promise<string | null> {
+  const bucket = getAdminStorage().bucket(firebaseStorageBucket);
+  const [file, moved] = [bucket.file(from), bucket.file(to)];
+  try {
+    const [{ contentType }] = await file.getMetadata();
+    // All of it: a copy that is told something takes over nothing by itself.
+    await file.copy(moved, {
+      contentType,
+      cacheControl: cacheControlOf(options),
+      metadata: { firebaseStorageDownloadTokens: key },
+    });
+    await file.delete({ ignoreNotFound: true });
+  } catch (err) {
+    if (!isMissing(err)) throw err;
+    // Moved already, before or at the same moment? Its key says so.
+    const [there] = await moved.getMetadata().catch((none: unknown) => {
+      if (isMissing(none)) return [null];
+      throw none;
+    });
+    if (there?.metadata?.firebaseStorageDownloadTokens !== key) return null;
+  }
+  return publicDownloadUrl(to, key);
+}
+
 export const storage = {
   from(folder: string): StorageFolder {
     return new StorageFolder(folder);
   },
+  move,
 };

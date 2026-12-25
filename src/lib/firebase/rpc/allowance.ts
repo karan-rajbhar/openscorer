@@ -45,6 +45,8 @@ export const DAILY_LIMITS = {
   report: 30,
   /** The same from everybody who is not signed in, together. */
   report_signed_out: 200,
+  /** Pictures that those hide at once with it: beyond that a report only comes in. */
+  hidden_signed_out: 20,
 } as const;
 
 export type AllowanceKind = keyof typeof DAILY_LIMITS;
@@ -65,6 +67,7 @@ const NAMES: Record<AllowanceKind, string> = {
   claim: `"That's me"`,
   report: "reports",
   report_signed_out: "reports without an account",
+  hidden_signed_out: "pictures hidden without an account",
 };
 
 export const BLOCKED_MESSAGE = "This account has been blocked";

@@ -112,7 +112,7 @@ function Scoring({ s }: { s: LoadedScreen }) {
         ) : (
           <>
             <Banners s={s} />
-            {!s.atInningsBreak && <Crease s={s} />}
+            {!s.atInningsBreak && !s.nobodyComesIn && <Crease s={s} />}
             {s.undoNotice?.canRedo && !s.undoNotice.pending && s.isScorer ? <Button look="soft" label="Put the ball back" testID="redo" onPress={() => void s.handleRedo()} /> : null}
           </>
         )}

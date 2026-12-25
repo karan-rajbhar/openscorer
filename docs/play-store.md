@@ -9,12 +9,14 @@ What the owner does by hand, in this order, with the answers ready to copy. Goog
 | A privacy policy, on the web and in the app | `https://openscorer.in/privacy`; in the app under More, Settings |
 | Terms, accepted before somebody puts anything in | `https://openscorer.in/terms`; under the sign-in button, and asked once of everybody who was here before |
 | A way to delete the account, in the app and on the web | More, Settings, "Delete your account"; `https://openscorer.in/account/delete` |
-| Reporting what others wrote, and blocking people | "⋯" on every player, team, club, tournament and match; "People you blocked" in Settings; the reports are read under More, Reports |
+| Reporting what others wrote, and blocking people | "⋯" on every player, team, club, tournament and match; "People you blocked" in Settings; the reports are read under More, Reports. A picture reported as naked or sexual is hidden at once, until somebody has looked |
 | Somebody to write to, and who looks after complaints (the Grievance Officer of India's rules, `OFFICER` in `src/lib/legal/text.ts`) | support@openscorer.in; `https://openscorer.in/contact`; in the app under More |
 | A file for Android 16 (API 36), also for 32-bit phones | the workflow below |
 | No other way to update than the store | the store's file does not offer the one on the Releases page (`FROM_PLAY` in `mobile/src/bridge/env.ts`) |
 
 Who reads the reports is written into the database once, by hand: Firebase console, Firestore, collection `moderators`, a document whose id is the person's own user id (Authentication, Users, "User UID"), with any field in it.
+
+India's IT Rules give so long for each: 2 hours for something naked or sexual and for somebody who pretends to be somebody else, 36 hours for what is hateful, for a picture that does not belong here and for what is about the person who writes, 7 days for the rest. The list says until when and has the most urgent first. A hidden picture waits for a decision without a clock, but its owner may miss it. Nothing rings by itself: open the list every day, or have the log send a mail for `[report]`. A report about a child also goes to the police, at cybercrime.gov.in or 1930. What is taken off is kept for 180 days, should they ask for it, and is deleted the next time somebody opens the list after that.
 
 ## 1. The file
 

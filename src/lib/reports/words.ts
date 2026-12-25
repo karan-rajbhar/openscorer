@@ -10,6 +10,8 @@ export type ReportKind = (typeof REPORT_KINDS)[number];
 /** One tap each, in this order. */
 export const REPORT_REASONS = {
   rude: "Something rude or hateful",
+  sexual: "Naked or sexual",
+  child: "Something sexual with a child in it",
   picture: "A picture that does not belong here",
   pretends: "Pretends to be somebody else",
   about_me: "It is about me and I do not want it here",
@@ -23,6 +25,9 @@ export const isReportKind = (value: unknown): value is ReportKind =>
 
 export const isReportReason = (value: unknown): value is ReportReason =>
   (Object.keys(REPORT_REASONS) as unknown[]).includes(value);
+
+/** For these two a picture goes off at once, before anybody has looked. */
+export const hidesAtOnce = (why: ReportReason): boolean => why === "sexual" || why === "child";
 
 /** Its page, the same on the website and in the app. */
 export const reportPath = (kind: ReportKind, id: string) => `/${kind === "match" ? "matches" : `${kind}s`}/${id}`;
@@ -38,6 +43,19 @@ export const THANK_YOU = "Thank you. We look at every report.";
 export const ADD_A_LINE = "Anything else we should know?";
 export const LINE_ADDED = "What you wrote is with it.";
 
+/** Short enough to say on the phone, and the same for whoever sent it and for whoever reads it. `path`: its page. */
+export function reportNumber(path: string): string {
+  let number = 0;
+  for (const letter of path) number = (number * 31 + letter.charCodeAt(0)) % 900_000;
+  return `Report number ${String(number + 100_000).replace(/(?=\d{3}$)/, " ")}`;
+}
+
+/** Under the thanks for what may be a crime against a child: the police, and Childline. */
+export const CHILD_NOW = "If a child is in danger now, call [112](tel:112) or [1098](tel:1098).";
+/** What a moderator has to do about it. */
+export const CHILD_POLICE =
+  "Report it at [cybercrime.gov.in](https://cybercrime.gov.in) or call [1930](tel:1930). Do not save or send the picture.";
+
 /** After a report on a player, or on something somebody made. */
 export const blockToo = (kind: ReportKind, name: string) =>
   kind === "player" ? `Block ${name || "this player"} too` : "Block whoever made this too";
@@ -52,7 +70,7 @@ export const isReportAct = (value: unknown): value is ReportAct =>
 /** What stands where a name was taken off. */
 export const NAME_REMOVED = "Name removed";
 
-interface ActWords {
+export interface ActWords {
   /** On the button. */
   label: string;
   /** Asked before it is done. */
@@ -69,7 +87,7 @@ export const ACT_WORDS: Record<ReportAct, ActWords> = {
   picture: {
     label: "Take the picture off",
     ask: "Take the picture off?",
-    does: "It goes from every page, and the file is deleted. They can put up another one.",
+    does: "It goes from every page, and nobody else can open it any more. We keep it for 180 days, then it is deleted. They can put up another one.",
     done: "Picture taken off",
   },
   name: {

@@ -21,7 +21,7 @@ import { BlockButton } from "~/components/blocks/block-dialog";
 import { BLOCK_DOES } from "~/lib/blocks/words";
 import { forgetBlocks, keepBlocks, keptBlocks } from "~/lib/blocks/on-device";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
-import { ADD_A_LINE, LINE_ADDED, REPORT_REASONS, THANK_YOU } from "~/lib/reports/words";
+import { ADD_A_LINE, LINE_ADDED, REPORT_REASONS, THANK_YOU, reportNumber } from "~/lib/reports/words";
 import { getQueryClient, QueryProvider } from "~/providers/query-provider";
 import { ReportButton } from "./report-dialog";
 
@@ -53,6 +53,23 @@ describe("Report", () => {
     expect(screen.getByRole("status")).toHaveTextContent(THANK_YOU);
     await tap("Done");
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("about a child says whom to call, and a number that a moderator sees too", async () => {
+    render(<ReportButton kind="team" id="t1" />);
+    await tap("Report this team");
+    await tap(REPORT_REASONS.sexual);
+    expect(screen.getByRole("dialog")).not.toHaveTextContent(/Report number|112/);
+    await tap("Done");
+    await tap("Report this team");
+    await tap(REPORT_REASONS.child);
+    const box = screen.getByRole("dialog");
+    expect(screen.getByRole("status")).toHaveTextContent(THANK_YOU);
+    expect(box).toHaveTextContent(reportNumber("/teams/t1"));
+    expect(box).toHaveTextContent("If a child is in danger now, call 112 or 1098.");
+    expect(within(box).getByRole("link", { name: "112" })).toHaveAttribute("href", "tel:112");
+    // The rest is as after any other.
+    expect(button("Block whoever made this too")).toBeInTheDocument();
   });
 
   it("takes one line more, which stays in its field while it could not go", async () => {

@@ -330,6 +330,23 @@ describe("the last batter, on alone", () => {
     expect(wicketsOfInnings(r.current.match!, r.current.match!.innings![0]!).allOut).toBe(true);
   });
 
+  it("was not the match's rule when the pick was taken back, with the page opened again too", async () => {
+    const first = await ready("in offline mode", { wickets_per_innings: 2 });
+    await out(first);
+    await doing(() => first.current.handleBatsAlone("a2"));
+    await doing(() => first.current.handleUndo());
+    cleanup();
+    const r = await open();
+    await bat(r, "a3", "a2");
+    await out(r);
+    // The last wicket, as for the server: it never heard of the pick.
+    expect(shown(r)).toEqual(["0/2", null, "a2", false]);
+    signal(true);
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+    expect(stored()).toMatchObject({ is_completed: true, total_wickets: 2 });
+    expect(rule()).toBeFalsy();
+  });
+
   it("is not there in a super over, the match's third innings: that is over at two wickets", async () => {
     seed({ last_man_stands: true, current_innings: 3 });
     const r = await open();

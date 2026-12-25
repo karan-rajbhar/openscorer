@@ -20,7 +20,10 @@ import { forgetWaiting } from "./on-device";
 import { useReports, useReportsWaiting } from "./use-reading";
 
 const DAY = 24 * 60 * 60 * 1000;
-const report = (id: string, open = true) => ({ id, open, can: ["fine"] }) as ShownReport;
+const report = (id: string, open = true, over: Partial<ShownReport> = {}) => ({ id, open, picture: null, covered: [], can: ["fine"], ...over }) as ShownReport;
+/** As the server answers it once something was done. */
+const done = (id: string, what: ShownReport["done"][number]["what"], over: Partial<ShownReport> = {}) =>
+  ({ data: report(id, false, { done: [{ what: "account", at: "", by: "" }, { what, at: "", by: "", back: what === "fine" }], ...over }), error: null });
 
 let queries: QueryClient;
 const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queries}>{children}</QueryClientProvider>;
@@ -130,18 +133,31 @@ describe("the reports", () => {
     let answer!: (of: object) => void;
     actOnReport.mockReturnValue(new Promise((r) => (answer = r)));
     act(() => {
-      void result.current.act("a", "picture");
-      void result.current.act("a", "picture");
-      void result.current.act("b", "fine");
+      void result.current.act(report("a"), "picture");
+      void result.current.act(report("a"), "picture");
+      void result.current.act(report("b"), "fine");
     });
     expect(result.current.busy).toEqual({ id: "a", what: "picture" });
-    await act(async () => answer({ data: { ...report("a", false), can: ["name"] }, error: null }));
+    await act(async () => answer(done("a", "picture", { can: ["name"] })));
     await waitFor(() => expect(result.current.query.data?.open).toMatchObject([{ id: "a", open: false, can: ["name"] }, { id: "b" }]));
     // One thing at a time, however often it is tapped.
-    expect(actOnReport.mock.calls).toEqual([["a", "picture"]]);
+    expect(actOnReport.mock.calls).toEqual([["a", "picture", []]]);
     expect(told.success.mock.calls).toEqual([["Picture taken off"]]);
     expect(result.current.busy).toBeNull();
     expect(await waiting()).toBe(1);
+  });
+
+  it("say with what is done which pictures were shown, also of one that was dealt with, and what became of it", async () => {
+    const old = report("a", false, { covered: [{ link: "kept", up: false }] });
+    const { result } = renderHook(() => useReports({ open: [report("b", true, { picture: "seen" })], closed: [old] }), { wrapper });
+    actOnReport.mockResolvedValue(done("a", "fine", { can: ["picture"] }));
+    await act(() => result.current.act(old, "fine"));
+    expect(actOnReport).toHaveBeenLastCalledWith("a", "fine", ["kept"]);
+    await waitFor(() => expect(result.current.query.data?.closed).toMatchObject([{ id: "a", can: ["picture"] }]));
+    expect(told.success.mock.calls).toEqual([["Picture put back"]]);
+    actOnReport.mockResolvedValue(done("b", "name"));
+    await act(() => result.current.act(result.current.query.data!.open[0]!, "name"));
+    expect(actOnReport).toHaveBeenLastCalledWith("b", "name", ["seen"]);
   });
 
   it("are read again when it could not be done, and it says why", async () => {
@@ -149,11 +165,11 @@ describe("the reports", () => {
     readReports.mockResolvedValue({ data: { open: [], closed: [report("a", false)] }, error: null });
     // Its answer was lost: it may be done all the same.
     actOnReport.mockRejectedValue(new TypeError("Failed to fetch"));
-    await act(() => result.current.act("a", "name"));
+    await act(() => result.current.act(report("a"), "name"));
     expect(told.error.mock.calls).toEqual([[NETWORK_ERROR_MESSAGE]]);
     await waitFor(() => expect(result.current.query.data?.open).toEqual([]));
     actOnReport.mockResolvedValue({ data: null, error: "That can no longer be done. Look at it again." });
-    await act(() => result.current.act("a", "name"));
+    await act(() => result.current.act(report("a"), "name"));
     expect(told.error.mock.lastCall![0]).toMatch(/no longer/);
   });
 });

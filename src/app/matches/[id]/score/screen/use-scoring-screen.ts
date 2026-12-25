@@ -811,6 +811,14 @@ export function useScoringScreen() {
     return inn.is_completed ?? false;
   }, [match, currentInnings]);
 
+  /**
+   * Whoever batted alone is out: the innings is over, though others may never
+   * have come in. Picked now, without a signal, they would open it again on
+   * this device alone, and the server refuses every ball after that.
+   */
+  const nobodyComesIn =
+    isInningsComplete && !battersIn && Boolean(currentInnings?.lone_batter_id);
+
   const isOverComplete = useMemo(() => {
     if (!match || match.status !== "live" || isInningsComplete) return false;
     return !currentBowlerId && battersIn;
@@ -1176,6 +1184,7 @@ export function useScoringScreen() {
     handleResendDeadLetters,
     isChase,
     atInningsBreak,
+    nobodyComesIn,
     startNextInnings,
     loadBallLog,
     fetchBallLog,

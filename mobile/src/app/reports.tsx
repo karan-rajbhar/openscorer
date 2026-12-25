@@ -33,13 +33,13 @@ export default function Reports() {
       {query.data ? (
         <>
           {query.data.open.length ? <><SectionTitle title="To look at" />{cards(query.data.open)}</> : <Empty icon={Flag} title="Nothing to look at" note="What people report shows here." />}
-          {query.data.closed.length ? <><SectionTitle title="Dealt with" />{cards(query.data.closed.map((report) => ({ ...report, can: [] })))}</> : null}
+          {query.data.closed.length ? <><SectionTitle title="Dealt with" />{cards(query.data.closed)}</> : null}
         </>
       ) : state === "failed" ? <CouldNotLoad what="the reports" error={query.error} onRetry={() => void query.refetch()} /> : <><Bone height={150} /><Bone height={150} /></>}
       {asked && words ? (
         <Sheet open={asked.open} onClose={close} title={words.ask}>
           <T c="muted">{words.does}</T>
-          <Button testID="yes" wide look={asked.what === "fine" ? "primary" : "danger"} label={words.label} onPress={() => { close(); void act(asked.report.id, asked.what); }} />
+          <Button testID="yes" wide look={asked.what === "fine" ? "primary" : "danger"} label={words.label} onPress={() => { close(); void act(asked.report, asked.what); }} />
           <Button wide look="ghost" label="Not now" onPress={close} />
         </Sheet>
       ) : null}
