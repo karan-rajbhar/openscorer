@@ -177,6 +177,8 @@ export interface Innings {
   extras_bonuses?: number;
   /** The match's count of what was scored, while this innings is the current one. */
   last_ball_seq?: number | null;
+  /** The moment the innings before it ended (the first: the toss). */
+  created_at?: string | null;
   batting_performances?: BattingPerformance[];
   bowling_performances?: BowlingPerformance[];
   ball_by_ball?: BallEvent[];

@@ -221,17 +221,29 @@ function overEndEvent(d: DeliveryContext, nameOf: NameOf): LiveEvent[] {
   if (!overBalls || !isLegalDelivery(ball)) return [];
   if (total === 0 || total % ballsPerOver !== 0) return [];
   const shown = overBalls.filter(isDelivery);
+  const bowler = bowlingRowsOf(innings).find(
+    (b) => b.user_id === ball.bowler_id,
+  );
   return [
-    event("over_end", {
-      number: total / ballsPerOver,
-      player_id: ball.bowler_id,
-      name: nameOf(ball.bowler_id),
-      runs: shown.reduce(
-        (n, b) => n + (b.runs_scored ?? 0) + (b.extras ?? 0),
-        0,
-      ),
-      wickets: shown.filter(isWicketFall).length,
-    }),
+    {
+      ...event("over_end", {
+        number: total / ballsPerOver,
+        player_id: ball.bowler_id,
+        name: nameOf(ball.bowler_id),
+        runs: shown.reduce(
+          (n, b) => n + (b.runs_scored ?? 0) + (b.extras ?? 0),
+          0,
+        ),
+        wickets: shown.filter(isWicketFall).length,
+      }),
+      ...(bowler && {
+        bowling: {
+          wickets: bowler.wickets_taken ?? 0,
+          runs: bowler.runs_conceded ?? 0,
+          balls: bowler.balls_bowled ?? 0,
+        },
+      }),
+    },
   ];
 }
 

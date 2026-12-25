@@ -1,9 +1,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
 import { MemoryDataSource, type Doc } from "./datasource";
 import { legacyRowsDataSource } from "./legacy-rows";
 import { liveRowOf, writeLiveState, type LiveStateDoc } from "./live-state";
+import { callRpc } from "./rpc";
 import { recordState } from "./rpc/state";
 import { SCORECARD_FIELDS } from "./scorecard";
 import {
@@ -155,6 +159,19 @@ describe("writeLiveState", () => {
     expect(withoutOverlayFields(liveRowOf(stored!))).toEqual(
       await legacyBuildLiveMatchState(legacyView(ds), id),
     );
+  });
+
+  it("is answered with when it was written, which a stream goes by", async () => {
+    const ds = new MemoryDataSource(seed);
+    const id = seed.matches!.find((m) => m.status === "live")!.id;
+    const { updated_at } = (await writeLiveState(ds, id))!;
+    const asked = () => callRpc("get_live_state", { p_match_id: id }, { ds, db: null, uid: null, user: null });
+    expect(await asked()).toMatchObject({ updated_at, last_change_at: null });
+    const at = "2026-10-22T10:00:00.000Z";
+    await ds.update("live_state", id, { last_change: { uid: "scorer", name: "Ben Carter", at } });
+    expect(await asked()).toMatchObject({ updated_at, last_change_at: at });
+    // Who scored is nobody's business there.
+    expect(await asked()).not.toHaveProperty("last_change");
   });
 
   it("does nothing for a missing match", async () => {

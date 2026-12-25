@@ -870,6 +870,8 @@ export interface LiveEvent {
   wickets: number | null;
   /** over_end: the over completed (1-based); innings_end: the innings. */
   number: number | null;
+  /** over_end: its bowler's figures in the innings (absent on older rows). */
+  bowling?: { wickets: number; runs: number; balls: number };
 }
 
 /** Denormalised read model for overlays and live pages (computed, not stored). */
