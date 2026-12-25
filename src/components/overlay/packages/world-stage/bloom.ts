@@ -30,6 +30,8 @@ export interface Bloom {
   shade: string;
   /** Petals that lie higher than this are left out. */
   ceiling?: number;
+  /** It rises like the sun: narrow at the top, wide along the horizon. */
+  dawn?: boolean;
 }
 
 /** The rings `from` to `to` of a bloom, on a soft shadow. */
@@ -58,6 +60,7 @@ export function drawBloom(g: Pen, b: Bloom, [from, to]: readonly [number, number
         const part = smooth(b.loose, b.to, p.far);
         if (p.far > b.to || (part > 0.3 && p.chance(3) < (part - 0.3) * (b.thin ?? 0.8))) return null;
         if (b.ceiling !== undefined && p.y + off(p).y < b.ceiling) return null;
+        if (b.dawn && p.far > b.loose + 460 * smooth(0.52, 0.96, Math.abs(Math.cos(p.angle)))) return null;
         return { ink, at: Math.min(1, (1.12 * p.far) / b.to), more: 0.1 };
       },
     }),

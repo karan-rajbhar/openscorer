@@ -6,7 +6,7 @@ import type { ElementMotion, OverlayElementId } from "../types";
 
 const IN = "cubic-bezier(0.6, 0, 0.9, 0.3)";
 
-/** The ribbon runs back into the plate, and the plate closes. */
+/** Everything opens from the middle and closes to it: the ribbon runs back into the plate, a card shuts like a curtain. */
 const close: ElementMotion = {
   exit: {
     keyframes: [
@@ -19,4 +19,6 @@ const close: ElementMotion = {
   },
 };
 
-export const motion: Partial<Record<OverlayElementId, ElementMotion>> = { scoreBug: close, sting: close };
+const leave = (transform: string): ElementMotion => ({ exit: { keyframes: [{ transform: "none", opacity: 1 }, { transform, opacity: 0 }], durationMs: 260, easing: IN } });
+
+export const motion: Partial<Record<OverlayElementId, ElementMotion>> = { scoreBug: close, sting: close, matchIntro: close, sponsors: leave("translateX(80px)"), ticker: leave("translateY(44px)") };

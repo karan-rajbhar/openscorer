@@ -14,9 +14,10 @@ const NARROW = 75;
 /**
  * `Fit` for a typeface with a width: what does not fit gets narrower letters,
  * then smaller ones down to `min`, then its next form. `counts`: its figures
- * are larger than its words.
+ * are larger than its words. `like`: a text that has to fit as well, so that
+ * two names facing each other have the same letters.
  */
-export function Name({ forms, max, min, counts = false, className, style }: { forms: Forms; max: number; min: number; counts?: boolean; className?: string; style?: CSSProperties }) {
+export function Name({ forms, max, min, counts = false, like = "", className, style }: { forms: Forms; max: number; min: number; counts?: boolean; like?: string; className?: string; style?: CSSProperties }) {
   const texts = typeof forms === "string" ? [forms] : forms;
   const key = texts.join("\n");
   const place = useRef<HTMLSpanElement>(null);
@@ -28,11 +29,12 @@ export function Name({ forms, max, min, counts = false, className, style }: { fo
     const measure = () => {
       const [room, rule] = [place.current?.clientWidth, ruler.current];
       if (!room || !rule) return;
-      const wide = (text: string, width: number) => {
+      const wide = (text: string, width: number): number => {
+        const other = like && text !== like ? wide(like, width) : 0;
         rule.style.fontStretch = `${width}%`;
         rule.replaceChildren(...text.split(counts ? /(\d+)/ : /$^/).map((part, i) => (i % 2 ? Object.assign(document.createElement("b"), { textContent: part }) : part)));
         // A line may be a part of a pixel longer than it says.
-        return rule.offsetWidth + 1;
+        return Math.max(other, rule.offsetWidth + 1);
       };
       const all = key.split("\n");
       const narrow = all.map((text) => wide(text, NARROW));
@@ -50,7 +52,7 @@ export function Name({ forms, max, min, counts = false, className, style }: { fo
       watcher?.disconnect();
       document.fonts?.removeEventListener?.("loadingdone", measure);
     };
-  }, [key, max, min, counts]);
+  }, [key, max, min, counts, like]);
 
   const text = texts[Math.min(fit.form, texts.length - 1)] ?? "";
   return (
