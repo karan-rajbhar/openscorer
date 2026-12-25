@@ -175,11 +175,13 @@ export function OverlayStage({
           />
         </Lifted>
 
-        <OverlayElement
-          id="sting"
-          present={!!sting}
-          motionKey={sting?.id}
-          props={sting && kind ? { ...base, sting, kind } : undefined}
+        {/* One ball may bring two: the second comes in as the first did. */}
+        <OnAir
+          graphic={
+            sting && kind
+              ? { key: sting.id, element: "sting", size: "full", props: { ...base, sting, kind } }
+              : null
+          }
         />
 
         <HoldScreen mode={hold} layout={scene.layout} />

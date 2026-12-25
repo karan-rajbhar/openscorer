@@ -102,6 +102,14 @@ describe("what makes way for what", () => {
     expect(onAir()).toEqual(["toss"]);
   });
 
+  it("a ball that brings two event cards: the first leaves, and the second comes in as the first did", () => {
+    const { then } = stage({ sting: stingFor("four", CHASE, "4") });
+    const four = element("sting");
+    then({ sting: { ...stingFor("milestone", CHASE, "50"), kind: "fifty" } });
+    expect(element("sting")).not.toBe(four);
+    expect(onAir()).toEqual(["scoreBug", "sting"]);
+  });
+
   it("the producer can take the bar off", () => {
     stage({ scene: { ...scene, showBug: false } });
     expect(onAir()).toEqual(["sponsors"]);
