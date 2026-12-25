@@ -13,6 +13,7 @@ import { MATCH_TEAM_COLUMNS } from "~/lib/firebase/team-snapshot";
 import type { Sponsor } from "~/lib/firebase/types";
 import type { StreamChannel } from "~/lib/overlay/channel-link";
 import type { SponsorScope } from "~/lib/overlay/sponsors";
+import { readTables } from "~/lib/overlay/tables";
 import { MATCH_COLUMNS, readMatches } from "./pages";
 
 /** What a club's or a tournament's streams have. The server alone gives it out, and only to who runs them. */
@@ -86,6 +87,10 @@ const codeOf = callAction("overlay", "getLinkCode") as (link: string) => Promise
 
 /** A link as a code to scan: asked for with the page, so that a tap shows it at once. */
 export const useLinkCode = (link: string) => useQuery({ queryKey: ["link-code", link], queryFn: () => answered(codeOf(link)), staleTime: Infinity });
+
+/** The table, the leaders and the next match: only so that their keys say when there is nothing in them. Not there, those are simply offered. */
+export const useTables = ({ id, tournament_id }: { id: string; tournament_id?: string | null }) =>
+  useQuery({ queryKey: ["app", "stream-tables", id], queryFn: () => readTables(id), enabled: Boolean(tournament_id), staleTime: 5 * 60_000, retry: false });
 
 /** Who runs the graphics of a match's stream besides its scorers. */
 export const useStreamers = (matchId: string) => useQuery({ queryKey: ["app", "streamers", matchId], queryFn: () => answered(getMatchStreamers(matchId)) });

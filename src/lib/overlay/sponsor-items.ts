@@ -13,10 +13,18 @@ export const onStream = (s: Pick<Sponsor, "slots">): boolean =>
 
 /** What they are for, under the title. */
 export const SPONSORS_ARE = {
-  club: "Their logos take turns in the corner of the stream. A tournament with sponsors of its own shows those instead.",
+  club: "Their logos take turns in the corner of the stream, and all stand together on a card. A tournament with sponsors of its own shows those instead.",
   tournament:
-    "Their logos take turns in the corner of the stream and on the auction's big screen. With none here, the stream shows those of the club.",
+    "Their logos take turns in the corner of the stream and on the auction's big screen, and all stand together on a card. With none here, the stream shows those of the club.",
 };
+
+/** How many a match's stream has, and where they are seen. */
+export const sponsorsOnStream = (count: number): string =>
+  count === 0
+    ? "There are no logos on the stream yet."
+    : count === 1
+      ? "1 sponsor: in the corner of the picture, and on a card."
+      : `${count} sponsors: they take turns in the corner of the picture, and all stand together on a card.`;
 
 /** On the stream, or off it; the other places stay as they are. */
 export function slotsWith(slots: SponsorSlot[], shown: boolean): SponsorSlot[] {

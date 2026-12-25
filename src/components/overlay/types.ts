@@ -196,6 +196,11 @@ export interface ProducerCommand {
   sponsorText?: string;
   /** SHOW_CARD, SET_BROADCAST_VIEW: goes by itself after so long; absent: it stays. */
   durationMs?: number;
+  /**
+   * SHOW_STRAP, SET_BROADCAST_VIEW: what would hide this line goes as well. A
+   * strap lies under a full card, and a line picked by number under a strap.
+   */
+  alone?: boolean;
   strap?: ActiveLowerThirdStrap;
   tickerText?: string;
   sponsors?: SponsorItem[];

@@ -4,9 +4,9 @@ import { resolveOverlayTheme } from "~/components/overlay/overlay-themes";
 import type { SponsorItem } from "~/components/overlay/types";
 import type { CommandRecord, OverlayCommand } from "~/components/overlay/use-overlay-producer";
 import type { Sponsor } from "~/lib/firebase/types";
-import { NOTICES } from "~/lib/overlay/desk";
+import { lineCommand } from "~/lib/overlay/desk";
 import { overlaySponsorItems } from "~/lib/overlay/sponsor-items";
-import { applyOverlayPatch, automaticRules, autoRulesIn, isAutomatic, isReplayRule, manualAutoRules, overlayPatchOf, type OverlayStateDoc } from "~/lib/overlay-state";
+import { applyOverlayPatch, automaticRules, autoRulesIn, isAutomatic, isReplayRule, manualAutoRules, overlayPatchOf, sceneOf, type OverlayStateDoc } from "~/lib/overlay-state";
 import { ON_A_STREAM } from "./sponsors";
 
 type Doc = OverlayStateDoc | null;
@@ -40,21 +40,29 @@ export const switchThem = (doc: Doc, on: boolean): OverlayCommand =>
 export const noticeOn = (doc: Doc) => (doc?.strap?.durationMs === -1 ? doc.strap : null);
 
 /** Something that stays on the picture until somebody takes it off, whatever becomes of the match. */
-export const leftOn = (doc: Doc): boolean => noticeOn(doc) !== null || Boolean(doc?.scene.hold);
+export function leftOn(doc: Doc): boolean {
+  const { hold, card, view, until } = sceneOf({}, doc?.scene);
+  return noticeOn(doc) !== null || hold !== null || ((card !== "none" || view !== null) && until === null);
+}
 
-/** Of the control room's notices those a scorer needs at the ground. */
-export const AT_THE_GROUND = NOTICES.filter((n) => n.type === "drinks" || n.type === "rain_delay");
+/** Of all the breaks those a scorer needs at the ground. */
+export const AT_THE_GROUND = [{ type: "drinks", label: "Drinks break" }, { type: "rain_delay", label: "Rain has stopped play" }] as const;
 
 /** One at a time. For drinks and rain the picture has its own words; `words` are for "custom". */
-export const showNotice = (type: (typeof AT_THE_GROUND)[number]["type"] | "custom", words = ""): OverlayCommand =>
-  ({ type: "SHOW_STRAP", strap: { id: `${type}-${Date.now()}`, type, title: words.trim(), durationMs: -1 } });
+export const showNotice = (type: (typeof AT_THE_GROUND)[number]["type"] | "custom", words = ""): OverlayCommand => lineCommand(type, null, words);
+
+/** Along the bottom of the picture until it is taken off. */
+export const runText = (text: string): OverlayCommand => ({ type: "TOGGLE_TICKER", visible: true, tickerText: text.trim() });
+export const stopText: OverlayCommand = { type: "TOGGLE_TICKER", visible: false };
+/** What runs there now. */
+export const runningText = (doc: Doc): string | null => (doc?.scene.tickerVisible && doc.scene.tickerText?.trim()) || null;
 
 export const TEST_SAYS = "The score is on your stream";
 /** Who streams from this phone has to open the other app first. */
 export const TEST_SECONDS = 60;
 
 export const testLine = (): OverlayCommand =>
-  ({ type: "SHOW_STRAP", strap: { id: `test-${Date.now()}`, type: "custom", badge: "Test", title: TEST_SAYS, durationMs: TEST_SECONDS * 1000 } });
+  ({ type: "SHOW_STRAP", strap: { id: `test-${Date.now()}`, type: "custom", badge: "Test", title: TEST_SAYS, durationMs: TEST_SECONDS * 1000 }, alone: true });
 
 /**
  * `on`: the logos a match's stream has. It takes a copy of the club's or the

@@ -6,10 +6,11 @@ import { Field } from "@/ui/field";
 import { List, Row, SectionTitle, SwitchRow } from "@/ui/list";
 import { Bone } from "@/ui/states";
 import { useColors } from "@/ui/theme";
-import { AT_THE_GROUND, noticeOn, showNotice } from "./on-air";
+import { AT_THE_GROUND, noticeOn, runningText, runText, showNotice, stopText } from "./on-air";
 import type { Desk } from "./use-desk";
 
 export const WORDS = "Your own words";
+export const RUNNING = "Running text";
 const HOLD = "Hold the score";
 const CLEAR = "Clear the graphics";
 const ICON = { drinks: CupSoda, rain_delay: CloudRain };
@@ -53,3 +54,20 @@ export function OwnWords({ desk: { sending, tell }, words, onWords, onShown }: {
     </>
   );
 }
+
+/** Text that runs along the bottom of the picture. `text`: null as long as nothing was typed here, which is what the stream has. */
+export function RunningText({ desk: { now, sending, tell }, text, onText }: { desk: Desk; text: string | null; onText: (text: string | null) => void }) {
+  const runs = runningText(now);
+  const typed = text ?? now?.scene.tickerText ?? "";
+  const same = typed.trim() === runs;
+  return (
+    <>
+      <Field testID="running-text" label="Text that runs along the bottom" placeholder="Next match: Sunday, 9:30" value={typed} onChangeText={onText} maxLength={200} returnKeyType="done" />
+      <View style={{ gap: 8 }}>
+        <Button testID="run-text" wide label={runs && !same ? "Change it on the stream" : "Run it on the stream"} busy={sending === RUNNING} disabled={!typed.trim() || same} onPress={() => void tell(runText(typed), RUNNING).then((got) => got && onText(null))} />
+        {runs ? <Button testID="stop-text" wide look="outline" label="Take it off" busy={sending === STOP} onPress={() => void tell(stopText, STOP)} /> : null}
+      </View>
+    </>
+  );
+}
+const STOP = "Take the text off";
