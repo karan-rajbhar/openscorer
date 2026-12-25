@@ -166,7 +166,7 @@ describe("MatchCard scoring actions", () => {
       "Match awarded to Coastal Kings: A side did not turn up",
     );
     expect(card).toHaveAccessibleDescription(
-      "Royal Tigers versus Coastal Kings, abandoned. Match awarded to Coastal Kings: A side did not turn up",
+      "Royal Tigers versus Coastal Kings, awarded. Match awarded to Coastal Kings: A side did not turn up",
     );
     expect(card).not.toHaveTextContent(/yet to bat/i);
     // The side that lost is the quiet one, as after a match that was played.

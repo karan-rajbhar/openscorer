@@ -174,11 +174,13 @@ function revisedTargetNote(
 /**
  * A match's status as a viewer reads it: "innings_break" from the end of
  * an innings until the next one's first ball (the engine keeps the match
- * "live" and opens the chase straight away), else the stored status.
+ * "live" and opens the chase straight away), "awarded" where one was given up
+ * and a side has it all the same, else the stored status.
  */
 export function displayStatusOf(
-  match: Pick<Match, "status" | "innings">,
+  match: Pick<Match, "status" | "innings" | "winning_team_id">,
 ): string {
+  if (match.status === "abandoned" && match.winning_team_id) return "awarded";
   if (match.status !== "live") return match.status;
   const innings = match.innings ?? [];
   const open = innings.find((i) => !i.is_completed);
@@ -545,6 +547,7 @@ export function formatStatus(status?: string | null): string {
     live: "Live",
     completed: "Completed",
     abandoned: "Abandoned",
+    awarded: "Awarded",
     cancelled: "Cancelled",
     registration_open: "Registration open",
     in_contention: "In contention",

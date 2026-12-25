@@ -22,7 +22,7 @@ export function StatusChip({ match, fixed, down = false }: { match: Match; fixed
   const status = displayStatusOf(match);
   const live = isLive(match);
   if (down) return <Chip label={DOWN} tone="warn" />;
-  return <Chip fixed={fixed} label={live ? "Live" : formatStatus(status)} tone={live ? "live" : status === "completed" ? "neutral" : "soft"} />;
+  return <Chip fixed={fixed} label={live ? "Live" : formatStatus(status)} tone={live ? "live" : status === "completed" || status === "awarded" ? "neutral" : "soft"} />;
 }
 
 /** One beside the other; what does not fit goes below, at the right. */

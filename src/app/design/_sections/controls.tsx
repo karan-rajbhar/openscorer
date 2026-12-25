@@ -208,10 +208,11 @@ function Chips() {
         <MatchStatusChip status="scheduled" />
         <MatchStatusChip status="completed" />
         <MatchStatusChip status="abandoned" />
+        <MatchStatusChip status="awarded" />
       </div>
       <Caption>
         LiveChip · MatchStatusChip status=live | innings_break | scheduled |
-        completed | abandoned
+        completed | abandoned | awarded
       </Caption>
       <div className="flex flex-wrap items-center gap-2">
         <Chip>T20</Chip>

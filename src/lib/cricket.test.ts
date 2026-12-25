@@ -1824,6 +1824,12 @@ describe("displayStatusOf", () => {
     ).toBe("completed");
     expect(displayStatusOf(makeMatch({ status: "scheduled" }))).toBe("scheduled");
   });
+
+  it("is awarded, not abandoned, once a side has it", () => {
+    expect(displayStatusOf(makeMatch({ status: "abandoned", winning_team_id: "t1" }))).toBe("awarded");
+    expect(displayStatusOf(makeMatch({ status: "abandoned", winning_team_id: null }))).toBe("abandoned");
+    expect(formatStatus("awarded")).toBe("Awarded");
+  });
 });
 
 describe("match format wording", () => {
