@@ -1,7 +1,7 @@
 /**
  * The looks of the graphics by id, and the colours behind them.
  *
- * A match's stream has the three looks of `packages/manifest.ts`; whatever
+ * A match's stream has the looks of `packages/manifest.ts`; whatever
  * else a saved link or a stored setting names is drawn in the nearest of
  * them. An auction's big screen keeps the app's own navy (`Standard`).
  *
