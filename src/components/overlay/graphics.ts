@@ -10,9 +10,13 @@ import { playingXi, presentationCardAvailable } from "~/lib/overlay/desk";
 import type { Innings, Match } from "~/lib/match-types";
 import { winPredictorFromLive } from "~/lib/win-predictor";
 import {
+  ballsPerOverOf,
   chartAvailable,
+  inningsBreakOf,
   inningsTeamName,
+  overlayPhaseOf,
   playerInSlot,
+  strapText,
   wagonWheelAvailable,
   winPredictorAvailable,
   type PlayerSlot,
@@ -117,6 +121,10 @@ export interface GraphicData {
   sponsors?: readonly SponsorItem[];
 }
 
+/** At the break the innings just over: nobody is out in the next one yet. */
+const justOver = (state: LiveMatchState, innings: Innings[] = []) =>
+  overlayPhaseOf(state) === "break" ? inningsBreakOf(state, innings)?.innings : undefined;
+
 /** Whether a view has the data it shows. */
 export function viewAvailable(
   view: BroadcastViewId,
@@ -136,7 +144,7 @@ export function viewAvailable(
     case "5":
       return innings >= 2;
     case "45":
-      return (state.total_wickets ?? 0) > 0;
+      return (justOver(state, match?.innings)?.total_wickets ?? state.total_wickets ?? 0) > 0;
     case "6":
       return playingXi(match?.team1?.team_players).length > 0;
     case "7":
@@ -224,10 +232,10 @@ export function viewGraphic(
   if (!known) return null;
   const { state, match, snapshots } = base;
   if (!viewAvailable(known.id, { state, match, snapshots, sponsors })) return null;
-  const key = `view-${known.id}`;
   const slot = SLOT[known.id];
+  // One view has two elements: a projected score before the chase, chances in it.
   const put = <E extends OverlayElementId>(element: E, props: OverlayElementProps[E]) =>
-    graphic(key, element, known.size, props);
+    graphic(`view-${known.id}-${element}`, element, known.size, props);
   const of = (n: number) => inningsWithSides(base, innings, n);
   switch (known.id) {
     case "2":
@@ -241,7 +249,7 @@ export function viewGraphic(
       return s && put("bowlingCard", { ...base, innings: s.inn, teamName: s.bowling });
     }
     case "45": {
-      const s = of(state.innings_number ?? 1);
+      const s = of(justOver(state, innings)?.innings_number ?? state.innings_number ?? 1);
       return s && put("fallOfWickets", { ...base, innings: s.inn, teamName: s.batting });
     }
     case "6":
@@ -355,12 +363,13 @@ const BREAKS: Partial<Record<LowerThirdStrapType, BreakKind>> = {
   powerplay: "powerplay",
 };
 
-/** What a lower third puts on air. */
+/** What a lower third puts on air; null: nothing to say (a wicket ends the partnership it was about). */
 export function strapGraphic(
   strap: ActiveLowerThirdStrap | null,
   base: ElementBaseProps,
 ): Graphic | null {
   if (!strap || strap.type === "none") return null;
+  if (!strapText(strap, base.state, ballsPerOverOf(base.match))) return null;
   // The same element with another strap is an update, not another graphic.
   const put = <E extends OverlayElementId>(element: E, props: OverlayElementProps[E]) =>
     graphic(`strap-${element}`, element, "third", props);

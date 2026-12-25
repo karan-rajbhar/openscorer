@@ -4,7 +4,7 @@
  * components). The components live in `registry.tsx`.
  *
  * Few, and each as good as on television: every one of them draws all
- * elements (`types.ts`), keeps the sizes of `shared/sizes.ts` and passes the
+ * elements (`types.ts`), keeps the sizes of `shared/layout.ts` and passes the
  * same extremes (`gallery-data.ts`).
  *
  * Adding a look: an entry here and one in `registry.tsx`, with the same id.

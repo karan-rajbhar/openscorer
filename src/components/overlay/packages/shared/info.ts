@@ -29,7 +29,7 @@ export interface InfoFact {
 
 export interface InfoTurn {
   /** Stays the same while its figures change. */
-  id: "day" | "rates" | "stand" | "first" | "best" | "toss" | "place" | "sponsor";
+  id: "day" | "super" | "rates" | "stand" | "first" | "best" | "toss" | "place" | "sponsor";
   facts: InfoFact[];
 }
 
@@ -46,7 +46,11 @@ const facts = (...all: Array<[label: string | undefined, value: string | number 
     value === null || value === undefined || value === false || value === "" ? [] : [{ label, value: String(value) }],
   );
 
-/** What stays: "Need 19 from 8 balls", "Need 19 to win", "Innings break". Null when nothing is that important. */
+/** After a tie: an over each. A Test's third innings is none. */
+const inSuperOver = (state: LiveMatchState) =>
+  state.innings_per_side !== 2 && (state.innings_number ?? 1) >= 3;
+
+/** What stays: "Need 19 from 8 balls", "Need 19 to win", "Innings break", "Super over". Null when nothing is that important. */
 export function infoPill(state: LiveMatchState, match?: Match | null): string | null {
   const phase = overlayPhaseOf(state);
   if (phase === "pre" || phase === "done") return null;
@@ -55,7 +59,8 @@ export function infoPill(state: LiveMatchState, match?: Match | null): string | 
   const chase = chaseLine(state, ballsPerOverOf(match));
   if (chase) return chase.text;
   const open = state.target_runs && !state.innings_completed && state.balls_remaining === null && (state.runs_needed ?? 0) > 0;
-  return open ? `Need ${state.runs_needed} to win` : null;
+  if (open) return `Need ${state.runs_needed} to win`;
+  return inSuperOver(state) ? "Super over" : null;
 }
 
 /** The facts in turns, the most wanted first. `sponsorLine`: what the link says of a sponsor. */
@@ -78,6 +83,9 @@ export function infoTurns(
     const standing = now && standingLine(innings, { ...now, total_runs: state.total_runs ?? now.total_runs, target_runs: state.target_runs ?? now.target_runs }, state.batting_team_name);
     turns.push(["day", facts([undefined, `Day ${state.day ?? 1}`], [undefined, standing])]);
   }
+
+  // In its chase what is needed has the pill.
+  if (phase === "live" && chasing && inSuperOver(state)) turns.push(["super", facts([undefined, "Super over"])]);
 
   if (phase === "live") {
     const projected = projectedTotals(state, bpo, [10]);
@@ -114,7 +122,8 @@ export function infoTurns(
       ),
     ]);
   } else if (chasing && !test) {
-    const first = inningsNo(innings, 1);
+    // The one that set the target: a super over's own.
+    const first = inningsNo(innings, (state.innings_number ?? 2) - 1);
     turns.push(["first", first ? facts([codeOf(inningsTeamName(state, first, match?.team1_id)), inningsScore(first, bpo)]) : []]);
   }
 

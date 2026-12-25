@@ -1,0 +1,56 @@
+import { afterEach, beforeEach } from "vitest";
+import {
+  DEFAULT_OVERLAY_THEME,
+  STANDARD_PALETTE,
+} from "~/components/overlay/overlay-themes";
+import { OVERLAY_PACKAGES } from "~/components/overlay/packages/registry";
+import {
+  OVERLAY_ELEMENTS,
+  type OverlayElementProps,
+  type PackageElements,
+} from "~/components/overlay/packages/types";
+import type {
+  ActiveEventSting,
+  ActiveLowerThirdStrap,
+} from "~/components/overlay/types";
+import type { Innings } from "~/lib/match-types";
+
+type Given = Partial<OverlayElementProps["scoreBug"]> & {
+  innings?: Innings;
+  strap?: ActiveLowerThirdStrap | null;
+  sting?: ActiveEventSting;
+  text?: string;
+};
+
+/** Every part says the score it was given, and the words. */
+function Says({ state, innings, strap, sting, sponsorLine, ticker, text }: Given) {
+  const { total_runs, total_wickets } = innings ?? state!;
+  const words = [strap?.title, sting?.title, sponsorLine, ticker, text].filter(Boolean);
+  return <p>{[`${total_runs}/${total_wickets}`, ...words].join(" ")}</p>;
+}
+
+const PARTS = Object.fromEntries(
+  OVERLAY_ELEMENTS.map((id) => [id, Says]),
+) as unknown as PackageElements;
+
+/**
+ * For tests of what stands around the looks (the stage, the pages): in place
+ * of the look a stream starts with, one whose parts say what they are given.
+ * How the real ones draw it is for their own tests.
+ */
+export function withPlainLook() {
+  const real = OVERLAY_PACKAGES[DEFAULT_OVERLAY_THEME]!;
+  beforeEach(() => {
+    OVERLAY_PACKAGES[DEFAULT_OVERLAY_THEME] = {
+      id: DEFAULT_OVERLAY_THEME,
+      palette: ({ colours }) => ({
+        ...STANDARD_PALETTE,
+        ...(colours && { bar: colours.primary, accent: colours.accent }),
+      }),
+      elements: PARTS,
+    };
+  });
+  afterEach(() => {
+    OVERLAY_PACKAGES[DEFAULT_OVERLAY_THEME] = real;
+  });
+}

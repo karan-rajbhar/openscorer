@@ -1,110 +1,116 @@
-import { render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, render } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { withPlainLook } from "~/test/plain-look";
+import {
+  GALLERY_LAYOUTS,
+  galleryColoursOf,
+  galleryElementProps,
+  OverlayGallery,
+  type OverlayGalleryProps,
+} from "./gallery";
+import { GALLERY_DATA, GALLERY_STATES, galleryMatch } from "./gallery-data";
 import { PACKAGE_MANIFEST } from "./manifest";
-import { GALLERY_LAYOUTS, GALLERY_STATES, OverlayGallery } from "./gallery";
 import { OVERLAY_ELEMENTS } from "./types";
 
-const all = PACKAGE_MANIFEST.map((p) => p.id);
-const broadcast = PACKAGE_MANIFEST.filter((p) => p.kind === "broadcast").map(
-  (p) => p.id,
-);
+const LOOKS = PACKAGE_MANIFEST.map((p) => p.id);
 
-describe("overlay gallery", () => {
-  it.each(all)("draws every element of the %s package", (pkg) => {
+/** What a link of the gallery draws. */
+function open(link: Partial<OverlayGalleryProps>) {
+  const page = (more = {}) => <OverlayGallery packageId={LOOKS[0]!} element="scoreBug" {...link} {...more} />;
+  const view = render(page());
+  const drawn = () => view.container.querySelector<HTMLElement>("[data-package]");
+  return { ...view, drawn, then: (more: Partial<OverlayGalleryProps>) => view.rerender(page(more)) };
+}
+
+describe.each(LOOKS)("the gallery of %s", (packageId) => {
+  it("draws every element at a moment it has something to say", () => {
     for (const element of OVERLAY_ELEMENTS) {
-      const { container, unmount } = render(
-        <OverlayGallery packageId={pkg} element={element} />,
-      );
-      const frame = container.querySelector(
-        `[data-gallery-element="${element}"]`,
-      );
-      expect(frame, element).not.toBeNull();
-      expect(
-        frame!.querySelector(`[data-package="${pkg}"]`)?.textContent?.trim() ||
-          frame!.querySelector("svg"),
-        `${pkg} ${element}`,
-      ).toBeTruthy();
+      const { drawn, unmount } = open({ packageId, element });
+      expect(drawn()?.dataset.package, element).toBe(packageId);
+      expect(!!drawn()?.textContent?.trim() || !!drawn()?.querySelector("svg, img"), element).toBe(true);
       unmount();
     }
   });
 
-  it.each(broadcast)(
-    "draws every element of the %s package in every state",
-    (pkg) => {
+  it("stands every element at every moment, with nothing to say too", () => {
+    for (const element of OVERLAY_ELEMENTS) {
       for (const state of GALLERY_STATES) {
-        for (const element of OVERLAY_ELEMENTS) {
-          // Some elements have nothing to say in some states (no chase
-          // before the start): they draw nothing, but must not fail.
-          const { container, unmount } = render(
-            <OverlayGallery packageId={pkg} element={element} state={state} />,
-          );
-          expect(
-            container.querySelector(`[data-package="${pkg}"]`),
-            `${pkg} ${element} ${state}`,
-          ).not.toBeNull();
-          unmount();
-        }
-      }
-    },
-  );
-
-  it("draws the variants, kinds and states it lists", () => {
-    const cases: Array<Record<string, string>> = [
-      { element: "sting", kind: "hat_trick" },
-      { element: "sting", kind: "five_for" },
-      { element: "breakStrap", kind: "rain_delay", variant: "card" },
-      { element: "message", variant: "single" },
-      { element: "batterLowerThird", variant: "figures" },
-      { element: "playingXi", variant: "team2" },
-      { element: "scoreBug", state: "pre" },
-      { element: "scoreBug", state: "break" },
-      { element: "scoreBug", state: "result" },
-      { element: "playerProfile", variant: "tournament" },
-    ];
-    for (const pkg of all) {
-      for (const c of cases) {
-        const { container, unmount } = render(
-          <OverlayGallery packageId={pkg} element={c.element!} {...c} />,
-        );
-        expect(
-          container.querySelector(`[data-package="${pkg}"]`)?.textContent,
-          `${pkg} ${JSON.stringify(c)}`,
-        ).toBeTruthy();
+        const { drawn, unmount } = open({ packageId, element, state });
+        expect(drawn()?.textContent, `${element} ${state}`).not.toMatch(/null|undefined|NaN/);
         unmount();
       }
     }
   });
 
-  it("draws the score bug in every layout", () => {
-    for (const pkg of all) {
-      for (const layout of GALLERY_LAYOUTS) {
-        const { container, unmount } = render(
-          <OverlayGallery packageId={pkg} element="scoreBug" layout={layout} />,
-        );
-        const frame = container.querySelector("[data-gallery-element]");
-        expect(frame?.getAttribute("data-layout"), layout).toBe(layout);
-        expect(
-          frame?.querySelector(`[data-package="${pkg}"]`)?.textContent,
-          `${pkg} ${layout}`,
-        ).toBeTruthy();
-        unmount();
+  it.each([
+    { element: "sting", kind: "hat_trick" },
+    { element: "sting", kind: "five_for" },
+    { element: "breakStrap", kind: "rain_delay", variant: "card" },
+    { element: "message", variant: "single" },
+    { element: "batterLowerThird", variant: "figures" },
+    { element: "playingXi", variant: "team2" },
+    { element: "playerProfile", variant: "tournament" },
+    { element: "scoreBug", variant: "ticker" },
+  ])("draws $element $kind $variant", (link) => {
+    expect(open({ packageId, ...link }).drawn()?.textContent).toBeTruthy();
+  });
+});
+
+describe("what a link asks for", () => {
+  withPlainLook();
+
+  it("is the match at that moment, with that data", () => {
+    for (const state of GALLERY_STATES) {
+      for (const data of GALLERY_DATA) {
+        const { sponsor, ...props } = galleryElementProps("toss", { state, data });
+        const { sponsors, ...asked } = galleryMatch(state, data);
+        expect(props, `${state} ${data}`).toMatchObject({ state: asked.state, match: asked.match, snapshots: asked.snapshots });
+        expect(sponsor).toEqual(sponsors[0]);
       }
     }
-    // An unknown layout is the bottom bar.
-    const { container } = render(
-      <OverlayGallery packageId="standard" element="scoreBug" layout="sideways" />,
-    );
-    expect(
-      container.querySelector("[data-gallery-element]")?.getAttribute("data-layout"),
-    ).toBe("bottom");
   });
 
-  it("lists every package and element without one", () => {
-    const { container } = render(
-      <OverlayGallery packageId="standard" element={null} />,
-    );
-    expect(container.querySelectorAll("a")).toHaveLength(
-      PACKAGE_MANIFEST.length * OVERLAY_ELEMENTS.length,
-    );
+  it("is where the bar stands, at the bottom unless it says so", () => {
+    const layoutOf = (layout: string | null) => {
+      const { container, unmount } = open({ layout });
+      const at = container.querySelector<HTMLElement>("[data-gallery-element]")!.dataset.layout;
+      unmount();
+      return at;
+    };
+    for (const layout of GALLERY_LAYOUTS) expect(layoutOf(layout)).toBe(layout);
+    expect(layoutOf("sideways")).toBe("bottom");
+    expect(layoutOf(null)).toBe("bottom");
+  });
+
+  it("is the producer's own two colours", () => {
+    expect(galleryColoursOf("0F4c81-ffb020")).toEqual({ primary: "#0F4c81", accent: "#ffb020" });
+    for (const none of [null, undefined, "", "0f4c81", "red-blue", "0f4c81-ffb020-ffffff"]) {
+      expect(galleryColoursOf(none)).toBeNull();
+    }
+    const { drawn } = open({ colours: "0f4c81-ffb020" });
+    expect(drawn()!.style.getPropertyValue("--ov-bar")).toBe("#0f4c81");
+  });
+
+  it("lets it leave the picture", () => {
+    vi.useFakeTimers();
+    try {
+      const { drawn, then } = open({ element: "chase" });
+      expect(drawn()!.querySelector("[data-element='chase']")).not.toBeNull();
+      then({ gone: "1" });
+      act(() => vi.advanceTimersByTime(0));
+      expect(drawn()!.querySelector("[data-element]")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("without an element, or with one there is not: a link to every element of every look", () => {
+    for (const element of [null, "scorebug"]) {
+      const { container, unmount } = open({ element });
+      const links = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+      expect(new Set(links).size).toBe(LOOKS.length * OVERLAY_ELEMENTS.length);
+      expect(links).toContain(`/overlay/gallery?package=${LOOKS[1]}&element=worm`);
+      unmount();
+    }
   });
 });

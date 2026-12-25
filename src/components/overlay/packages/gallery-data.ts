@@ -25,7 +25,7 @@ import {
   DEMO_RESULT_STATE,
   DEMO_SNAPSHOTS,
 } from "~/app/overlay/[matchId]/demo-data";
-import type { Match, MatchTeam } from "~/lib/match-types";
+import type { Innings, Match, MatchTeam } from "~/lib/match-types";
 import type { PlayerProfile } from "../overlay-data";
 import type { LiveMatchState, OverlaySnapshots, SponsorItem } from "../types";
 
@@ -98,11 +98,13 @@ const LONG = renaming({
   "Ben Carter": "Alexandrina Hohenzollern-Sigmaringen",
   "Ethan Brooks": "Venkataramanujan Krishnamoorthy",
   "Kabir Shah": "Theodosius Constantinopolous",
+  "Noah Pereira": "Evangelina Chrysostomou-Pemberton",
   "Rohan Desai": "Emmanuelle Vandenbroucke-Lefebvre",
   "Callum Price": "Oluwaseunfunmi Adebayo-Ogunleye",
   "Imran Qureshi": "Balasubramanian Padmanabhan",
   "Ryan Moss": "Konstantinos Papadimitropoulos",
   "Faisal Khan": "Montgomery Wolfeschlegelstein",
+  "Jay Patel": "Nathaniel Ravenscroft-Ellingworth",
   "Northfield Builders": "Northfield and Sons Building Merchants",
   "Building since 1972": "Everything for the house, open every day of the week",
 });
@@ -273,15 +275,42 @@ const bareState = (state: LiveMatchState): LiveMatchState => {
     this_over_balls: "",
     this_over_runs: 0,
     current_run_rate: 0,
-    ...(state.target_runs ? { runs_needed: state.target_runs, balls_remaining: 120, required_run_rate: 8.4 } : {}),
+    ...(state.target_runs ? { runs_needed: state.target_runs, balls_remaining: 120, required_run_rate: 7.85 } : {}),
   };
 };
 
-const bareMatch = (match: Match): Match => {
+/** An innings that waits for its first ball: who is in and who bowls. */
+const unscored = (inn: Innings, state: LiveMatchState): Innings => ({
+  ...inn,
+  total_runs: 0,
+  total_wickets: 0,
+  total_balls: 0,
+  total_overs: 0,
+  is_completed: false,
+  extras_total: 0,
+  extras_wides: 0,
+  batting_performances: inn.batting_performances
+    ?.filter((b) => b.user_id === state.striker_id || b.user_id === state.non_striker_id)
+    .map((b) => ({ ...b, runs_scored: 0, balls_faced: 0, fours: 0, sixes: 0, is_out: false, dismissal_type: null, is_current_batsman: true, is_striker: b.user_id === state.striker_id })),
+  bowling_performances: inn.bowling_performances
+    ?.filter((b) => b.user_id === state.bowler_id)
+    .map((b) => ({ ...b, overs_bowled: 0, balls_bowled: 0, runs_conceded: 0, wickets_taken: 0, maidens: 0, wides: 0, is_current_bowler: true })),
+  fall_of_wickets: [],
+  partnerships: [],
+  ball_by_ball: [],
+});
+
+const bareMatch = (match: Match, state: LiveMatchState): Match => {
   const told = eachText(match, BARE_NAMES);
   const plain = (t: MatchTeam | null | undefined) => t && { ...t, short_name: null };
+  const now = state.striker_name && state.status === "live" ? state.innings_number! : null;
   return {
     ...told,
+    ...(now && {
+      innings: told.innings
+        ?.filter((i) => i.innings_number <= now)
+        .map((i) => (i.innings_number === now ? unscored(i, state) : i)),
+    }),
     title: "Reds v Blues",
     venue: null,
     tournament: null,
@@ -333,7 +362,7 @@ export function galleryMatch(at: GalleryState, data: GalleryData): GalleryMatch 
       };
     }
     case "bare":
-      return { ...plain, state: bareState(state), match: bareMatch(match), snapshots: { series: {} }, sponsors: SPONSORS.slice(1, 2), career: { avatarUrl: null, career: null } };
+      return { ...plain, state: bareState(state), match: bareMatch(match, state), snapshots: { series: {} }, sponsors: SPONSORS.slice(1, 2), career: { avatarUrl: null, career: null } };
     default:
       return plain;
   }

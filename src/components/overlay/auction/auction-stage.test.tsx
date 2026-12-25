@@ -10,7 +10,7 @@ import {
   type DemoState,
 } from "~/app/overlay/auction/[auctionId]/demo-data";
 import type { AmountUnit, AuctionData } from "~/lib/auction/types";
-import { PACKAGE_MANIFEST } from "../packages/manifest";
+import { AUCTION_LOOK, PACKAGE_MANIFEST } from "../packages/manifest";
 import { AuctionStage, type AuctionStageProps } from "./auction-stage";
 
 const NOW = Date.parse("2026-12-16T10:00:00.000Z");
@@ -498,10 +498,10 @@ describe("AuctionStage: before the auction, and around it", () => {
   });
 });
 
-describe("AuctionStage: packages and the canvas", () => {
-  it.each(PACKAGE_MANIFEST.map((pkg) => [pkg.id, pkg.kind] as const))(
-    "draws every view in the %s package (%s)",
-    (id, kind) => {
+describe("AuctionStage: looks and the canvas", () => {
+  it.each([AUCTION_LOOK, ...PACKAGE_MANIFEST].map((look) => look.id))(
+    "draws every view in the look %s",
+    (id) => {
       for (const state of [
         "bidding",
         "sold",
@@ -522,13 +522,13 @@ describe("AuctionStage: packages and the canvas", () => {
         if (state !== "sold" && state !== "unsold") {
           expect(container).toHaveTextContent(data.auction!.name);
         }
-        // The package's palette reaches the stage.
+        // The look's palette reaches the stage.
         const root = container.querySelector<HTMLElement>("[data-package]")!;
         expect(root.style.getPropertyValue("--ov-bar")).not.toBe("");
-        // Caps come from the package's kind, never from the copy.
+        // Caps come from the look, never from the copy; its own has none.
         const heading = container.querySelector("h2")!;
         expect(heading.className.includes("uppercase")).toBe(
-          kind === "broadcast",
+          id !== AUCTION_LOOK.id,
         );
         expect(container).not.toHaveTextContent("!");
         unmount();

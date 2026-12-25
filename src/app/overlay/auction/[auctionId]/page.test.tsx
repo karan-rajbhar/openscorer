@@ -102,13 +102,20 @@ describe("the auction screen's page", () => {
     });
     // A parameter given twice counts once.
     expect(
-      (await open("t1", { theme: ["light", "custom"], delay: ["3", "9"] }))
-        .props,
-    ).toMatchObject({ theme: "light", delayMs: 3_000 });
-    // An unknown look is Standard, never an error.
-    expect(
-      (await open("t1", { theme: "nope", bg: "nope" })).props,
-    ).toMatchObject({ theme: "standard", backdrop: null });
+      (
+        await open("t1", {
+          theme: ["world-event", "summer-bash"],
+          delay: ["3", "9"],
+        })
+      ).props,
+    ).toMatchObject({ theme: "world-event", delayMs: 3_000 });
+    // An unknown look, or one that is gone, is Standard, never an error.
+    for (const theme of ["nope", "light"]) {
+      expect((await open("t1", { theme, bg: "nope" })).props).toMatchObject({
+        theme: "standard",
+        backdrop: null,
+      });
+    }
   });
 
   it("says the tournament is missing only when it is, not when the read fails", async () => {

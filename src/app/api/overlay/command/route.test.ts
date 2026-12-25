@@ -95,14 +95,14 @@ describe("POST /api/overlay/command", () => {
     const res = await POST(
       request({
         matchId: "match-1",
-        payload: { type: "SET_THEME", theme: "standard", id: "c1" },
+        payload: { type: "SET_THEME", theme: "world-event", id: "c1" },
       }),
     );
     expect(res.status).toBe(200);
     const [, , data, options] = set.mock.calls[0]!;
     expect(data).toMatchObject({
       last_command_id: "c1",
-      scene: { theme: "standard" },
+      scene: { theme: "world-event" },
     });
     // The layout, colours... stay as they were.
     expect(options.mergeFields).toContain("scene.theme");

@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { surnameOf as bugStrip } from "~/components/overlay/packages/hundred-ball/balls";
 import { shortName } from "~/components/overlay/packages/shared/derive";
-import { surname as classic } from "~/components/overlay/packages/test-classic/logic";
-import { bugName, surnameOf as worldFeed } from "~/components/overlay/packages/world-event/data";
+import { nameForms } from "~/components/overlay/packages/shared/fit";
 import { FORMER_PLAYER } from "./former-player";
 import { initialAndSurname, surnameOf } from "./surname";
 
@@ -26,9 +24,9 @@ describe("a player's name where there is little room", () => {
   });
 
   it("is a name on the stream too", () => {
-    expect([bugStrip, worldFeed, bugName, classic].map((of) => of("Arjun 2"))).toEqual(Array(4).fill("Arjun 2"));
-    expect([worldFeed("Arjun Dev Mehta"), bugName("Arjun Dev Mehta")]).toEqual(["Dev Mehta", "A Dev Mehta"]);
+    // There is nothing shorter to call them.
+    for (const name of ["Arjun 2", FORMER_PLAYER]) expect(nameForms(name)).toEqual([name]);
+    expect(nameForms("Arjun Mehta 2")).toEqual(["Arjun Mehta 2", "Mehta 2"]);
     expect(shortName("Venkatanarasimha Mehta 2", 12)).toBe("V. Mehta 2");
-    expect([bugStrip, worldFeed, bugName, classic].map((of) => of(FORMER_PLAYER))).toEqual(Array(4).fill(FORMER_PLAYER));
   });
 });

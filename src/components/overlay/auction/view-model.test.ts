@@ -8,7 +8,7 @@ import type {
   LiveDoc,
   LiveLast,
 } from "~/lib/auction/types";
-import { PACKAGE_MANIFEST } from "../packages/manifest";
+import { AUCTION_LOOK, PACKAGE_MANIFEST } from "../packages/manifest";
 import {
   backdropOf,
   clipRows,
@@ -477,11 +477,11 @@ describe("the link's settings", () => {
     expect(safeZoneOf("0")).toBe(false);
   });
 
-  it("knows which packages are quiet", () => {
+  it("knows which looks are quiet: its own, not those of a stream", () => {
     for (const pkg of PACKAGE_MANIFEST) {
-      expect(packageKindOf(pkg.id)).toBe(pkg.kind);
+      expect(packageKindOf(pkg.id)).toBe("broadcast");
     }
-    expect(packageKindOf("standard")).toBe("plain");
+    expect(packageKindOf(AUCTION_LOOK.id)).toBe("plain");
     expect(packageKindOf("no-such-package")).toBe("plain");
   });
 });

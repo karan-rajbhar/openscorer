@@ -23,9 +23,8 @@ vi.mock("../../[matchId]/overlay-client", () => ({
     initial: { total_runs: number } | null;
     serverNow?: number;
     params?: { theme?: string };
-    fit?: boolean;
   }) => (
-    <div data-testid="overlay" data-fit={props.fit}>
+    <div data-testid="overlay">
       {props.matchId}:{props.initial?.total_runs ?? "none"}:
       {props.serverNow ?? "no-clock"}:{props.params?.theme ?? "-"}
     </div>
@@ -116,16 +115,6 @@ describe("ChannelOverlay", () => {
     // Still the one channel listener.
     expect(watchers).toHaveLength(1);
     expect(fetched).toEqual(["a", "match-b"]);
-  });
-
-  it("is as large as its window where the link asks for that", async () => {
-    stubFetch();
-    render(<ChannelOverlay channelId="ch1" fit />);
-    await channel("a");
-    expect(await screen.findByTestId("overlay")).toHaveAttribute(
-      "data-fit",
-      "true",
-    );
   });
 
   it("goes blank off air and reloads fresh data when back on", async () => {

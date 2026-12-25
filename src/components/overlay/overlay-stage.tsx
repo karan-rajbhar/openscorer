@@ -99,16 +99,19 @@ export function OverlayStage({
       ? null
       : (strapGraphic(layers.strap, base) ??
         (picked?.size === "third" ? picked : null));
-  const barShown =
-    scene.showBug &&
-    !held &&
-    !full &&
-    !(third && strapHidesScoreBug(layers.strap));
+  const inBarsPlace = !!third && strapHidesScoreBug(layers.strap);
+  const barShown = scene.showBug && !held && !full && !inBarsPlace;
 
   const running = (scene.tickerVisible && scene.tickerText.trim()) || null;
   const corner = scene.layout === "compact";
   // A bar has a strip the text runs in; else it has a line of its own.
   const ownLine = !!running && !full && !held && (corner || !barShown);
+  // At the foot of the picture a lower third is lifted with the bar, and over
+  // the text's own line. In the place of a bar at the top neither is under it.
+  const top = scene.layout === "top";
+  const lift =
+    (top ? 0 : scene.marginOffsetPx) +
+    (ownLine && !(top && inBarsPlace) ? TICKER.height + LOWER.gap : 0);
 
   return (
     <OverlayPackageScope
@@ -137,13 +140,10 @@ export function OverlayStage({
           }}
         />
 
-        {/* Lifted with the bar, and over a running text: a transformed box is
-            where its fixed parts are placed. */}
+        {/* A transformed box is where its fixed parts are placed. */}
         <div
           className="fixed inset-0"
-          style={{
-            transform: `translateY(-${(scene.layout === "top" ? 0 : scene.marginOffsetPx) + (ownLine ? TICKER.height + LOWER.gap : 0)}px)`,
-          }}
+          style={{ transform: `translateY(-${lift}px)` }}
         >
           <OnAir graphic={third} motionKey={layers.strap?.id ?? null} />
         </div>
