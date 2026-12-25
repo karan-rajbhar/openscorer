@@ -221,9 +221,29 @@ describe("an app from before there were these two reasons", () => {
     // Not hidden: it was up when somebody looked at it before. Still not for everybody's eyes.
     expect(report).toMatchObject({ hidden: null, picture: null, covered: [{ link: (await doc("teams", "t1")).logo_url, up: true }] });
     expect(["picture", "name", "account", "fine"]).toEqual(expect.arrayContaining(report.can));
-    // It does not say which pictures it has shown.
+    // It does not say which pictures it has shown: this one it has not.
     expect((await actOnReport("team_t1", "fine")).error).toBeNull();
-    expect((await reportOf("team_t1")).fine).toEqual(links(report));
+    expect((await reportOf("team_t1")).fine).toEqual([]);
+  });
+
+  it("does not put back what it has not shown, nor forget what was found fine", async () => {
+    state.me = "asha";
+    await sendReport("team", "t1", "sexual");
+    state.me = "mod";
+    // It would say that nothing is changed.
+    expect((await actOnReport("team_t1", "fine")).error).toMatch(/update the app/i);
+    expect(await reportOf("team_t1")).toMatchObject({ open_at: expect.any(String), done: [] });
+    expect((await doc("teams", "t1")).logo_url).toBeNull();
+    expect((await actOnReport("team_t1", "fine", links(await shown("team_t1")))).error).toBeNull();
+    const { fine } = await reportOf("team_t1");
+    expect(fine).toEqual([(await doc("teams", "t1")).logo_url]);
+    await reported("team", "t1", "maker", "mod2", "2099-01-01T00:00:00Z");
+    expect((await actOnReport("team_t1", "fine")).error).toBeNull();
+    expect((await reportOf("team_t1")).fine).toEqual(fine);
+    // It goes on offering that on a report it has just closed.
+    await actOnReport("team_t1", "picture");
+    expect((await actOnReport("team_t1", "fine")).error).toMatch(/update the app/i);
+    expect((await doc("teams", "t1")).logo_url).toBeNull();
   });
 });
 
@@ -330,7 +350,7 @@ describe("a picture that is hidden", () => {
     await ds.update("users", "maker", { avatar_url: google, avatar_source: null });
     expect(links(await hidden("player", "maker"))).toEqual([google]);
     expect(await doc("users", "maker")).toMatchObject({ avatar_url: null, avatar_source: "none" });
-    await actOnReport("player_maker", "fine");
+    await actOnReport("player_maker", "fine", [google]);
     expect(await doc("users", "maker")).toMatchObject({ avatar_url: google, avatar_source: null });
   });
 
@@ -378,10 +398,11 @@ describe("a picture that is hidden", () => {
 
   it("is hidden on one's own page as well, which another moderator decides", async () => {
     await ds.update("teams", "t2", { logo_url: its.put("team-logos/t2/logo-1.png") });
-    expect((await hidden("team", "t2")).can).toEqual([]);
-    expect((await actOnReport("team_t2", "fine")).error).toMatch(/another moderator/i);
+    const report = await hidden("team", "t2");
+    expect(report.can).toEqual([]);
+    expect((await actOnReport("team_t2", "fine", links(report))).error).toMatch(/another moderator/i);
     state.me = "mod2";
-    expect((await actOnReport("team_t2", "fine")).data).toMatchObject({ done: [{ back: true }] });
+    expect((await actOnReport("team_t2", "fine", links(report))).data).toMatchObject({ done: [{ back: true }] });
   });
 });
 

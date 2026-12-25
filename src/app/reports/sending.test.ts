@@ -26,6 +26,7 @@ vi.mock("~/lib/firebase/server", async () => {
 });
 
 import { MemoryDataSource } from "~/lib/firebase/datasource";
+import { publicDownloadUrl } from "~/lib/firebase/storage";
 import { BLOCKED_MESSAGE, DAILY_LIMITS, limitMessage } from "~/lib/firebase/rpc/allowance";
 import { forgetWhoAsked } from "~/lib/reports/signed-out";
 import { act } from "~/lib/reports/moderate";
@@ -156,7 +157,8 @@ describe("a picture reported as naked or sexual", () => {
   /** Somebody looks at it, and finds nothing wrong. */
   const fine = async () => {
     const { createServerClient } = await import("~/lib/firebase/server");
-    return act(await createServerClient(), ds, "mod", "team_t1", "fine");
+    const looked = (await kept()).map(({ path, key }) => publicDownloadUrl(path!, key));
+    return act(await createServerClient(), ds, "mod", "team_t1", "fine", looked);
   };
 
   beforeEach(async () => {

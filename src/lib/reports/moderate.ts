@@ -361,10 +361,11 @@ export async function hidePictures(it: Case, may: () => Promise<boolean>, fine: 
  * {@link act}. Null: there is one that they have not seen.
  */
 async function findFine(it: Case, report: ReportDoc, looked?: string[]): Promise<{ back: KeptPicture[]; fine: string[] } | null> {
-  const seen = (link: string) => !looked || looked.includes(link);
+  // An app from before there were any to cover shows this one, and nothing that is off.
+  const seen = looked ?? [look(report, it.thing).picture];
   const off = backOf(report, it.thing);
-  if (!off.map(linkOf).every(seen)) return null;
-  const up = picturesOf(it.kind, it.thing).filter(({ link }) => seen(link));
+  if (!off.every((k) => seen.includes(linkOf(k)))) return null;
+  const up = picturesOf(it.kind, it.thing).filter(({ link }) => seen.includes(link) || report.fine?.includes(link));
   const back = await putPicturesBack(it, off);
   return { back, fine: [...up, ...back].map(({ link }) => link) };
 }
@@ -406,7 +407,8 @@ async function change(it: Case, report: ReportDoc, what: ReportAct, looked?: str
 /**
  * Does one thing about a report and writes down who did it. Each can be done
  * again: one that failed half way leaves the report open. `looked`: links of
- * the pictures they were shown; an app from before that sends none.
+ * the pictures they were shown; an app from before that sends none, and puts
+ * none back.
  */
 export async function act(
   db: ServerClient,
@@ -422,7 +424,10 @@ export async function act(
   const [thing, reader] = await Promise.all([ds.getById(REPORT_TABLE[kind].table, target_id), readerOf(ds, me)]);
   if (!possible(report, thing, reader).includes(what)) return { data: null, error: whyNot(report, thing, reader) };
   const changed = thing ? await change({ db, ds, kind, thing }, report, what, looked) : {};
-  if (!changed) return { data: null, error: "There is another picture now. Look at it again." };
+  if (!changed) {
+    const tooOld = "This version of the app cannot show you the picture. Update the app, then look again.";
+    return { data: null, error: looked ? "There is another picture now. Look at it again." : tooOld };
+  }
   const closed = await closeReport(ds, id, what, me, new Date(), changed);
   if (!closed) return null;
   const [now] = await shown(ds, [closed], reader);
