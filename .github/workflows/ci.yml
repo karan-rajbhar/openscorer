@@ -59,7 +59,8 @@ jobs:
     if: always() && needs.verify-merge.outputs.tested != 'true'
     runs-on: ubuntu-26.04
     strategy:
-      fail-fast: true
+      # Each part says all it has to say: what fails in two of them is mended in one go.
+      fail-fast: false
       matrix:
         check:
           - { name: Lint, run: npm run lint }
