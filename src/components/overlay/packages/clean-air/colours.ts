@@ -40,9 +40,9 @@ const SNOW: Ground = { face: [WHITE, "#eef2fa", "#cfd8e8"], foot: "#5d6a86", on:
 const GOLD: Ground = { face: ["#ffe9a0", "#ffd24a", "#f7b21c"], foot: "#b0740a", on: INK, soft: INK };
 /** What these say they say in every match: the producer's colours leave them alone. */
 const MEANT = {
-  four: { face: ["#2b8af4", "#0f5fd0", "#0a4298"], foot: "#052456", on: WHITE, soft: "#dcebff" },
+  four: { face: ["#1c74de", "#0f5fd0", "#0a4298"], foot: "#052456", on: WHITE, soft: "#dcebff" },
   six: { face: ["#8e50f7", "#6525d8", "#45149e"], foot: "#260860", on: WHITE, soft: "#eadfff" },
-  wicket: { face: ["#ec3347", "#cf1529", "#9d0a1d"], foot: "#56040f", on: WHITE, soft: "#ffe0e3" },
+  wicket: { face: ["#dc2539", "#cf1529", "#9d0a1d"], foot: "#56040f", on: WHITE, soft: "#ffe8ea" },
 } satisfies Record<string, Ground>;
 
 const least = (face: readonly string[], on: string) => Math.min(...face.map((f) => contrast(f, on)));
