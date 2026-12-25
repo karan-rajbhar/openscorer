@@ -152,6 +152,16 @@ describe("a semi-final that was washed out", () => {
   });
 });
 
+it("a match of the two finalists that was not the final counts as it only until the final is made", () => {
+  const seeds = ["t1", "t2", "t3", "t4"];
+  const semis = [made(3, "t1", "t4", "t1", semi(1, "t1", "t4")), made(3, "t2", "t3", "t2", semi(2, "t2", "t3"))];
+  // Nothing tells it from a final made with New match: neither has a round.
+  const other = made(6, "t1", "t2", "t2");
+  expect(says(cup("knockout", seeds, [...semis, other]))).toEqual(wonBy("t2"));
+  expect(says(cup("knockout", seeds, [...semis, other, made(9, "t1", "t2", null)]))).toEqual(WAITS);
+  expect(says(cup("knockout", seeds, [...semis, other, made(9, "t1", "t2", "t1")]))).toEqual(wonBy("t1"));
+});
+
 it("the first round is behind a cup once it is there, also when all of it was made with New match", () => {
   const seeds = ["t1", "t2", "t3"];
   const title = (rows: object[]) => roundTitle(cup("knockout", seeds, rows));
