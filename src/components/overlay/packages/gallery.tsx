@@ -9,7 +9,7 @@
  * plus `data` (normal, long, alone, photos, bare: `gallery-data.ts`),
  * `variant` (an element's variant: strap / card / figures / split /
  * career / tournament / team1 / team2 / batting / single / double /
- * baseline / last_out; ticker: the score bar with a running text), `kind` (a sting: four, six, wicket, fifty, hundred,
+ * baseline / last_out), `kind` (a sting: four, six, wicket, fifty, hundred,
  * three_for, five_for, hat_trick, free_hit; a break: drinks, rain_delay,
  * timeout, innings_break, powerplay), `layout` (where the score bar sits:
  * bottom, top, compact; lower thirds keep clear of it), `colours`
@@ -152,8 +152,6 @@ export function galleryElementProps<E extends OverlayElementId>(
     scoreBug: () => ({
       ...base,
       sponsorLine: `Brought to you by ${sponsors[0]!.name}`,
-      ticker: v === "ticker" ? TICKER_TEXT : null,
-      marginOffsetPx: 0,
       phase: overlayPhaseOf(state),
     }),
     batterLowerThird: () => ({

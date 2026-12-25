@@ -23,9 +23,9 @@ type Given = Partial<OverlayElementProps["scoreBug"]> & {
 };
 
 /** Every part says the score it was given, and the words. */
-function Says({ state, innings, strap, sting, sponsorLine, ticker, text }: Given) {
+function Says({ state, innings, strap, sting, sponsorLine, text }: Given) {
   const { total_runs, total_wickets } = innings ?? state!;
-  const words = [strap?.title, sting?.title, sponsorLine, ticker, text].filter(Boolean);
+  const words = [strap?.title, sting?.title, sponsorLine, text].filter(Boolean);
   return <p>{[`${total_runs}/${total_wickets}`, ...words].join(" ")}</p>;
 }
 

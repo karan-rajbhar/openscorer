@@ -116,14 +116,8 @@ type StrapOrCard = "strap" | "card";
 /** Each element's props. */
 export interface OverlayElementProps {
   scoreBug: ElementBaseProps & {
-    /** A producer's short line for the info strip ("Brought to you by ..."). */
+    /** A producer's short line that takes its turn in the bar ("Brought to you by ..."). */
     sponsorLine: string | null;
-    /**
-     * The producer's running text: it runs in the strip, in place of the facts
-     * that take turns there (what the chase needs stays).
-     */
-    ticker: string | null;
-    marginOffsetPx: number;
     phase: OverlayPhase;
   };
   /** Strap: the producer's lower third; figures: the suite's figures card. */

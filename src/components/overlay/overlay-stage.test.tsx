@@ -153,62 +153,45 @@ describe("while the score is corrected", () => {
 describe("a running text", () => {
   const TEXT = "Hillside Comets play Eastgate Owls on Saturday";
   const running = { tickerVisible: true, tickerText: ` ${TEXT} ` };
-  /** How far what stands under the bar's place is lifted, in px. */
+  /** How far something is lifted off the picture's edge, in px. */
   const lift = (id: OverlayElementId) =>
     Math.abs(Number(/translateY\((-?\d+)px\)/.exec(element(id)!.parentElement!.style.transform)![1]));
 
-  it.each(["bottom", "top"] as const)("runs in the strip of a bar at the %s", (layout) => {
+  it.each(["bottom", "top", "compact"] as const)("has the lower edge to itself, with the bar at the %s", (layout) => {
     stage({ scene: { ...running, layout }, strap: STRIKER });
-    expect(onAir()).toEqual(["batterLowerThird", "scoreBug"]);
-    expect(element("scoreBug")).toHaveTextContent(TEXT);
-    expect(lift("batterLowerThird")).toBe(0);
-  });
-
-  it.each([
-    ["beside the corner", { scene: { ...running, layout: "compact" } }, ["scoreBug", "ticker"]],
-    ["without a bar", { scene: { ...running, showBug: false } }, ["ticker"]],
-    ["under a message in the bar's place", { scene: running, strap: LUNCH }, ["message", "ticker"]],
-  ] as Array<[string, Shown, string[]]>)("has a line of its own %s", (_where, shown, there) => {
-    stage(shown);
-    expect(onAir()).toEqual(there);
+    expect(onAir()).toEqual(["batterLowerThird", "scoreBug", "ticker"]);
     expect(element("ticker")).toHaveTextContent(TEXT);
-    expect(element("scoreBug")?.textContent ?? "").not.toContain(TEXT);
+    expect(lift("ticker")).toBe(0);
+    // What stands at the foot makes room for it; a bar at the top has nothing under it.
+    expect(lift("batterLowerThird")).toBe(20);
+    expect(lift("scoreBug")).toBe(layout === "top" ? 0 : 20);
   });
 
-  it("lifts the lower thirds over that line", () => {
-    const { then } = stage({ scene: { ...running, layout: "compact" }, strap: STRIKER });
-    // Its height, and the gap between a lower third and what is under it.
-    expect(lift("batterLowerThird")).toBe(80);
-    then({ scene: { layout: "compact" }, strap: STRIKER });
-    expect(lift("batterLowerThird")).toBe(0);
-    // On top of the producer's own lift.
-    then({ scene: { ...running, layout: "compact", marginOffsetPx: 30 }, strap: STRIKER });
-    expect(lift("batterLowerThird")).toBe(110);
-  });
-
-  it("leaves a message in the place of a bar at the top where it is", () => {
-    const { then } = stage({ scene: { ...running, layout: "top" }, strap: LUNCH });
+  it("runs without a bar, and under a message in the bar's place", () => {
+    const { then } = stage({ scene: { ...running, showBug: false } });
+    expect(onAir()).toEqual(["ticker"]);
+    then({ scene: running, strap: LUNCH });
     expect(onAir()).toEqual(["message", "ticker"]);
+    expect(lift("message")).toBe(20);
+    then({ scene: { ...running, layout: "top" }, strap: LUNCH });
     expect(lift("message")).toBe(0);
-    // Any other stands at the foot of the picture, as the line does.
-    then({ scene: { ...running, layout: "top", showBug: false }, strap: STRIKER });
-    expect(lift("batterLowerThird")).toBe(80);
   });
 
   it("is not there without words, switched off, or under a card", () => {
-    const { then } = stage({ scene: { ...running, tickerText: "  ", showBug: false } });
-    expect(onAir()).toEqual([]);
-    then({ scene: { ...running, tickerVisible: false, layout: "compact" } });
+    const { then } = stage({ scene: { ...running, tickerText: "  " } });
     expect(onAir()).toEqual(["scoreBug"]);
-    then({ scene: { ...running, layout: "compact" }, card: "toss" });
+    then({ scene: { ...running, tickerVisible: false } });
+    expect(onAir()).toEqual(["scoreBug"]);
+    expect(lift("scoreBug")).toBe(0);
+    then({ scene: running, card: "toss" });
     expect(onAir()).toEqual(["toss"]);
   });
 
-  it("the producer's lift is for what stands at the foot", () => {
-    const { then } = stage({ scene: { marginOffsetPx: 40 }, strap: STRIKER });
-    expect(lift("batterLowerThird")).toBe(40);
+  it("the producer's own lift is for all that stands at the foot, the text too", () => {
+    const { then } = stage({ scene: { ...running, marginOffsetPx: 40 }, strap: STRIKER });
+    expect([lift("ticker"), lift("scoreBug"), lift("batterLowerThird")]).toEqual([40, 60, 60]);
     then({ scene: { marginOffsetPx: 40, layout: "top" }, strap: STRIKER });
-    expect(lift("batterLowerThird")).toBe(0);
+    expect([lift("scoreBug"), lift("batterLowerThird")]).toEqual([0, 40]);
   });
 });
 
