@@ -18,7 +18,7 @@ import { Dust, pane, Photo, Veil } from "./event-art";
 import css from "./gold.module.css";
 import { At, Name, Shine } from "./letters";
 import { Root } from "./root";
-import { Picture, Title, type PictureName } from "./word";
+import { Picture, Title, useCast, type PictureName } from "./word";
 
 type Grand = "six" | "wicket" | "hundred" | "five_for" | "hat_trick";
 /** How large each word is and how low it stands: beside a photo, and with the picture to itself. */
@@ -58,6 +58,7 @@ type Face = ((at: Frame) => ReactNode) | null;
 function Whole({ kind, moment, face }: { kind: Grand; moment: Moment; face: Face }) {
   const { word, usual, side, person, line } = moment;
   const at = GRAND[kind][face ? "beside" : "alone"];
+  const { cast, onError } = useCast(!usual ? [] : kind === "wicket" ? ["wicketLeft", "wicketRight"] : [kind]);
   // How they were out has a line of its own under the name.
   const how = person && line.length ? line : null;
   const [y0, y1] = how ? [648, 842] : [726, 846];
@@ -73,15 +74,15 @@ function Whole({ kind, moment, face }: { kind: Grand; moment: Moment; face: Face
       </div>
       {kind === "six" && usual && <Flight x={at.x - 1186} y={at.y - 624 - (face ? 0 : 70)} />}
       {face && <div className={cn(css.layer, css.along)}>{face({ x0: 242, x1: 640, y0: 118, y1: 842 })}</div>}
-      {!usual ? (
+      {!cast ? (
         <div className={cn(css.layer, css.slam)}>
           <Title text={word} x={at.x} y={at.y} w={face ? 1130 : 1560} max={300} />
         </div>
       ) : kind === "wicket" ? (
-        <Cut {...at} />
+        <Cut {...at} onError={onError} />
       ) : (
         <div className={cn(css.layer, css.slam)}>
-          <Picture of={kind} {...at} />
+          <Picture of={kind} {...at} onError={onError} />
         </div>
       )}
       {(person ?? line[0]) && (
@@ -110,12 +111,12 @@ function Whole({ kind, moment, face }: { kind: Grand; moment: Moment; face: Face
 }
 
 /** The word in two, and the blade that did it: whole for a moment, then the halves slip along the cut. */
-const Cut = ({ x, y, scale }: Place) => (
+const Cut = ({ x, y, scale, onError }: Place & { onError: () => void }) => (
   <>
     <div className={cn(css.layer, css.slam)}>
       {(["wicketLeft", "wicketRight"] as const).map((half) => (
         <div key={half} className={cn(css.layer, css[half])}>
-          <Picture of={half} x={x} y={y} scale={scale} />
+          <Picture of={half} x={x} y={y} scale={scale} onError={onError} />
         </div>
       ))}
     </div>
@@ -157,7 +158,8 @@ const BAND = { x0: 172, x1: 1748, y0: 742, y1: 884, field: 398, cut: 1222 };
 function Band({ kind, moment, face }: { kind: StingKind; moment: Moment; face: Face }) {
   const { word, usual, side, person, line } = moment;
   const { x0, x1, y0, y1, field, cut } = BAND;
-  const cast = usual ? ON_BAND[kind] : undefined;
+  const [picture, scale] = ON_BAND[kind] ?? [];
+  const { cast, onError } = useCast(usual && picture ? [picture] : []);
   const right = { left: cut + 36, width: x1 - cut - 104 };
   return (
     <>
@@ -204,7 +206,7 @@ function Band({ kind, moment, face }: { kind: StingKind; moment: Moment; face: F
         )
       )}
       <div className={cn(css.layer, css.slam)} style={{ transformOrigin: "812px 800px" }}>
-        {cast ? <Picture of={cast[0]} x={818} y={864} scale={cast[1]} /> : <Title text={word} x={818} y={852} w={730} max={132} />}
+        {cast ? <Picture of={picture!} x={818} y={864} scale={scale} onError={onError} /> : <Title text={word} x={818} y={852} w={730} max={132} />}
       </div>
       <div className={cn(css.layer, css.falls)}>
         <Art box={[cut - 120, y0 - 40, 240, y1 - y0 + 80]}>{(pen) => pen.blade(cut, y0 - 20, y1 + 14, 5, (y0 + y1) / 2)}</Art>
