@@ -7,7 +7,7 @@ import { cn } from "~/lib/utils";
 import type { PersonMark } from "../../parts";
 import { AvatarSlot } from "../../shared";
 import { inkOf } from "../colours";
-import { Art } from "../draw";
+import { Art, LEAN } from "../draw";
 import css from "./parts.module.css";
 
 const FIGURE = "M40 600C44 500 96 458 206 432L240 416L246 370C228 352 216 326 214 296L200 236C180 236 182 220 196 212C188 90 412 90 404 212C418 220 420 236 400 236L386 296C384 326 372 352 354 370L360 416L394 432C504 458 556 500 560 600Z";
@@ -32,11 +32,15 @@ const Someone = ({ side }: Pick<PersonMark, "side">) => {
 /** What the place is filled with. The app cuts a circle from a photo, so its middle is what counts. */
 export const Face = ({ person }: { person: PersonMark }) => <AvatarSlot url={person.photo} name={person.name} className={css.face} imgClassName={css.photo} fallback={<Someone side={person.side} />} />;
 
-/** Two corners taken off by the cut. */
+/** A sheet with two corners taken off by the cut; a low one leans as a whole. */
+export function sheetOf(height: number): string {
+  const cut = height < 100 ? height : Math.round(height * 0.3);
+  const lean = Math.round(cut * LEAN);
+  return `polygon(${lean}px 0, 100% 0, 100% calc(100% - ${cut}px), calc(100% - ${lean}px) 100%, 0 100%, 0 ${cut}px)`;
+}
+
 export function Portrait({ person, width, height }: { person: PersonMark; width: number; height: number }) {
-  const cut = Math.round(height * 0.3);
-  const lean = Math.round(cut * 0.466);
-  const shape = `polygon(${lean}px 0, 100% 0, 100% calc(100% - ${cut}px), calc(100% - ${lean}px) 100%, 0 100%, 0 ${cut}px)`;
+  const shape = sheetOf(height);
   return (
     <span className={css.portrait} style={{ width, height }}>
       <span className={css.rim} style={{ clipPath: shape }} />

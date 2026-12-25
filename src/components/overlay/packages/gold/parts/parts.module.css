@@ -161,6 +161,10 @@
   text-transform: uppercase;
   color: var(--g-mist);
 }
+.under > span {
+  line-height: 1.1;
+  white-space: normal;
+}
 .under b {
   font-size: 46px;
   font-weight: 700;
@@ -214,6 +218,15 @@
   gap: 40px 58px;
   height: 54px;
   overflow: hidden;
+}
+/* What has no room goes out of sight as a whole, the first one too. */
+.footFacts::before,
+.facts::before {
+  content: "";
+  height: 54px;
+}
+.footFacts::before {
+  margin-right: -58px;
 }
 .footFact {
   display: flex;
@@ -395,11 +408,103 @@
   color: var(--g-mist);
 }
 
-/* ---- facts ---- */
+/* ---- facts: one row of them has the figure over its label, of two rows each is one line ---- */
 .facts {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  height: 42px;
   overflow: hidden;
+  animation: rise 280ms 320ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.facts:only-child {
+  height: 66px;
+}
+.fact {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  height: 42px;
+  padding: 0 19px;
+  line-height: 42px;
+  white-space: nowrap;
+}
+.fact dt,
+.factsLabel {
+  font-size: 22px;
+  font-weight: 600;
+  font-stretch: 84%;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--g-mist);
+}
+.factsLabel {
+  width: 212px;
+  white-space: nowrap;
+  color: var(--g-text);
+}
+.fact dd {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.fact b {
+  font-size: 31px;
+  font-weight: 800;
+  font-stretch: 82%;
+}
+.fact small {
+  font-size: 22px;
+  font-weight: 500;
+  font-stretch: 82%;
+  color: var(--g-mist);
+}
+.fact::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 22%;
+  width: 1.5px;
+  height: 56%;
+  transform: skewX(-25deg);
+  background: var(--g-mist);
+  opacity: 0.5;
+}
+.fact:first-child {
+  padding-left: 0;
+}
+.fact:first-child::before {
+  content: none;
+}
+.fact b.phrase {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 36px;
+}
+.facts:only-child .fact {
+  flex-direction: column-reverse;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  height: 66px;
+  padding: 0 32px;
+  line-height: 1;
+}
+.facts:only-child .fact:first-child {
+  padding-left: 10px;
+}
+.facts:only-child .fact b {
+  font-size: 36px;
+}
+.facts:only-child .fact b.phrase {
+  font-size: 29px;
+}
+.facts:only-child .factsLabel {
+  width: 170px;
+  font-size: 24px;
+  line-height: 26px;
+  white-space: normal;
 }
 .grid {
   display: grid;
@@ -425,6 +530,178 @@
 }
 .strong b {
   color: var(--g-gold);
+}
+
+/* ---- a lower third ---- */
+.third {
+  position: absolute;
+}
+.thirdPhoto {
+  position: absolute;
+  bottom: 3px;
+  animation: land-leaning 320ms 160ms cubic-bezier(0.2, 1.1, 0.4, 1) backwards;
+}
+.thirdPhoto > .blade {
+  height: 100%;
+}
+.thirdPhoto .shade {
+  background: linear-gradient(transparent 70%, var(--g-shade));
+  opacity: 0.7;
+}
+.thirdCrest {
+  position: absolute;
+  left: 0;
+  text-align: center;
+  line-height: 0;
+  animation: land 320ms 180ms cubic-bezier(0.2, 1.2, 0.4, 1) backwards;
+}
+.atEnd {
+  left: auto;
+  right: -76px;
+}
+.words {
+  position: absolute;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 36px;
+}
+.said {
+  flex: 1 1 0;
+  min-width: 0;
+  animation: come 320ms 160ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.above {
+  margin: 0 0 1px 8px;
+  font-weight: 600;
+  font-stretch: 86%;
+  letter-spacing: 0.05em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: var(--g-mist);
+}
+.who {
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 0.002em;
+}
+.made {
+  flex: none;
+  display: flex;
+  align-items: center;
+  font-size: 78px;
+  font-weight: 800;
+  font-stretch: 78%;
+  letter-spacing: -0.012em;
+  white-space: nowrap;
+  animation: rise 320ms 280ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.made .cut {
+  transform: scale(0.84);
+}
+.cast {
+  font-size: 88px;
+}
+.cast [data-clip-text] {
+  background-image: linear-gradient(var(--g-figure-0) 10%, var(--g-figure-1) 40%, var(--g-figure-2) 64%, var(--g-figure-1) 82%, var(--g-figure-2));
+}
+.made .under {
+  margin-left: 20px;
+}
+.made .under b {
+  font-size: 40px;
+}
+.strip {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.note {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  font-weight: 600;
+  font-stretch: 84%;
+  line-height: 1.22;
+  color: var(--g-soft);
+  animation: come 300ms 300ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.badge,
+.line {
+  position: absolute;
+  top: 0;
+  bottom: 3px;
+  display: flex;
+  align-items: center;
+}
+.badge {
+  font-weight: 800;
+  text-align: center;
+  color: var(--g-on-gold);
+}
+.line {
+  font-weight: 700;
+  font-stretch: 84%;
+  line-height: 1.2;
+  animation: come 340ms 200ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.line > span {
+  flex: 1 1 0;
+}
+
+/* ---- the balls of an over; a line cut in two ---- */
+.balls {
+  display: flex;
+  align-items: center;
+}
+.balls.inCard {
+  justify-content: center;
+  padding: 26px 0 22px;
+}
+.balls.inCard > li,
+.balls.inCard > li > span {
+  border-radius: 60px;
+}
+.share {
+  --lean: 23px;
+  display: flex;
+  height: 50px;
+  animation: rise 300ms 300ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.share.inCard {
+  --lean: 32px;
+  height: 68px;
+  margin-top: 22px;
+}
+.half {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 40px 0 36px;
+  white-space: nowrap;
+  font-weight: 700;
+  font-stretch: 84%;
+  text-transform: uppercase;
+  clip-path: polygon(var(--lean) 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%);
+}
+.half + .half {
+  flex-direction: row-reverse;
+  margin-left: calc(6px - var(--lean));
+  text-align: right;
+}
+.half b {
+  font-size: 36px;
+  font-weight: 800;
+  font-stretch: 82%;
+}
+.inCard .half b {
+  font-size: 46px;
+}
+.plain {
+  background: var(--g-lane);
 }
 
 /* ---- people and sponsors ---- */
@@ -470,9 +747,7 @@
 }
 .steel {
   position: absolute;
-  inset: 0;
   background: linear-gradient(#fff, #e6eaf4 50%, #cfd6e6);
-  clip-path: polygon(24px 0, 100% 0, calc(100% - 24px) 100%, 0 100%);
 }
 .sponsor > img,
 .sponsor > :last-child {
@@ -597,6 +872,12 @@
 @keyframes land {
   from {
     transform: scale(0.5);
+    opacity: 0;
+  }
+}
+@keyframes land-leaning {
+  from {
+    transform: translateX(-40px) skewX(-25deg);
     opacity: 0;
   }
 }
