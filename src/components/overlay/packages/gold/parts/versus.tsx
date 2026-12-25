@@ -59,7 +59,7 @@ function Half({ half: { team, value, note, strong }, at, narrow }: { half: Versu
   const lines = value ? (team.name.length > 22 && !narrow ? inTwo(team.name) : [team.name]) : inTwo(team.name);
   const ink = inkOf(team.no);
   return (
-    <div className={cn(css.half, css[at], strong && css.strong)} data-strong={strong}>
+    <div className={cn(css.half, css[at], strong && css.strong)}>
       {/* It goes on to where the cut has its other end. */}
       <div className={css.ground} style={{ [left ? "right" : "left"]: -lean / 2, clipPath: `polygon(${lean}px 0, 100% 0, calc(100% - ${lean}px) 100%, 0 100%)` }}>
         <Art box={[left ? 0 : -1200, 0, 1200, h]} style={left ? undefined : { left: "auto", right: 0 }}>
