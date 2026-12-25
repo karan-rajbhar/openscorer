@@ -2908,6 +2908,10 @@ export function useScoring(
       setLastBalls((prev) => prev.slice(0, -1));
     }
     if (undone.type === "endInnings") reopenOnDevice(ctx.currentInnings);
+    // The pick had brought the rule: the server never hears of either.
+    if (undone.type === "setBatsmen" && undone.payload.nonStrikerId === null) {
+      setMatch((prev) => prev && { ...prev, last_man_stands: ctx.lastBatsOn });
+    }
     showOnDevice(ctx);
     const ball = undoneOnDevice(undone, ctx);
     if (ball) noteUndone(ball);
