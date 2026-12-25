@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { STANDARD_PALETTE } from "~/components/overlay/overlay-themes";
-import { gridColumns, type Forms, type LookParts, type SideNo } from "~/components/overlay/packages/parts";
+import { gridColumns, rowHeight, type Forms, type LookParts, type SideNo } from "~/components/overlay/packages/parts";
 import { AvatarSlot, CARD, CrestSlot, Fit, FULL_FRAME, namesInLine, SAFE, SAFE_WIDTH, scoreBugAnchor, thirdAnchor } from "~/components/overlay/packages/shared";
 import type { BroadcastPackage, PackageElements } from "~/components/overlay/packages/types";
 
@@ -41,7 +41,7 @@ export const PLAIN_PARTS: LookParts = {
                 {figure.label} <b style={{ fontSize: 56 }}>{figure.value}</b> {figure.note}
               </p>
             )}
-            {sponsor && <PLAIN_PARTS.Sponsor sponsor={sponsor} width={260} height={90} />}
+            {sponsor && size !== "slim" && <PLAIN_PARTS.Sponsor sponsor={sponsor} width={260} height={90} />}
           </header>
           {children}
           {(foot || star) && (
@@ -60,10 +60,11 @@ export const PLAIN_PARTS: LookParts = {
     </div>
   ),
   Table: ({ label, columns, rows, dense }) => {
-    const row = { display: "grid", gridTemplateColumns: gridColumns(columns), columnGap: 16, alignItems: "center", padding: "3px 12px" };
+    const row = { display: "grid", gridTemplateColumns: gridColumns(columns), columnGap: 16, alignItems: "center", padding: "0 12px" };
+    const height = rowHeight(rows.length, dense ? 48 : 57);
     return (
       <div role="table" aria-label={label} style={{ fontSize: dense ? 28 : 34 }}>
-        <div role="row" style={{ ...row, fontSize: 24 }}>
+        <div role="row" style={{ ...row, height: 42, fontSize: 24, ...(columns.every((c) => !c.label) && { display: "none" }) }}>
           {columns.map((c) => (
             <span key={c.id} role="columnheader" aria-label={c.says} style={{ textAlign: c.align }}>
               {c.label}
@@ -71,7 +72,7 @@ export const PLAIN_PARTS: LookParts = {
           ))}
         </div>
         {rows.map((r) => (
-          <div key={r.id} role="row" data-tone={r.tone} style={{ ...row, background: r.tone && TONE[r.tone] }}>
+          <div key={r.id} role="row" data-tone={r.tone} style={{ ...row, height, background: r.tone && TONE[r.tone] }}>
             {columns.map((c) => {
               const cell = r.cells[c.id];
               const words = c.kind === "name" || c.kind === "text";
@@ -135,7 +136,7 @@ export const PLAIN_PARTS: LookParts = {
     </dl>
   ),
   Versus: ({ left, right, middle = "v" }) => (
-    <div style={{ display: "flex", alignItems: "center", gap: 32 }}>
+    <div style={{ display: "flex", alignItems: "start", gap: 32 }}>
       {[left, right].map((half, i) => (
         <div key={i} data-strong={half.strong} style={{ flex: "1 1 0", minWidth: 0, order: i * 2, color: lead(half.team.no) }}>
           <PLAIN_PARTS.Crest team={half.team} size={170} />
@@ -149,7 +150,7 @@ export const PLAIN_PARTS: LookParts = {
   Share: ({ part, left, right }) => (
     <div style={{ display: "flex", color: "#fff" }}>
       {[left, right].map((s, i) => (
-        <span key={i} style={{ flex: `${i ? 100 - part : part} 1 0`, minWidth: 320, opacity: i && left.side === right.side ? 0.7 : 1, background: lead(s.side), padding: 8, whiteSpace: "nowrap" }}>
+        <span key={i} style={{ flex: `${i ? 100 - part : part} 1 0`, minWidth: 320, opacity: i && left.side === right.side ? 0.85 : 1, background: lead(s.side), padding: 8, whiteSpace: "nowrap" }}>
           {s.label} {s.value}
         </span>
       ))}

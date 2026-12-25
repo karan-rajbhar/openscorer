@@ -93,21 +93,22 @@ function cards(show: Show, rule: AutoRuleId, puts: readonly Put[]): Slot[] {
 
 const lengthOf = (slots: readonly Slot[]) => slots.reduce((sum, slot) => sum + slot.ms, 0);
 
-function inOrder(id: string, from: number, slots: readonly Slot[]): Turn[] {
+/** Each is known by when it begins: after a correction the same card is another turn. */
+function inOrder(loop: string, from: number, slots: readonly Slot[]): Turn[] {
   let at = from;
-  return slots.flatMap(({ ms, rule, put }, i) => {
+  return slots.flatMap(({ ms, rule, put }) => {
     const start = at;
     at += ms;
-    return rule && put ? [{ id: `${id}-${i}`, rule, from: start, until: at, put }] : [];
+    return rule && put ? [{ id: `${loop}-${start}`, rule, from: start, until: at, put }] : [];
   });
 }
 
 /** Round and round from `from` on. */
-function inRounds(id: string, from: number, slots: readonly Slot[], now: number): Turn[] {
+function inRounds(loop: string, from: number, slots: readonly Slot[], now: number): Turn[] {
   const round = lengthOf(slots);
   if (!round) return [];
   const n = Math.max(0, Math.floor((now - from) / round));
-  return [n, n + 1].flatMap((k) => inOrder(`${id}-${k}`, from + k * round, slots));
+  return [n, n + 1].flatMap((k) => inOrder(loop, from + k * round, slots));
 }
 
 /** The gap after every second card, and after the last one. */
@@ -154,22 +155,22 @@ function beforeMatch(show: Show): Turn[] {
   const puts = tossed ? [...teams, ...views("13"), ...toss] : [...views("13"), ...teams];
   const slots = cards(show, "pre_match", puts).flatMap((slot) => [{ ms: PRE_GAP_MS }, slot]);
   const wait = state.striker_id ? OPENERS_MS - PRE_GAP_MS : toss.length ? rules.toss.seconds * 1000 : 0;
-  return inRounds(`pre-${rowAt}`, rowAt + wait, slots, now);
+  return inRounds("pre", rowAt + wait, slots, now);
 }
 
 function betweenInnings(show: Show): Turn[] {
   const { state, match, delayMs, rowAt, now } = show;
   const n = state.innings_number ?? 1;
   const loop = breakCards(show, state.innings_completed ? n : n - 1);
-  if (state.striker_id || state.bowler_id) return inRounds(`openers-${rowAt}`, rowAt + OPENERS_MS, loop, now);
+  if (state.striker_id || state.bowler_id) return inRounds("openers", rowAt + OPENERS_MS, loop, now);
   // The next innings exists from the moment the last one ended. The row may
   // have been written again since (a squad), and the break goes on.
   const next = state.innings_completed ? undefined : match?.innings?.find((i) => i.innings_number === n);
   const from = timeOf(next?.created_at, delayMs) ?? rowAt;
   const first = [{ ms: LAST_BALL_MS }, ...cards(show, "innings_break", views("14"))];
   return [
-    ...inOrder(`summary-${n}`, from, first),
-    ...inRounds(`break-${n}`, from + lengthOf(first), loop, now),
+    ...inOrder("summary", from, first),
+    ...inRounds("break", from + lengthOf(first), loop, now),
   ];
 }
 
@@ -177,7 +178,7 @@ function betweenInnings(show: Show): Turn[] {
 function whilePlayStops(show: Show): Turn[] {
   const from = Math.max(show.rowAt, announcedAt(show) ?? 0);
   const loop = breakCards(show, show.state.innings_number ?? 1);
-  return inRounds(`pause-${from}`, from + NOTICE_MS, loop, show.now);
+  return inRounds("pause", from + NOTICE_MS, loop, show.now);
 }
 
 function afterMatch(show: Show): Turn[] {
@@ -197,8 +198,8 @@ function afterMatch(show: Show): Turn[] {
   const gap = { ms: GAP_MS };
   const loop = inPairs(cards(show, "after_match", views("2", "3", "4", "5", "22", "20", "44", "46")), gap);
   return [
-    ...inOrder(`end-${from}`, from, first),
-    ...inRounds(`after-${from}`, from + lengthOf([...first, gap]), loop, now),
+    ...inOrder("end", from, first),
+    ...inRounds("after", from + lengthOf([...first, gap]), loop, now),
   ].filter((turn) => turn.from < until);
 }
 

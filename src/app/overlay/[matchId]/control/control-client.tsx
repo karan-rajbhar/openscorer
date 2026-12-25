@@ -3,8 +3,8 @@
 /**
  * The control room: a match's stream, run from a laptop. On the left what is
  * on the picture, always in sight; on the right the keys for what goes up by
- * hand (`by-hand.tsx`, the list the app's remote has) and what is set up
- * before a match (`settings.tsx`).
+ * hand (`by-hand.tsx`, the list the app's remote has) and under them, in two
+ * columns, what is set up before a match (`settings.tsx`).
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -14,7 +14,7 @@ import { getOverlaySnapshots } from "~/app/overlay/snapshot-actions";
 import { BackLink } from "~/components/ds/back-link";
 import { useStageMatch } from "~/components/overlay/overlay-data";
 import { OverlayPreview } from "~/components/overlay/overlay-preview";
-import { ballsPerOverOf, oversText } from "~/components/overlay/packages/shared/facts";
+import { ballsPerOverOf, oversText, teamCode } from "~/components/overlay/packages/shared/facts";
 import type { LiveMatchState, OverlaySnapshots } from "~/components/overlay/types";
 import { useOverlayProducer } from "~/components/overlay/use-overlay-producer";
 import { useOverlayLayers } from "~/components/overlay/use-overlay-state";
@@ -159,11 +159,13 @@ export function ControlClient({
 
   const team1 = state?.team1_name ?? pageMatch?.team1?.name ?? "Team 1";
   const team2 = state?.team2_name ?? pageMatch?.team2?.name ?? "Team 2";
+  const code1 = teamCode(state?.team1_short_name ?? pageMatch?.team1?.short_name, team1);
+  const code2 = teamCode(state?.team2_short_name ?? pageMatch?.team2?.short_name, team2);
 
   return (
     <div className="min-h-screen w-full overflow-x-clip bg-[#080c14] text-slate-100">
-      <header className="z-40 border-b border-white/10 bg-[#0b0f18]/95 px-4 py-3 backdrop-blur-sm lg:sticky lg:top-0">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
+      <header className="z-40 border-b border-white/10 bg-[#0b0f18]/95 py-3 backdrop-blur-sm lg:sticky lg:top-0">
+        <div className="mx-auto flex max-w-[1800px] flex-wrap items-center justify-between gap-3 px-4">
           <div className="flex min-w-0 items-center gap-3">
             <BackLink
               href={isRealMatch ? `/matches/${matchId}` : "/"}
@@ -176,10 +178,18 @@ export function ControlClient({
               <h1 className="truncate text-base font-semibold text-white text-balance">
                 Control room
               </h1>
-              <p className="truncate text-sm text-slate-400">
-                {team1} v {team2}
+              {/* The names give way, the score never does. */}
+              <p className="flex gap-2 text-sm text-slate-400">
+                <span className="min-w-0 truncate">
+                  <span className="max-sm:sr-only">
+                    {team1} v {team2}
+                  </span>
+                  <span aria-hidden="true" className="sm:hidden">
+                    {code1} v {code2}
+                  </span>
+                </span>
                 {state && (
-                  <span className="ml-2 font-score tabular-nums text-slate-200">
+                  <span className="shrink-0 font-score tabular-nums text-slate-200">
                     {state.total_runs ?? 0}/{state.total_wickets ?? 0} (
                     {oversText(state.total_balls, bpo)} ov)
                   </span>
@@ -247,9 +257,9 @@ export function ControlClient({
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-7xl grid-cols-1 items-start gap-4 p-4 lg:grid-cols-12">
+      <main className="mx-auto grid max-w-[1800px] grid-cols-1 items-start gap-4 p-4 lg:grid-cols-3">
         {/* In sight whatever key is pressed further down. */}
-        <div className="min-w-0 space-y-4 lg:sticky lg:top-24 lg:col-span-5 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
+        <div className="min-w-0 space-y-4 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
           <Panel title="On air" hint="The stream's graphics as people see them, over the camera.">
             <OverlayPreview
               state={state}
@@ -301,7 +311,7 @@ export function ControlClient({
           {isDemo && <Practice onChange={setDemoState} />}
         </div>
 
-        <div className="min-w-0 space-y-4 lg:col-span-7">
+        <div className="min-w-0 space-y-4 lg:col-span-2">
           <ByHand
             groups={groups}
             stay={stay}
@@ -313,48 +323,59 @@ export function ControlClient({
               ),
             }}
           />
-          <OwnWords scene={scene} stay={stay} send={send} />
-          <Automatic doc={chosen} send={send} choose={choose} />
-          <Hold scene={scene} send={send} />
-          <Look scene={sceneOf({}, chosen?.scene)} match={pageMatch} choose={choose} />
-          <Sponsors scene={scene} send={send} />
-          <Sound scene={scene} send={send} />
-
-          {isRealMatch && (
-            <Panel
-              title="The ground's link"
-              hint="Set up once in the streaming app. Then each match is put on it here."
-            >
-              {/* The app's own components, in its dark colours. */}
-              <div className="dark space-y-4 text-foreground">
-                <ChannelPicker matchId={matchId} />
-                <RemoteControlPanel matchId={matchId} />
-              </div>
-            </Panel>
-          )}
-
-          <details className="rounded-xl border border-white/10 bg-[#0e131d] p-4 text-sm">
-            <summary className="cursor-pointer font-semibold text-white">
-              Keyboard shortcuts
-            </summary>
-            <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-slate-300">
-              {groups
-                .flatMap((g) => g.parts.flatMap((p) => p.keys))
-                .filter((k) => k.shortcut)
-                .map((k) => (
-                  <div key={k.id} className="contents">
-                    <dt>
-                      <kbd className="font-mono">{k.shortcut}</kbd>
-                    </dt>
-                    <dd>{k.name}</dd>
-                  </div>
-                ))}
-              <dt>
-                <kbd className="font-mono">Esc</kbd>
-              </dt>
-              <dd>Clear graphics</dd>
-            </dl>
-          </details>
+          {/* Each column fills up by itself, as the cards are of very different heights. */}
+          <div className="grid items-start gap-4 xl:grid-cols-2">
+            <div className="min-w-0 space-y-4">
+              <OwnWords scene={scene} stay={stay} send={send} />
+              <Hold scene={scene} send={send} />
+              <Automatic doc={chosen} send={send} choose={choose} />
+              <Sound scene={scene} send={send} />
+            </div>
+            <div className="min-w-0 space-y-4">
+              <Look scene={sceneOf({}, chosen?.scene)} match={pageMatch} choose={choose} />
+              <Sponsors scene={scene} send={send} />
+              {isRealMatch && (
+                <>
+                  <Panel
+                    title="The ground's link"
+                    hint="Set up once in the streaming app. Then each match is put on it here."
+                  >
+                    {/* The app's own components, in its dark colours. */}
+                    <div className="dark text-foreground">
+                      <ChannelPicker matchId={matchId} />
+                    </div>
+                  </Panel>
+                  <Panel title="Stream Deck" hint="Run the graphics from its buttons, through Bitfocus Companion.">
+                    <div className="dark text-foreground">
+                      <RemoteControlPanel matchId={matchId} />
+                    </div>
+                  </Panel>
+                </>
+              )}
+              <details className="rounded-xl border border-white/10 bg-[#0e131d] p-4 text-sm">
+                <summary className="cursor-pointer font-semibold text-white">
+                  Keyboard shortcuts
+                </summary>
+                <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-slate-300">
+                  {groups
+                    .flatMap((g) => g.parts.flatMap((p) => p.keys))
+                    .filter((k) => k.shortcut)
+                    .map((k) => (
+                      <div key={k.id} className="contents">
+                        <dt>
+                          <kbd className="font-mono">{k.shortcut}</kbd>
+                        </dt>
+                        <dd>{k.name}</dd>
+                      </div>
+                    ))}
+                  <dt>
+                    <kbd className="font-mono">Esc</kbd>
+                  </dt>
+                  <dd>Clear graphics</dd>
+                </dl>
+              </details>
+            </div>
+          </div>
         </div>
       </main>
     </div>

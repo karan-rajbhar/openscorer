@@ -4,13 +4,20 @@
  */
 import { describe, expect, it } from "vitest";
 import { drawElement } from "~/test/draw-element";
+import { withPlainLook } from "~/test/plain-look";
+import { plainLook } from "~/test/plain-parts";
 import { GALLERY_LAYOUTS } from "./gallery";
-import { PACKAGE_MANIFEST } from "./manifest";
+import { PIECES } from "./pieces";
+import { OVERLAY_PACKAGES } from "./registry";
 import { OVERLAY_ELEMENTS } from "./types";
 
 const ALONE = { state: "live", data: "alone" } as const;
+/** The pieces every look shares; it has no bar. */
+const PLAIN = plainLook(PIECES);
 
-describe.each(PACKAGE_MANIFEST.map((p) => p.id))("one batter in the %s look", (look) => {
+describe.each([...Object.values(OVERLAY_PACKAGES), PLAIN])("one batter in the $id look", ({ id: look, elements }) => {
+  if (look === PLAIN.id) withPlainLook(PLAIN);
+
   it("is all there is to read", () => {
     for (const id of OVERLAY_ELEMENTS) {
       for (const layout of id === "scoreBug" ? GALLERY_LAYOUTS : ["bottom"]) {
@@ -28,7 +35,7 @@ describe.each(PACKAGE_MANIFEST.map((p) => p.id))("one batter in the %s look", (l
     expect(drawElement(look, "playerProfile", ALONE, { slot: "non_striker", profile: null }).words).toBe("");
   });
 
-  it("is still there, with the score", () => {
+  it.runIf("scoreBug" in elements)("is still there, with the score", () => {
     for (const layout of GALLERY_LAYOUTS) {
       const { words } = drawElement(look, "scoreBug", { ...ALONE, layout });
       expect(words, layout).toMatch(/138/);
