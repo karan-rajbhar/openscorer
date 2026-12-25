@@ -36,7 +36,8 @@ export function stingKindOf(sting: ActiveEventSting): StingKind {
   return MILESTONE_KIND[sting.title.trim().toLowerCase()] ?? "milestone";
 }
 
-const DURATION_MS: Record<StingType, number> = {
+/** How long each stands. */
+export const STING_MS: Record<StingType, number> = {
   four: 3800,
   six: 4200,
   wicket: 4500,
@@ -73,7 +74,7 @@ export function stingFor(
   const base = {
     id,
     type,
-    durationMs: DURATION_MS[type],
+    durationMs: STING_MS[type],
     ...(type !== "wicket" && state?.striker_name && { about: strikerNow(state) }),
   };
   switch (type) {

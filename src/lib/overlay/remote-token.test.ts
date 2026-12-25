@@ -124,6 +124,10 @@ describe("remote actions", () => {
     });
     expect(remoteCommandFor("bowling-card").card).toBe("scorecard");
     expect(remoteCommandFor("partnership").card).toBe("partnership");
+    expect(remoteCommandFor("comparison")).toMatchObject({
+      type: "SET_BROADCAST_VIEW",
+      broadcastView: "48",
+    });
     expect(remoteCommandFor("next-sponsor").type).toBe("NEXT_SPONSOR");
     expect(remoteCommandFor("clear").type).toBe("PANIC_CLEAR");
   });

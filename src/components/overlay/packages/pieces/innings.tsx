@@ -88,7 +88,7 @@ function Batting({ of: { state, match }, innings, half }: OfInnings & { half?: b
       side: side.no,
       tone: isIn ? ("now" as const) : undefined,
       mark: open && !!b.is_striker,
-      person: isIn && !half ? personMark(match, b.user_id, b.user?.full_name, side.no) : null,
+      person: open && isIn && !half ? personMark(match, b.user_id, b.user?.full_name, side.no) : null,
       cells: {
         name: nameForms(b.user?.full_name ?? "Batter"),
         how: howOutForms(match, innings, b),

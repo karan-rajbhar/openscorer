@@ -26,6 +26,14 @@ describe("the forms of a name", () => {
       "Raghavan",
     ]);
   });
+  it("has none that is cut: the whole surname may still fit", () => {
+    expect(nameForms("Maximiliano Featherstonehaugh-Worthington")).toEqual([
+      "Maximiliano Featherstonehaugh-Worthington",
+      "M. Featherstonehaugh-Worthington",
+      "Featherstonehaugh-Worthington",
+    ]);
+    expect(nameForms("Arun Kumar Raghavan")).toEqual(["Arun Kumar Raghavan", "A. K. Raghavan", "A. Raghavan", "Raghavan"]);
+  });
   it("is only one where nothing is shorter", () => {
     expect(nameForms("Raj")).toEqual(["Raj"]);
     expect(nameForms(null)).toEqual([]);
@@ -70,8 +78,12 @@ describe("Fit", () => {
   });
   it("shows a longer one smaller, and says it once", () => {
     const { container } = render(<Fit forms="Tom Ashby-Moor" max={40} min={24} />);
-    expect(shown(container).style.fontSize).toBe("28.5px");
+    expect(shown(container).style.fontSize).toBe("28px");
     expect(container.textContent).toBe("Tom Ashby-Moor");
+  });
+  it("keeps a little room free, as letters do not shrink evenly: the last one would be cut", () => {
+    const { container } = render(<Fit forms="Tom Ashby-Moor" max={40} min={24} />);
+    expect(shown(container).offsetWidth * 1.008).toBeLessThan(room);
   });
   it("lets a shorter name stand in for one that has no room", () => {
     const { container } = render(<Fit forms={nameForms("Guillermina Santamaria")} max={40} min={24} />);

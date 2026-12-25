@@ -128,11 +128,13 @@ describe("the keys", () => {
     expect(key("scorecard", null, null)).toMatchObject({ look: "off", note: "The match has not started" });
   });
 
-  it("come with what they show, and say whom or how large", () => {
-    expect(key("batsman", null)).toMatchObject({ look: "go", note: live.striker_name });
-    expect(key("scorecard", null)).toMatchObject({ look: "go", note: "Over the whole picture" });
-    expect(key("target", null)).toMatchObject({ look: "go", note: "A line by the score" });
-    expect(key("six", null)).toMatchObject({ look: "go", note: "Plays once", hold: null });
+  it("come with what they show, and say whom it is about", () => {
+    expect(key("batsman", null)).toMatchObject({ look: "go", kind: "line", note: live.striker_name });
+    // How large it is a drawing says: no line of its own for that.
+    expect(key("scorecard", null)).toMatchObject({ look: "go", kind: "full", note: null });
+    expect(key("target", null)).toMatchObject({ look: "go", kind: "line", note: null });
+    expect(key("six", null)).toMatchObject({ look: "go", kind: "moment", note: null, hold: null });
+    expect(Object.values(others(at(null))).map((k) => k.kind)).toEqual([null, null, null]);
     expect(key("scorecard", null, DEMO_BREAK_STATE).look).toBe("go");
     expect(key("batsman", null, DEMO_BREAK_STATE).look).toBe("off");
     expect(key("result", null, DEMO_RESULT_STATE).look).toBe("go");
@@ -176,7 +178,8 @@ describe("the keys", () => {
 describe("the groups", () => {
   it("say what is in them, and that something of theirs is on the picture", () => {
     const groups = groupsOf(at(tap("career_bowler")));
-    expect(groups.map((g) => g.title)).toEqual(["Players", "Scorecards", "Charts", "The match", "Tournament", "Breaks", "Big moments", "Sponsors"]);
+    // Those used most first.
+    expect(groups.map((g) => g.title)).toEqual(["Players", "Scorecards", "The match", "Charts", "Tournament", "Breaks", "Big moments", "Sponsors"]);
     expect(groups.filter((g) => !g.note)).toEqual([]);
     expect(groups.filter((g) => g.on).map((g) => g.id)).toEqual(["players"]);
   });
@@ -227,6 +230,6 @@ describe("what is no graphic", () => {
 it("says nothing that is longer than a key", () => {
   const states = [null, start(), DEMO_BREAK_STATE, live, DEMO_RESULT_STATE];
   const said = states.flatMap((state) => [...keys(null, state), ...Object.values(others(at(null, AT, state)))]).filter((k) => k.note !== live.striker_name);
-  expect([...new Set(said.filter((k) => k.label.length > 21 || k.note.length > 31).map((k) => `${k.label}: ${k.note}`))]).toEqual([]);
+  expect([...new Set(said.filter((k) => k.label.length > 21 || (k.note?.length ?? 0) > 31).map((k) => `${k.label}: ${k.note}`))]).toEqual([]);
 });
 function start(): LiveMatchState { return { ...DEMO_PRE_STATE, toss_winner_team_id: null }; }

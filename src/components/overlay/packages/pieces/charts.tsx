@@ -4,13 +4,14 @@
 
 import type { ReactNode } from "react";
 import { ordinal } from "~/lib/stands";
+import type { LiveMatchState } from "../../types";
 import { CARD_BODY, useParts, type ChartInk, type SideNo } from "../parts";
 import {
   axisMax, ballsPerOverOf, ballsText, batterNow, battingMarks, chartOvers, describeDonutSegment, economyText, favouriteSector, isOpen, nameForms, overlayPhaseOf, oversWords, phaseRates,
   polarToCartesian, resultForms, runsPerOver, scoreText, sectorTotals, stageOf, teamMarks, useBatterShots, useInningsSeries, wholeInnings, withCodes, wormSeries, type InningsSeries, type MatchSide, type Stage,
 } from "../shared";
 import type { ElementBaseProps } from "../types";
-import { footOf, headOf, known, stakes, type Props } from "./words";
+import { footOf, headOf, joined, known, stakes, type Props } from "./words";
 
 const W = CARD_BODY.mid;
 const H = 500;
@@ -44,12 +45,17 @@ function useTold({ state, match }: ElementBaseProps): { told: Told[]; chased: bo
 /** "Riverside Rangers 12 ahead at this stage"; after the match how it ended; while one side has batted what it has made. */
 function sentence({ state, match }: ElementBaseProps, told: Told[], chased: boolean): string[] {
   const [first, second] = told as [Told, Told?];
-  const made = (t: Told, name: string) => `${name} ${scoreText(t.at.runs, t.at.wickets)}`;
-  if (!second) return withCodes(state, `${made(first, first.team.name)} after ${oversWords(first.at.balls, ballsPerOverOf(match))}`);
-  if (!chased) return overlayPhaseOf(state) === "done" ? resultForms(state) : [`${made(first, first.team.code)}, ${made(second, second.team.code)}`];
+  if (!second) return withCodes(state, `${first.team.name} ${scoreText(first.at.runs, first.at.wickets)} after ${oversWords(first.at.balls, ballsPerOverOf(match))}`);
+  if (overlayPhaseOf(state) === "done") return resultForms(state);
   const ahead = second.at.runs - first.at.runs;
-  return ahead ? withCodes(state, `${(ahead > 0 ? second : first).team.name} ${Math.abs(ahead)} ahead at this stage`) : ["Level at this stage"];
+  if (!ahead) return [chased ? "Level at this stage" : "Scores level"];
+  const [{ name }, by] = [(ahead > 0 ? second : first).team, Math.abs(ahead)];
+  // A Test goes on after these two innings.
+  return withCodes(state, chased ? `${name} ${by} ahead at this stage` : `${name} led by ${by} ${by === 1 ? "run" : "runs"}`);
 }
+
+/** What a chart shows; in a Test it is of the first innings of both, whichever is in play. */
+const shows = (state: LiveMatchState, what: string) => joined(state.innings_per_side === 2 && "First innings", what);
 
 const inkOf = (ink: ChartInk, side: SideNo) => (side === 1 ? ink.side1 : ink.side2);
 
@@ -112,7 +118,7 @@ export function Worm(p: Props<"worm">) {
     names[1 - up] = middle + ink.large * 0.6;
   }
   return (
-    <Card {...headOf(p)} label="Runs, over by over" side={null} title={sentence(p, told, chased)} sub="Runs, over by over">
+    <Card {...headOf(p)} label="Runs, over by over" side={null} title={sentence(p, told, chased)} sub={shows(p.state, "Runs, over by over")}>
       <Plot label="Runs, over by over" top={top} step={step} y={y} right={right} under={markedOvers(overs).map((n, i, all) => ({ x: x(n), text: i === all.length - 1 ? `${n} overs` : String(n) }))}>
         {lines.map((l, i) => (
           <g key={l.side}>
@@ -189,7 +195,7 @@ export function RunsPerOver(p: Props<"runsPerOver">) {
     bars: told.flatMap((t) => (t.table[i] ? [{ side: t.side, value: t.table[i].runs, wickets: t.table[i].wickets }] : [])),
   }));
   return (
-    <Card {...headOf(p)} label="Runs in each over" side={null} title={withCodes(p.state, `Best over: ${best.name} ${best.runs} in the ${ordinal(best.over)}`)} sub="Runs in each over">
+    <Card {...headOf(p)} label="Runs in each over" side={null} title={withCodes(p.state, `Best over: ${best.name} ${best.runs} in the ${ordinal(best.over)}`)} sub={shows(p.state, "Runs in each over")}>
       <Bars label="Runs in each over" told={told} step={best.runs > 24 ? 10 : 5} groups={groups} />
     </Card>
   );
@@ -210,7 +216,7 @@ export function RunRates(p: Props<"runRates">) {
     // Not the overs that nobody has reached yet.
     .filter((g) => g.bars.length > 0);
   return (
-    <Card {...headOf(p)} label="Run rates" side={null} title={withCodes(p.state, rates.map((t) => `${t.team.name} ${t.rate}`).join(", "))} sub="Runs an over, in each part of the innings">
+    <Card {...headOf(p)} label="Run rates" side={null} title={withCodes(p.state, rates.map((t) => `${t.team.name} ${t.rate}`).join(", "))} sub={shows(p.state, "Runs an over, in each part of the innings")}>
       <Bars label="Run rates" told={told} step={5} groups={groups} />
     </Card>
   );

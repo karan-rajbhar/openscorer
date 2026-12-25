@@ -167,7 +167,7 @@ describe("the producer's own", () => {
     const s = stream();
     s.send({ type: "SHOW_CARD", card: "scorecard" });
     ball(s, [ev("wicket")]);
-    expect(seen(s, 90)).toEqual(["0 sting:wicket card:scorecard", "6 card:scorecard"]);
+    expect(seen(s, 90)).toEqual(["0 sting:wicket", "6 card:scorecard"]);
     // Taken off, nothing that had waited comes.
     s.send({ type: "HIDE_CARD" });
     expect(s.words).toBe("");
@@ -241,6 +241,58 @@ describe("the producer's own", () => {
   });
 });
 
+describe("an event card", () => {
+  const automatic = (s: Stream) => s.onAir.automatic.map(({ lane, rule }) => `${lane} ${rule}`);
+
+  it("ends the line that had come by itself: not a second of it comes back", () => {
+    const s = stream();
+    s.row({ striker_id: "n", striker_name: "New", striker_runs: 0, events: [ev("new_batter")] }, false);
+    s.wait(3);
+    expect(s.words).toBe("strap:new_batter");
+    ball(s, [ev("four")]);
+    expect(automatic(s)).toEqual(["sting sting_four"]);
+    expect(seen(s, 12)).toEqual(["0 sting:four", "4"]);
+  });
+
+  it("of the producer's ends a card of the show, on every page", () => {
+    const s = stream();
+    lastBall(s, [], { total_balls: 60 });
+    s.wait(6);
+    expect(s.words).toBe("view:3");
+    s.send({ type: "TRIGGER_STING", stingType: "four", id: "c1" });
+    expect(automatic(s)).toEqual([]);
+    expect(seen(s, 5)).toEqual(["0 sting:four", "4"]);
+    expect(s.reloaded().words).not.toContain("view");
+  });
+
+  it("gives the producer's own back, and says what has to be read for it", () => {
+    const s = stream();
+    s.send(strap("Hello", -1));
+    ball(s, [ev("six")]);
+    expect(seen(s, 60)).toEqual(["0 sting:six", "5 strap:custom"]);
+    s.send({ type: "SHOW_CARD", card: "scorecard" });
+    ball(s, [ev("six")]);
+    expect(s.onAir).toMatchObject({ card: "none", soon: { card: "scorecard", view: null } });
+    s.wait(5);
+    expect(s.onAir).toMatchObject({ card: "scorecard", soon: null });
+  });
+
+  it("gives nothing back with less than three seconds left, and what waited has the place", () => {
+    const wicket = (seconds: number) => {
+      const s = stream();
+      s.send(strap("Hello", seconds));
+      ball(s, [ev("wicket")]);
+      return seen(s, 20);
+    };
+    expect(wicket(10)).toEqual(["0 sting:wicket", "6 strap:custom", "10 strap:last_wicket", "18"]);
+    expect(wicket(8)).toEqual(["0 sting:wicket", "6 strap:last_wicket", "14"]);
+    const card = stream();
+    card.send({ type: "SHOW_CARD", card: "scorecard", durationMs: 7 * S });
+    ball(card, [ev("six")]);
+    expect(seen(card, 20)).toEqual(["0 sting:six", "5"]);
+  });
+});
+
 describe("taking off", () => {
   it("takes off what is up in that place, whoever put it there", () => {
     const s = stream();
@@ -302,6 +354,35 @@ describe("the turns", () => {
     expect(s.words).toBe("view:2");
     s.send({ ...strap("Hello", 3), alone: true });
     expect(seen(s, 20)).toEqual(["0 strap:custom", "3", "13 view:3"]);
+  });
+
+  it("leave both openers their line, whatever the break is showing", () => {
+    for (let after = 10; after < 130; after += 1) {
+      const s = stream({ total_balls: 119, last_ball_seq: 125 });
+      ball(s, [ev("innings_end")], breakRow);
+      s.wait(after);
+      const openers = { striker_id: "a", striker_name: "A", non_striker_id: "b", non_striker_name: "B" };
+      s.row({ ...openers, events: [ev("new_batter", { name: "A" }), ev("new_batter", { name: "B" })] }, false);
+      const introduced = new Set<string>();
+      for (let i = 0; i < 20; i += 1) {
+        if (s.onAir.strap?.type === "new_batter") introduced.add(s.onAir.strap.title);
+        s.wait(1);
+      }
+      expect([...introduced], `named after ${after} s`).toEqual(["A", "B"]);
+    }
+  });
+
+  it("begin anew when the last ball was put right", () => {
+    const s = stream({ total_balls: 119, last_ball_seq: 125 });
+    const before = s.input.state;
+    ball(s, [ev("innings_end")], breakRow);
+    s.wait(20);
+    expect(s.words).toBe("view:14");
+    s.row({ ...before, events: [] });
+    s.wait(5);
+    expect(s.words).toBe("");
+    ball(s, [ev("innings_end")], breakRow);
+    expect(seen(s, 40)).toEqual(["0", "8 view:14", "38 view:2"]);
   });
 
   it("are skipped one by one, and rest after two", () => {

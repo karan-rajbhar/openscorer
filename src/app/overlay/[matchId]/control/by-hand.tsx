@@ -11,7 +11,7 @@ import type { OverlayCommand } from "~/components/overlay/use-overlay-producer";
 import { FULL_MS, KIND_SAYS, lineCommand, type deskOf, type DeskKey, type OnAir } from "~/lib/overlay/desk";
 import type { OverlayScene } from "~/lib/overlay-state";
 import { cn } from "~/lib/utils";
-import { ON_AIR, Panel, PICKED, PRIMARY, QUIET, TYPED, type Send } from "./parts";
+import { KindDrawing, ON_AIR, Panel, PICKED, PRIMARY, QUIET, TYPED, type Send } from "./parts";
 
 /** One thing on the picture, and the key that takes it off. */
 export function OnAirRow({
@@ -70,6 +70,9 @@ export interface Stay {
 export const lineMs = ({ put, seconds }: Stay) => (put ? null : seconds * 1000);
 const LINE_SECONDS = [5, 8, 10, 15, 30];
 
+/** A heading in the middle of its first row of keys. */
+const BESIDE = "text-sm/4.5 @min-[52.5rem]:flex @min-[52.5rem]:min-h-11 @min-[52.5rem]:items-center";
+
 /** Every key always, in the same place: what has nothing to show is grey and says why. */
 export function ByHand({
   groups,
@@ -88,10 +91,17 @@ export function ByHand({
   const id = useId();
   return (
     <Panel title="Put on the picture">
-      <div className="space-y-2 text-sm text-slate-300">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span>A card goes by itself after {FULL_MS / 1000} seconds,</span>
-          <label htmlFor={`${id}-line`}>a line after</label>
+      {/* What the drawings on the keys mean, with how long each stays. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-300">
+        <p className="flex items-center gap-2">
+          <KindDrawing kind="full" />
+          <span>
+            {KIND_SAYS.full}, for {FULL_MS / 1000} seconds
+          </span>
+        </p>
+        <p className="flex items-center gap-2">
+          <KindDrawing kind="line" />
+          <label htmlFor={`${id}-line`}>{KIND_SAYS.line}, for</label>
           <select
             id={`${id}-line`}
             value={stay.seconds}
@@ -104,6 +114,10 @@ export function ByHand({
               </option>
             ))}
           </select>
+        </p>
+        <p className="flex items-center gap-2">
+          <KindDrawing kind="moment" />
+          {KIND_SAYS.moment}
         </p>
         <label className="flex min-h-11 items-center gap-2">
           <input
@@ -123,23 +137,28 @@ export function ByHand({
           </a>
         ))}
       </nav>
-      <div className="mt-3 space-y-5">
+      <div className="@container mt-4 space-y-4">
         {groups.map((group) => (
           <section key={group.id} id={`desk-${group.id}`} aria-labelledby={`${id}-${group.id}`} className="scroll-mt-20 space-y-2">
-            <h3 id={`${id}-${group.id}`} className="text-sm font-semibold text-slate-200">
-              {group.title}
-            </h3>
             {group.parts.map((part) => (
-              <div key={part.title} className="space-y-1.5">
-                {part.title && <h4 className="text-sm text-slate-400">{part.title}</h4>}
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              // The heading stands beside its keys as soon as four of them have room there too.
+              <div key={part.title} className="grid gap-x-2 gap-y-1.5 @min-[52.5rem]:grid-cols-[5.5rem_minmax(0,1fr)]">
+                {part.title ? (
+                  <h4 className={`${BESIDE} text-slate-400`}>{part.title}</h4>
+                ) : (
+                  <h3 id={`${id}-${group.id}`} className={`${BESIDE} font-semibold text-slate-200`}>
+                    {group.title}
+                  </h3>
+                )}
+                {/* No narrower than the longest label and the longest reason, each in one line. */}
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,11.25rem),1fr))] gap-1.5">
                   {part.keys.map((key) => (
                     <Key key={key.id} of={key} onPress={() => onPress(key)} />
                   ))}
                 </div>
               </div>
             ))}
-            {under[group.id]}
+            {under[group.id] && <div className="@min-[52.5rem]:pl-24">{under[group.id]}</div>}
           </section>
         ))}
       </div>
@@ -147,31 +166,47 @@ export function ByHand({
   );
 }
 
-/** As high whatever it says: the one below stays under the mouse. */
+/**
+ * As high with a second line as without one: a reason comes and goes with a
+ * ball, and the keys below are to stay under the mouse. A grey key's reason is
+ * not grey: it is there to be read.
+ */
 function Key({ of: { name, label, who, kind, shortcut, why, hide }, onPress }: { of: DeskKey; onPress: () => void }) {
+  const off = !hide && why !== null;
+  const note = hide ? "On the picture: take it off" : (why ?? who);
   return (
     <button
       type="button"
-      disabled={!hide && why !== null}
+      disabled={off}
       aria-pressed={hide !== null}
       aria-keyshortcuts={shortcut ?? undefined}
       onClick={onPress}
-      className={cn(hide ? ON_AIR : QUIET, "flex-col items-stretch justify-start gap-0.5 text-left")}
+      className={cn(
+        hide ? ON_AIR : QUIET,
+        "h-11 flex-col items-stretch gap-0 px-2 py-0 text-left leading-4.5 disabled:border-white/5 disabled:bg-transparent disabled:opacity-100",
+      )}
     >
-      <span className="flex items-start justify-between gap-2">
-        <span className="min-w-0 wrap-anywhere">
+      <span className="flex items-center gap-1.5">
+        <span className={cn("min-w-0 flex-1 truncate", off && "text-slate-500")}>
           {label}
-          <span className="sr-only">{name.slice(label.length)}</span>
+          <span className="sr-only">
+            {name.slice(label.length)}. {KIND_SAYS[kind]}.
+          </span>
         </span>
         {shortcut && (
           <kbd aria-hidden="true" className="hidden font-mono text-xs text-slate-500 sm:inline">
             {shortcut}
           </kbd>
         )}
+        <span title={KIND_SAYS[kind]} className={cn("shrink-0", off ? "text-slate-600" : "text-slate-400")}>
+          <KindDrawing kind={kind} />
+        </span>
       </span>
-      <span className="line-clamp-2 min-h-8 text-xs font-normal text-slate-400 wrap-anywhere xl:line-clamp-1 xl:min-h-4">
-        {hide ? "On the picture: take it off" : (why ?? who ?? KIND_SAYS[kind])}
-      </span>
+      {note && (
+        <span title={note} className="truncate text-xs/3.5 font-normal text-slate-400">
+          {note}
+        </span>
+      )}
     </button>
   );
 }
