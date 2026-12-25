@@ -1,0 +1,55 @@
+/* The event cards. Every colour is a --ws-* of theme.ts, or the light and the shadow on it. */
+.event { position: fixed; left: 0; top: 0; width: 1920px; height: 1080px; color: var(--ws-onLacquer); text-transform: uppercase; }
+.behind { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; }
+.under { position: absolute; left: 0; top: 1000px; width: 1920px; height: 80px; background: linear-gradient(90deg, var(--ws-night3), var(--ws-night2), var(--ws-night3)); }
+.placed { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+.low { position: absolute; left: 0; top: 560px; width: 1920px; height: 520px; background: linear-gradient(rgba(4, 8, 42, 0), rgba(4, 8, 42, 0.62)); }
+
+.row { position: absolute; display: flex; align-items: center; column-gap: 34px; height: 116px; animation: wipe 0.3s cubic-bezier(0.3, 0.9, 0.3, 1) 0.4s backwards; }
+.who { flex: 1 1 0; font-weight: 790; line-height: 116px; }
+.who > span:first-child { background: linear-gradient(var(--ws-onLacquer) 55%, var(--ws-onLacquerLow)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.figure { flex: none; display: flex; align-items: center; column-gap: 14px; font-size: 76px; font-weight: 790; }
+.of { display: grid; justify-items: start; row-gap: 2px; font-size: 36px; font-weight: 720; }
+.of small { font-size: 23px; font-weight: 600; letter-spacing: 0.05em; color: var(--ws-onLacquer2); }
+.stepRow { position: absolute; display: flex; align-items: center; column-gap: 34px; height: 58px; color: var(--ws-onVivid); animation: wipe 0.3s cubic-bezier(0.3, 0.9, 0.3, 1) 0.4s backwards; }
+.how { flex: 1 1 0; font-weight: 680; line-height: 58px; text-transform: none; }
+.told { flex: 1 1 0; font-weight: 680; line-height: 58px; letter-spacing: 0.04em; }
+.facts { flex: 1 1 0; display: flex; column-gap: 38px; font-size: 29px; font-weight: 640; letter-spacing: 0.04em; white-space: nowrap; }
+.facts b, .rate b { font-weight: 820; }
+.facts b { font-size: 34px; }
+.rate { flex: none; font-size: 27px; font-weight: 600; letter-spacing: 0.04em; white-space: nowrap; }
+.alone { display: block; font-weight: 760; line-height: 116px; text-align: center; letter-spacing: 0.02em; }
+.bandRow { height: 114px; }
+.bandRow .who { line-height: 114px; }
+.bandRow .figure { font-size: 68px; }
+.bandRow .facts { flex: none; font-size: 26px; color: var(--ws-onLacquer2); }
+.bandRow .facts b { color: var(--ws-onLacquer); }
+
+/* ---- how they come ---- */
+.falls { animation: fade 0.24s ease-out backwards; }
+.opensUp { animation: bud 0.6s cubic-bezier(0.12, 1, 0.3, 1) backwards; }
+.bursts { animation: burst 0.56s cubic-bezier(0.12, 1, 0.3, 1) 0.06s backwards; }
+.breaks { animation: break 0.6s cubic-bezier(0.12, 0.9, 0.3, 1) backwards; }
+.later { animation-delay: 0.12s; }
+.lands { animation: land 0.36s cubic-bezier(0.2, 0.9, 0.3, 1) 0.14s backwards; }
+.drops { animation: drop 0.4s 0.1s backwards; }
+.stand { animation: wipe 0.34s cubic-bezier(0.3, 0.9, 0.3, 1) 0.24s backwards; }
+.mark { animation: slide 0.36s cubic-bezier(0.16, 1, 0.3, 1) 0.2s backwards; }
+.seal { animation: land 0.3s cubic-bezier(0.2, 1.2, 0.4, 1) 0.4s backwards; }
+.fans { animation: fan 0.5s cubic-bezier(0.12, 1, 0.3, 1) 0.12s backwards; }
+.opens { animation: open 0.32s cubic-bezier(0.3, 0.9, 0.3, 1) backwards; }
+.rising { position: absolute; left: 0; top: 540px; width: 1920px; height: 258px; overflow: hidden; }
+.rising > * { margin-top: -540px; }
+.rises { animation: rise 0.36s cubic-bezier(0.16, 1, 0.3, 1) 0.18s backwards; }
+
+@keyframes fade { from { opacity: 0; } }
+@keyframes bud { 0% { transform: rotate(-30deg) scale(0.2); opacity: 0; } 20% { opacity: 1; } 100% { transform: none; } }
+@keyframes burst { 0% { transform: rotate(-10deg) scale(0.78); opacity: 0; } 30% { opacity: 1; } 100% { transform: none; } }
+@keyframes break { 0% { transform: translate(-60px, -130px) rotate(-5deg) scale(0.88); opacity: 0; } 25% { opacity: 1; } 100% { transform: none; } }
+@keyframes land { 0% { transform: scale(1.6); opacity: 0; } 55% { opacity: 1; } 100% { transform: none; } }
+@keyframes drop { 0% { transform: translateY(-460px); opacity: 0; animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); } 62% { transform: translateY(0); opacity: 1; animation-timing-function: ease-out; } 78% { transform: translateY(-14px); animation-timing-function: ease-in; } 100% { transform: none; } }
+@keyframes wipe { from { clip-path: inset(-10% 100% -10% 0); } to { clip-path: inset(-10% -10% -10% 0); } }
+@keyframes open { from { clip-path: inset(0 50%); } to { clip-path: inset(0 0); } }
+@keyframes slide { from { transform: translateX(-140px); opacity: 0; } }
+@keyframes fan { from { transform: scale(0.3, 0.1); opacity: 0; } }
+@keyframes rise { from { transform: translateY(230px); } }

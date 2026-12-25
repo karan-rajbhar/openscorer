@@ -31,6 +31,12 @@ export type Ink = (at: number, light: number) => string;
 
 const STEPS = 48;
 
+/** 0 to 1, by no rule and the same each time. */
+export function chance(a: number, b: number, n: number): number {
+  const v = Math.sin(a * 127.1 + b * 311.7 + n * 74.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+
 /** An ink remembers its colours: a rose asks for some hundred of them some thousand times. */
 function remembered(ink: Ink): Ink {
   const known = new Map<number, string>();
@@ -122,11 +128,7 @@ export function drawRose(g: CanvasRenderingContext2D, rose: Rose): void {
         const reach = Math.max(Math.hypot(tip0[0] - foot0[0], tip0[1] - foot0[1]), radius(ring + 1) * step) * 0.75;
         if (x < box[0] - reach || x > box[2] + reach || y < box[1] - reach || y > box[3] + reach) continue;
       }
-      const chance = (n: number) => {
-        const v = Math.sin(place * 127.1 + ring * 311.7 + n * 74.7) * 43758.5453;
-        return v - Math.floor(v);
-      };
-      const petal: Petal = { ring, place, angle, far: radius(ring + 1), x, y, chance };
+      const petal: Petal = { ring, place, angle, far: radius(ring + 1), x, y, chance: (n) => chance(place, ring, n) };
       const paint = rose.paint(petal);
       const alpha = paint?.alpha ?? 1;
       if (!paint || alpha <= 0) continue;

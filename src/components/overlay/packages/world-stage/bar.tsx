@@ -9,8 +9,9 @@
 import type { ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { lchOf, nameForms, trayOf, useBar, type Bar, type BarPlay, type BatterNow, type MatchSide } from "../shared";
+import type { LayoutMode } from "../../types";
 import type { OverlayElementProps } from "../types";
-import { Corner } from "./corner";
+import { Corner, cornerOutline } from "./corner";
 import { Ball, Bat, Medallion, ToCome, useSide } from "./emblems";
 import { Digits, Lit, Name, Snug } from "./letters";
 import { useHot, useMotion, useTurns, useWicket } from "./live";
@@ -33,6 +34,14 @@ const ENDS = [96, 1824] as const;
 export const OPEN = { clipPath: "inset(0 0 0 0)" } as const;
 /** Along the top the ribbon hangs as far from the edge as it stands from the lower one. */
 const TOP = 44;
+
+/** The outline of all of it, lifted by so many px: an event card leaves it out of its night. */
+export function outlineOf(layout: LayoutMode, lift: number): string {
+  if (layout === "compact") return cornerOutline(lift);
+  const up = layout === "top" ? TOP - Y : -lift;
+  const [head, foot, plateHead] = [Y + up, FOOT + up, 933 + up];
+  return `M0 ${head}H60A57 57 0 0 1 132 ${head}H${MID - HALF}L${MID - HALF - 1} ${plateHead + 13}Q${MID} ${plateHead - 9} ${MID + HALF + 1} ${plateHead + 13}L${MID + HALF} ${head}H1788A57 57 0 0 1 1860 ${head}H1920V${foot}H1858A57 57 0 0 1 1790 ${foot}H130A57 57 0 0 1 62 ${foot}H0Z`;
+}
 
 function paintRibbon(g: Pen, c: Theme): void {
   const all = box(-30, Y, 1980, H);

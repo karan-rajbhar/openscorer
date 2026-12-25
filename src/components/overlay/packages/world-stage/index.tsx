@@ -2,6 +2,7 @@ import { packageFonts } from "../shared";
 import type { BroadcastPackage } from "../types";
 import { unfinished } from "../unfinished";
 import { ScoreBug } from "./bar";
+import { Sting } from "./event";
 import { monaSans } from "./fonts";
 import { motion } from "./motion";
 import { PARTS } from "./parts";
@@ -16,5 +17,5 @@ export const WORLD_STAGE: BroadcastPackage = {
   fonts: packageFonts({ display: monaSans }, "'Arial Narrow', sans-serif"),
   parts: PARTS,
   motion,
-  elements: { ...open.elements, scoreBug: ScoreBug },
+  elements: { ...open.elements, scoreBug: ScoreBug, sting: Sting },
 };
