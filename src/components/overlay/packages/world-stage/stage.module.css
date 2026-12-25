@@ -13,6 +13,7 @@
 .digits { font-variant-numeric: tabular-nums lining-nums; }
 .digits i { font-style: normal; font-variant-numeric: lining-nums; }
 .lit { position: relative; display: inline-block; white-space: nowrap; }
+.fitted.lit { display: block; }
 .lit::before { content: attr(data-text); position: absolute; inset: 0; color: transparent; text-shadow: 0 2px 3px rgba(2, 4, 28, 0.6); }
 .lit > span { position: relative; background: linear-gradient(var(--ws-onLacquer) 55%, var(--ws-onLacquerLow)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
