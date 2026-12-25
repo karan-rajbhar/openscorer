@@ -1,0 +1,129 @@
+/* Who a card is about: one person, two sides, a list of names, the strong line. */
+
+/* ---- the strong line ---- */
+.banner {
+  position: relative;
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  height: 68px;
+  margin-bottom: 4px;
+  padding: 0 22px 0 32px;
+}
+.banner:only-child,
+.banner:last-child {
+  margin-bottom: 0;
+}
+/* Under two sides it closes the card; over a list it heads it. */
+* + .banner {
+  margin-top: 4px;
+}
+.sum {
+  position: relative;
+  display: flex;
+  flex: none;
+  gap: 14px;
+  align-items: baseline;
+}
+
+/* ---- names ---- */
+.people {
+  display: grid;
+  grid-auto-flow: column;
+  gap: 4px 26px;
+}
+.row {
+  position: relative;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  min-width: 0;
+  padding: 0 18px 0 30px;
+}
+.row[data-face] {
+  padding-left: 14px;
+}
+.row > *,
+.banner > * {
+  flex: none;
+}
+.who {
+  position: relative;
+}
+.quiet {
+  position: relative;
+  color: var(--el-soft);
+}
+
+/* ---- two sides ---- */
+.versus {
+  position: relative;
+  display: flex;
+  gap: 4px;
+}
+.half {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.side,
+.made {
+  position: relative;
+}
+.made {
+  display: flex;
+  gap: 22px;
+  align-items: center;
+  justify-content: center;
+  height: 124px;
+  margin-top: 4px;
+}
+.crest {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.words {
+  position: absolute;
+  top: 0;
+}
+.middle {
+  position: absolute;
+  top: 0;
+  left: 50%;
+}
+
+/* ---- they come one after the other: the plates, what stands on them, the figures ---- */
+.banner,
+.row,
+.half {
+  animation: comes 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i, 0) * 32ms + 200ms) backwards;
+}
+.half:nth-child(2) {
+  animation-name: meets;
+}
+.middle {
+  animation: strikes 0.3s cubic-bezier(0.2, 0.9, 0.3, 1) 0.5s backwards;
+}
+@keyframes comes {
+  from {
+    clip-path: polygon(0 -20%, 0 -20%, -15% 120%, -15% 120%);
+  }
+  to {
+    clip-path: polygon(0 -20%, 130% -20%, 115% 120%, -15% 120%);
+  }
+}
+@keyframes meets {
+  from {
+    clip-path: polygon(120% -20%, 120% -20%, 110% 120%, 110% 120%);
+  }
+  to {
+    clip-path: polygon(0 -20%, 120% -20%, 110% 120%, -15% 120%);
+  }
+}
+@keyframes strikes {
+  from {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+}

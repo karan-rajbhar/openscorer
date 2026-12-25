@@ -90,7 +90,7 @@ export function Third({ label, layout, side, tone = "plain", eyebrow, title, fig
           <Plate kind="enamel" side={paints} />
           <Fit forms={title} max={two ? 48 : 56} min={32} className={look.head} style={{ flex: "1 1 0" }} />
           {over && <Fit forms={[over, over.split(" · ").at(-1)!]} max={26} min={22} className={look.lab} style={{ flex: `0 1 ${over.length * 13.4}px`, maxWidth: "44%", textAlign: "right" }} />}
-          {own && <Crest team={own} size={top + 2} style={{ flex: "none" }} />}
+          {own && <Crest team={{ ...own, code: "" }} size={top + 2} style={{ flex: "none" }} />}
         </div>
         {two && (
           <div className={css.second} style={{ ...lean(top + 2 + low / 2, mid), height: low }}>

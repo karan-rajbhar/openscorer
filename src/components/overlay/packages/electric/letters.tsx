@@ -9,7 +9,7 @@ import styles from "./electric.module.css";
 import { at } from "./material";
 
 /** The box of a graphic: its letters, and a stillness where a preview asks for one. */
-export function Letters({ className, style, children, ...more }: { className?: string; style?: CSSProperties; children: ReactNode; "aria-label": string }) {
+export function Letters({ className, style, children, ...more }: { className?: string; style?: CSSProperties; children: ReactNode; "aria-label": string; "data-in"?: boolean }) {
   const { respectReducedMotion } = useContext(MotionPreferenceContext);
   return (
     <section {...more} data-calm={respectReducedMotion || undefined} className={cn(styles.look, className)} style={style}>
@@ -32,7 +32,7 @@ export function Figures({ children }: { children: string | number }) {
       <span aria-hidden="true">
         {[...all].map((letter, i) => (
           <i key={`${all.length - i}${letter}`} className={styles.digit} data-digit={/\d/.test(letter) || undefined}>
-            {letter}
+            {letter === " " ? "\u00a0" : letter}
           </i>
         ))}
       </span>

@@ -15,6 +15,8 @@ import type { PaletteContext } from "../types";
 const VOLT = "#2ce6ff";
 const INK = "#0b0824";
 const WHITE = "#ffffff";
+/** The dark line around the big words. */
+export const INK_LINE = "#0a0530";
 
 /** The sides that chose no colours. */
 const OWN: [SideColours, SideColours] = [
@@ -88,6 +90,7 @@ function enamel({ main: chosen, trim }: SideColours, own: OwnColours | null, gla
   const t = lchOf(tint);
   const film = tint === main ? { hot, foot, deep } : { hot: tone(tint, 0.14, 1.05, toLight(t)), foot: tone(tint, -0.14, 1.03, toShade(t)), deep: tone(tint, -0.24, 1, toShade(t)) };
   const line = contrast(trim, "#0b1150") > 2 ? trim : dark ? main : WHITE;
+  const body = contrast(line, WHITE) < 1.4 ? (pale ? tint : glow) : line;
   const ball = dark ? INK : edge;
   const dim = t.l < 0.3;
   const figure = dim ? "#04060a" : tone(tint, contrast(WHITE, tint) < 4.5 ? -0.48 : -0.3, 1, toShade(t) * 1.3);
@@ -106,7 +109,10 @@ function enamel({ main: chosen, trim }: SideColours, own: OwnColours | null, gla
     /** Its line in a chart, and its name beside it. */
     mark: until(main, contrast(WHITE, glass[1]!) > 4.5 ? 0.02 : -0.02, (c) => glass.every((g) => contrast(c, g) >= 4)),
     line,
-    body: contrast(line, WHITE) < 1.6 ? (pale ? tint : glow) : line,
+    /** The big words' body: its front, its middle and its last edge. */
+    "body-a": tone(body, 0.04),
+    "body-b": tone(body, -0.12),
+    "body-c": tone(body, -0.3),
     "film-main": tint,
     "film-hot": film.hot,
     "film-foot": film.foot,

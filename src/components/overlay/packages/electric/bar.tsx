@@ -4,15 +4,18 @@
 
 import { useState } from "react";
 import type { Match } from "~/lib/match-types";
+import { cn } from "~/lib/utils";
 import { useBar, type Bar, type BarPlay } from "../shared/bar";
 import { avatarOf, type BatterNow } from "../shared/derive";
-import { inningsLabel } from "../shared/facts";
+import { inningsLabel, roundOf } from "../shared/facts";
 import { Fit, nameForms, teamForms } from "../shared/fit";
 import { scoreText, type MatchSide } from "../shared/marks";
 import type { OverlayElementProps } from "../types";
-import { A0, B1, Bat, BatShape, EndCrests, Ends, FIGURES, FOOT, Gauge, GLASS, Mark, MID, PLATE, Total, WORDS, x } from "./bar-parts";
+import { A0, B1, Bat, BatShape, EndCrests, Ends, FIGURES, FOOT, Gauge, GLASS, Mark, MID, PLATE, Total, useEntry, WORDS, x } from "./bar-parts";
 import { el, paint } from "./colour";
+import { Corner } from "./corner";
 import styles from "./electric.module.css";
+import { Cup } from "./event-art";
 import { Facing } from "./facing";
 import { Info, useJust } from "./info-cell";
 import { Figures, Letters, On } from "./letters";
@@ -59,13 +62,40 @@ function useFrames(match: Match | null): boolean {
 export function ScoreBar({ state, match, layout, sponsorLine }: OverlayElementProps["scoreBug"]) {
   const bar = useBar({ state, match, sponsorLine });
   const framed = useFrames(match);
+  const entering = useEntry();
   const { left, right, play, facing } = bar;
+  const innings = inningsLabel(state.innings_number, state);
+  if (layout === "compact") return <Corner bar={bar} innings={innings} />;
   return (
-    <Letters className={styles.bar} style={{ top: layout === "top" ? 44 : 950 }} aria-label="Score">
-      {play && <InPlay bar={bar} play={play} framed={framed} match={match} innings={inningsLabel(state.innings_number, state)} top={layout === "top"} />}
+    <Letters className={styles.bar} data-in={entering} style={{ top: layout === "top" ? 44 : 950 }} aria-label="Score">
+      {layout === "bottom" && <League state={state} />}
+      {play && <InPlay bar={bar} play={play} framed={framed} match={match} innings={innings} top={layout === "top"} />}
       {facing && <Facing bar={bar} facing={facing} />}
       <EndCrests left={left} right={right} />
+      {play && <i key={play.runs} className={styles.pulse} />}
     </Letters>
+  );
+}
+
+/** Which match this is, small in the picture's upper left corner. */
+function League({ state }: { state: OverlayElementProps["scoreBug"]["state"] }) {
+  const [event, round] = [state.tournament_name?.trim(), roundOf(state)];
+  if (!event) return null;
+  return (
+    <span className={cn(styles.league, styles.arrive)}>
+      <Cup size={76} />
+      <span className={styles.name} style={{ fontSize: Math.max(20, Math.min(24, 1130 / event.length)) }}>
+        {event}{" "}
+      </span>
+      {round && (
+        <>
+          <i data-slat="rule" />
+          <span className={styles.lab}>{round}</span>
+        </>
+      )}
+      <i data-slat="a" />
+      <i data-slat="b" />
+    </span>
   );
 }
 
@@ -111,7 +141,7 @@ function Plates({ plan, framed, left, right }: { plan: Plan; framed: boolean; le
   const span = [a1, b0] as const;
   const bowler = framed ? b0 + LEAD : b0;
   return (
-    <Art width={1920} height={97}>
+    <Art width={1920} height={97} className={styles.sheet}>
       <Lean mid={MID}>
         <Ends left={left} right={right} from={a1} to={b0} />
         <Glass {...GLASS} span={span} x1={a1 - 4} x2={n1} />
@@ -195,7 +225,7 @@ function Current({ plan, framed, side, strike }: { plan: Plan; framed: boolean; 
 function Score({ plan, side, other, play }: { plan: Plan; side: MatchSide; other: MatchSide; play: BarPlay }) {
   const { a1, seam } = plan;
   return (
-    <div className={styles.layer} style={{ color: paint(side.no)("on") }}>
+    <div className={cn(styles.layer, styles.waits)} style={{ color: paint(side.no)("on") }}>
       <On x={x(178, 28)} y={WORDS}>
         {side.logo ? (
           <Fit forms={side.code} max={plan.code} min={22} className={styles.name} style={{ width: seam - 184 }} />
@@ -248,7 +278,7 @@ function Batter({ plan, row, batter, photo, side }: { plan: Plan; row: number; b
   return (
     <div className={styles.cell} data-live={batter?.striker || undefined} style={{ left: s0 + row * pitch, width: cell, color: batter?.striker ? c("tile-ink") : undefined }}>
       {batter ? (
-        <>
+        <span key={batter.id ?? batter.name} className={cn(styles.layer, styles.arrive)}>
           <On x={x(middle, 27)} y={WORDS} from="center" width={room}>
             <Fit forms={nameForms(batter.name)} max={plan.name} min={24} className={styles.name} style={{ width: room, textAlign: "center" }} />
           </On>
@@ -261,7 +291,7 @@ function Batter({ plan, row, batter, photo, side }: { plan: Plan; row: number; b
               <Figures>{batter.balls}</Figures>
             </span>
           </On>
-        </>
+        </span>
       ) : (
         <On x={x(middle, 48)} y={56} from="center">
           <span className={styles.lab} style={{ fontSize: 26, color: el("soft") }}>
@@ -269,7 +299,7 @@ function Batter({ plan, row, batter, photo, side }: { plan: Plan; row: number; b
           </span>
         </On>
       )}
-      {photo !== undefined && <Frame person={{ photo, side: side.no }} x1={0} x2={lead} y1={-20} y2={FOOT} rise={12} mid={MID} rim={batter?.striker ? RIM.live : RIM.waits} />}
+      {photo !== undefined && <Frame key={photo} person={{ photo, side: side.no }} x1={0} x2={lead} y1={-20} y2={FOOT} rise={12} mid={MID} rim={batter?.striker ? RIM.live : RIM.waits} />}
     </div>
   );
 }
@@ -313,25 +343,27 @@ function Bowler({ plan, side, play, photo }: { plan: Plan; side: MatchSide; play
   const { bowler } = play;
   return (
     <div className={styles.layer} style={{ color: paint(side.no)("on") }}>
-      <On x={x(from, 28)} y={WORDS}>
-        <Fit forms={bowler ? nameForms(bowler.name) : teamForms(side.name, side.code)} max={plan.name} min={24} className={styles.name} style={{ width: end - from - (bowler ? plan.figures * 1.94 + 28 : 0) }} />
-      </On>
-      {bowler && (
-        <>
-          <On x={x(end, 28)} y={WORDS} from="end">
-            <span className={styles.num} style={{ fontSize: plan.figures }}>
-              <Figures>{bowler.figures}</Figures>
-            </span>
-          </On>
-          <On x={x(end, 68)} y={FIGURES} from="end">
-            <span className={styles.num} style={{ fontSize: plan.overs - 4, fontWeight: 700 }}>
-              <Figures>{bowler.overs}</Figures>
-            </span>
-          </On>
-        </>
-      )}
+      <span key={bowler?.id ?? bowler?.name ?? side.no} className={cn(styles.layer, styles.arrive)}>
+        <On x={x(from, 28)} y={WORDS}>
+          <Fit forms={bowler ? nameForms(bowler.name) : teamForms(side.name, side.code)} max={plan.name} min={24} className={styles.name} style={{ width: end - from - (bowler ? plan.figures * 1.94 + 28 : 0) }} />
+        </On>
+        {bowler && (
+          <>
+            <On x={x(end, 28)} y={WORDS} from="end">
+              <span className={styles.num} style={{ fontSize: plan.figures }}>
+                <Figures>{bowler.figures}</Figures>
+              </span>
+            </On>
+            <On x={x(end, 68)} y={FIGURES} from="end">
+              <span className={styles.num} style={{ fontSize: plan.overs - 4, fontWeight: 700 }}>
+                <Figures>{bowler.overs}</Figures>
+              </span>
+            </On>
+          </>
+        )}
+      </span>
       <Gauge left={x(from + 3, 68)} top={55} width={end - from - 66} height={27} play={play} />
-      {framed && <Frame person={{ photo, side: side.no }} x1={b0} x2={b0 + LEAD} y1={-20} y2={FOOT} rise={12} mid={MID} rim={paint(side.no)("rim")} />}
+      {framed && <Frame key={photo} person={{ photo, side: side.no }} x1={b0} x2={b0 + LEAD} y1={-20} y2={FOOT} rise={12} mid={MID} rim={paint(side.no)("rim")} />}
     </div>
   );
 }

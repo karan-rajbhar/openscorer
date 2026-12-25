@@ -90,7 +90,12 @@
 }
 .rows > span {
   position: absolute;
+  overflow: hidden;
   width: 100%;
+  padding-right: 6px;
+  margin-right: -6px;
+  text-overflow: ellipsis;
+  box-sizing: content-box;
 }
 .rows > .probe {
   width: auto;
@@ -126,6 +131,12 @@
   left: 0;
   width: 1920px;
   height: 97px;
+}
+.corner {
+  bottom: 36px;
+  left: 64px;
+  width: 600px;
+  height: 194px;
 }
 .layer {
   position: absolute;
@@ -163,9 +174,6 @@
 .out {
   position: absolute;
   inset: 0 auto 0 0;
-}
-.said[data-gone] {
-  visibility: hidden;
 }
 .out {
   color: #fff;
@@ -261,4 +269,537 @@
 .gauge [data-ball="none"] {
   background: rgba(255, 255, 255, 0.08);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+
+/* ---- what moves in the bar: the plates run in, then the names and the figures; after that only what is new ---- */
+.sheet {
+  animation: runs-in 0.5s cubic-bezier(0.2, 0.75, 0.2, 1) backwards;
+}
+.arrive,
+.said,
+.out {
+  animation: wipes 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.said {
+  animation-delay: 0.1s;
+}
+.said[data-gone] {
+  visibility: hidden;
+  animation: leaves 0.2s ease-in;
+}
+.digit {
+  animation: rolls 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+.frame {
+  animation: steps-up 0.36s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.look[data-in] .arrive,
+.look[data-in] .said,
+.look[data-in] .frame,
+.look[data-in] .current {
+  animation-delay: 0.26s;
+}
+.look[data-in] .digit {
+  animation-delay: 0.34s;
+}
+.look[data-in] .waits,
+.look[data-in] .gauge {
+  animation: falls 0.2s 0.24s backwards;
+}
+.current {
+  animation: falls 0.2s backwards;
+}
+/* A run goes through the rail as light. */
+.pulse {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 420px;
+  height: 5px;
+  background: linear-gradient(90deg, transparent, var(--el-volt) 60%, #fff);
+  opacity: 0;
+  animation: pulse 0.7s cubic-bezier(0.4, 0, 0.5, 1) 0.05s;
+}
+.mark > span {
+  animation: pops 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+.mark > [data-gone] {
+  animation: sinks 0.24s ease-in both;
+}
+.mark[data-below] {
+  --from: -26px;
+}
+@keyframes runs-in {
+  from {
+    clip-path: polygon(-2% -40%, -2% -40%, -3% 140%, -3% 140%);
+  }
+  to {
+    clip-path: polygon(-2% -40%, 103% -40%, 101% 140%, -3% 140%);
+  }
+}
+@keyframes leaves {
+  from {
+    visibility: visible;
+    clip-path: polygon(0 0, 110% 0, 100% 100%, -15% 100%);
+  }
+  to {
+    visibility: visible;
+    clip-path: polygon(110% 0, 110% 0, 100% 100%, 100% 100%);
+  }
+}
+@keyframes rolls {
+  from {
+    opacity: 0;
+    transform: translateY(0.5em);
+  }
+}
+@keyframes steps-up {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+}
+@keyframes pulse {
+  0% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  15% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(1480px);
+  }
+}
+@keyframes pops {
+  from {
+    transform: translateY(var(--from, 26px)) skewX(-15deg);
+  }
+}
+@keyframes sinks {
+  to {
+    transform: translateY(var(--from, 26px)) skewX(-15deg);
+  }
+}
+
+/* ---- the moments ---- */
+.event {
+  inset: 0;
+}
+.climb {
+  position: absolute;
+  inset: 0;
+  transform: matrix(1, -0.112, 0, 1, 0, 107.52);
+  transform-origin: 0 0;
+}
+.shout {
+  font-family: var(--pkg-font-display);
+  font-style: italic;
+  font-weight: 900;
+}
+.tag {
+  position: absolute;
+  height: 54px;
+  padding: 0 32px;
+  background: linear-gradient(var(--a), var(--b) 50%, var(--c));
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.8),
+    11px 0 0 -4px var(--c),
+    11px 0 0 0 var(--edge);
+  transform: skewX(-15deg);
+}
+.tag[data-live] {
+  color: var(--el-tile-ink);
+  background: linear-gradient(90deg, var(--el-tile-a) 30%, var(--el-tile-b));
+  box-shadow: inset 0 1.5px 0 #d8f8ff;
+}
+.tag > span {
+  display: block;
+  font-weight: 700;
+  line-height: 54px;
+  transform: skewX(15deg);
+}
+.plain {
+  text-transform: none;
+}
+.burst,
+.fly,
+.topple {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.piece {
+  overflow: visible;
+}
+
+/* ---- the opener: when and where, who pays for it; and the league over the bar ---- */
+.above {
+  font-weight: 600;
+  font-stretch: 84%;
+  letter-spacing: 3px;
+  text-align: center;
+}
+/* The small word a little further along the lean, and right over the large one. */
+.sidename {
+  position: absolute;
+  line-height: 0.92;
+  text-align: center;
+}
+.sidename > .above {
+  padding-bottom: 10px;
+  transform: translateX(22px);
+}
+.cup {
+  position: absolute;
+  left: 64px;
+  top: 38px;
+}
+.when,
+.league {
+  position: absolute;
+  display: flex;
+  align-items: stretch;
+  transform: skewX(-15deg);
+}
+.when {
+  right: 78px;
+  top: 884px;
+  height: 112px;
+  box-shadow: 0 14px 22px rgba(2, 0, 15, 0.5);
+}
+.when::after {
+  position: absolute;
+  right: 0;
+  bottom: -6px;
+  left: 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--el-volt), #fff 16%, var(--el-volt) 34%, var(--el-vio) 60%);
+  content: "";
+}
+.when .plaque {
+  box-shadow: inset 0 1.5px 0 #fff;
+  transform: none;
+}
+.when .place > *,
+.league > :not(i) {
+  display: block;
+  transform: skewX(15deg);
+}
+.hour {
+  display: grid;
+  place-items: center;
+  padding: 0 34px;
+  color: var(--el-tile-ink);
+  background: linear-gradient(90deg, var(--el-tile-a) 30%, var(--el-tile-b));
+  box-shadow: inset 0 1.5px 0 #d8f8ff;
+  font-size: 70px;
+}
+.hour .num {
+  transform: skewX(11.6deg);
+}
+.place,
+.league {
+  background: linear-gradient(90deg, var(--el-g0), var(--el-g1) 45%, var(--el-g2));
+  box-shadow: inset 0 1.5px 0 var(--el-hair);
+}
+.place {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  max-width: 920px;
+  padding: 0 38px;
+}
+.place .lab {
+  color: var(--el-soft);
+}
+.when i,
+.league i {
+  flex: none;
+  width: 9px;
+  margin-left: 4px;
+  background: var(--el-vio);
+}
+.when i[data-slat="b"],
+.league i[data-slat="b"] {
+  width: 5px;
+  background: var(--el-volt);
+}
+.league {
+  left: 72px;
+  top: -900px;
+  max-width: 620px;
+  height: 52px;
+  align-items: center;
+  padding-left: 78px;
+  color: var(--el-ink);
+  font-size: 24px;
+}
+.league > svg {
+  position: absolute;
+  left: -10px;
+  top: -13px;
+}
+.league .name {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.league .lab {
+  margin-left: 16px;
+  color: var(--el-soft);
+  font-size: 22px;
+}
+.league i {
+  align-self: stretch;
+}
+.league .lab + i,
+.league .name + i {
+  margin-left: 24px;
+}
+.league i[data-slat="rule"] {
+  width: 1.6px;
+  margin: 13px 0 13px 16px;
+  background: var(--el-soft);
+}
+
+/* ---- sponsors and the running text ---- */
+.plaque {
+  display: inline-flex;
+  color: #0b0824;
+  background: linear-gradient(#fff, #f3f5ff 48%, #cfd5ec);
+  box-shadow:
+    inset 0 1.5px 0 #fff,
+    13px 0 0 -4px var(--el-vio),
+    0 10px 18px rgba(2, 0, 15, 0.4);
+  transform: skewX(-15deg);
+}
+.brand {
+  display: grid;
+  place-items: center;
+  padding: 0 34px;
+  transform: skewX(15deg);
+}
+.brand img {
+  display: block;
+  object-fit: contain;
+}
+.brand img[data-plain] {
+  filter: grayscale(1);
+}
+.sponsor {
+  right: 84px;
+}
+.turn {
+  animation: wipes 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.turn[data-gone] {
+  visibility: hidden;
+  animation: leaves 0.24s ease-in;
+}
+.motto {
+  padding: 0 22px;
+  margin: 4px 22px 0 0;
+  color: var(--el-ink);
+  background: linear-gradient(90deg, var(--el-g0), var(--el-g2));
+  box-shadow: inset 0 1.5px 0 var(--el-volt);
+  font-size: 20px;
+  line-height: 34px;
+  transform: skewX(-15deg);
+}
+.motto > span {
+  display: block;
+  transform: skewX(15deg);
+}
+.ticker {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 44px;
+}
+.crawl {
+  position: absolute;
+  inset: 0 58px 0 62px;
+  font-size: 25px;
+  font-weight: 600;
+  font-stretch: 88%;
+  line-height: 45px;
+  text-transform: none;
+}
+
+/* How they come: the enamel shoots in from the left, up its slope; the word lands on it; the player rises; the plate is wiped on. */
+.falls {
+  animation: falls 0.22s ease-out backwards;
+}
+.shoots {
+  animation: shoots 0.42s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.meets {
+  animation: meets 0.42s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.strikes {
+  animation: strikes 0.34s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+  transform-origin: 958px 540px;
+}
+.lands {
+  animation: lands 0.46s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+.rises .frame {
+  animation: none;
+}
+.rises {
+  animation: rises 0.42s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.wipes {
+  animation: wipes 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+/* The trail grows with its ball. */
+.trail {
+  position: absolute;
+  inset: 0;
+  animation: trail 0.5s linear 0.26s backwards;
+}
+.trail[data-back] {
+  animation: trail-back 0.5s cubic-bezier(0.12, 0.8, 0.3, 1) 0.34s backwards;
+}
+.fly {
+  animation: fly 0.5s linear backwards;
+}
+.burst {
+  animation: burst 0.52s cubic-bezier(0.12, 0.8, 0.3, 1) backwards;
+}
+.topple {
+  animation: topple 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+@keyframes falls {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes shoots {
+  from {
+    transform: translateX(-2300px);
+  }
+}
+@keyframes meets {
+  from {
+    transform: translateX(2300px);
+  }
+}
+@keyframes strikes {
+  0% {
+    opacity: 0;
+    transform: scale(2.2);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(0.94);
+  }
+}
+@keyframes lands {
+  0% {
+    opacity: 0;
+    transform: translateX(-760px);
+  }
+  30% {
+    opacity: 1;
+  }
+  68% {
+    transform: translateX(16px);
+  }
+  86% {
+    transform: translateX(-5px);
+  }
+}
+@keyframes rises {
+  from {
+    opacity: 0;
+    transform: translate(-46px, 170px);
+  }
+}
+@keyframes wipes {
+  from {
+    clip-path: polygon(0 0, 0 0, -15% 100%, -15% 100%);
+  }
+  to {
+    clip-path: polygon(0 0, 130% 0, 115% 100%, -15% 100%);
+  }
+}
+@keyframes trail {
+  0% {
+    clip-path: inset(0 1590px 0 0);
+  }
+  20% {
+    clip-path: inset(0 1350px 0 0);
+  }
+  45% {
+    clip-path: inset(0 1060px 0 0);
+  }
+  70% {
+    clip-path: inset(0 820px 0 0);
+  }
+  100% {
+    clip-path: inset(0 590px 0 0);
+  }
+}
+@keyframes trail-back {
+  from {
+    clip-path: inset(0 0 0 1700px);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+/* Along the arc of its trail. */
+@keyframes fly {
+  0% {
+    opacity: 0;
+    transform: translate(-1000px, 360px) scale(0.4);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-760px, 220px) scale(0.55);
+  }
+  45% {
+    transform: translate(-470px, 92px) scale(0.75);
+  }
+  70% {
+    transform: translate(-230px, 26px) scale(0.9);
+  }
+}
+@keyframes burst {
+  from {
+    opacity: 0;
+    transform: translate(var(--from));
+  }
+}
+/* Up from behind the enamel, and then apart. */
+@keyframes topple {
+  0% {
+    opacity: 0;
+    transform: translateY(300px) rotate(var(--from));
+  }
+  34% {
+    opacity: 1;
+    transform: rotate(var(--from));
+  }
+}
+
+/* A preview of somebody who asked for stillness has it. */
+@media (prefers-reduced-motion: reduce) {
+  .look[data-calm],
+  .look[data-calm] * {
+    animation: none !important;
+    transition: none !important;
+  }
 }

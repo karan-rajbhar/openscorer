@@ -66,7 +66,8 @@ function Cell({ column: c, row, sizes, after }: { column: TableColumn; row: Tabl
   const forms = formsOf(cell ?? "").map((form) => (who && row.mark ? `${form}\u2003` : form));
   return (
     <span {...shared} className={cn(css.cell, css.word, called ? look.name : cn(look.lab, css.quiet, css.said))}>
-      {who && row.crest && <Crest team={row.crest} size={sizes.name * 1.45} style={{ flex: "none" }} />}
+      {/* So small, its letters could not be read; the name stands beside it. */}
+      {who && row.crest && <Crest team={{ ...row.crest, code: "" }} size={sizes.name * 1.45} style={{ flex: "none" }} />}
       <Fit forms={forms} max={who ? sizes.name : sizes.text} min={22} style={{ flex: "1 1 0", textAlign: c.align }}>
         {(i) => (
           <>

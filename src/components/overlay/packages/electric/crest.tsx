@@ -42,10 +42,11 @@ function OwnField({ side }: { side: SideNo | null }) {
   );
 }
 
-/** The code over the field, and a long one over the rim too: never smaller than it can be read. */
-function Letters({ code, side }: { code: string; side: SideNo | null }) {
+/** The code over the field, and a long one over the rim too: never smaller than it can be read (`least`). Where it has no room at all the bats and the ball are the crest: the name stands beside it. */
+function Letters({ code, side, least }: { code: string; side: SideNo | null; least: number }) {
   const c = paint(side);
-  const size = Math.min(46, Math.max(64, 27 + 13 * wide(code)) / wide(code));
+  const size = Math.max(least, Math.min(46, Math.max(64, 27 + 13 * wide(code)) / wide(code)));
+  if (size * wide(code) > 100) return null;
   const word = (down: number, more: object) => (
     <text className={styles.crestword} transform={`translate(-2 ${size * 0.364 - 6 + down}) skewX(${MORE})`} textAnchor="middle" fontSize={size} {...more}>
       {code.toUpperCase()}
@@ -98,8 +99,7 @@ export function Crest({ team, size, style }: { team: TeamMark; size: number; sty
         )}
       </g>
       <g transform="skewX(-15)">{rim("#fff", 1, 0.5)}</g>
-      {/* Small ones stand beside the name: their letters could not be read. */}
-      {!logo.show && size >= 80 && <Letters code={team.code} side={team.no} />}
+      {!logo.show && <Letters code={team.code} side={team.no} least={(19.6 * 124) / size} />}
     </svg>
   );
 }
