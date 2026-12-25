@@ -99,7 +99,7 @@ describe("end_by_par", () => {
       winning_team_id: "TA",
       win_margin_type: "runs",
       win_margin: 3,
-      result_description: "Alpha won by 3 runs (revised target)",
+      result_description: "Alpha won by 3 runs (DLS)",
       dls_revision: { innings_number: 2, target_runs: 66, overs: 10, by_hand: false, no_more_play: true },
       innings_summary: [
         { innings_number: 1, total_runs: 148, is_completed: true },
@@ -109,11 +109,11 @@ describe("end_by_par", () => {
     expect(inningsOf(side)[1]).toMatchObject({ is_completed: true, target_runs: 66 });
     // Their figures count from here on, as after any finished innings.
     expect(side.ds.all("player_matches").length).toBeGreaterThan(tables.player_matches!.length);
-    expect(side.ds.all("live_state")[0]).toMatchObject({ status: "completed", result_description: "Alpha won by 3 runs (revised target)" });
+    expect(side.ds.all("live_state")[0]).toMatchObject({ status: "completed", result_description: "Alpha won by 3 runs (DLS)" });
   });
 
   describe("makes of the match what the screen said", () => {
-    const said = (words: string) => words.replace(" won by ", " win by ").replace(" (revised target)", "");
+    const said = (words: string) => words.replace(" won by ", " win by ").replace(" (DLS)", "");
     const five = { balls_per_over: 5 };
     it.each([
       ["overs of six", {}, {}, {}, 65],
@@ -128,9 +128,8 @@ describe("end_by_par", () => {
         await end(side, screen);
         const { status, result_description: result } = matchOf(side);
         expect(status).toBe("completed");
-        if (at < par) expect(said(result!)).toBe(screen.result);
-        else if (at === par) expect([result, screen.result]).toEqual(["Match tied", "A tie"]);
-        else expect([result, screen.result]).toEqual([expect.stringMatching(/^Bravo won by \d+ wickets? \(revised target\)$/), "Bravo win"]);
+        if (at === par) expect([result, screen.result]).toEqual(["Match tied", "A tie"]);
+        else expect([said(result!), result]).toEqual([screen.result, expect.stringMatching(/ won by (1 run|9 runs) \(DLS\)$/)]);
       }
     });
   });
@@ -234,25 +233,25 @@ describe("a ball corrected after rain ended the match", () => {
   it("gives the result of the corrected score, and never opens the match", async () => {
     // The last ball had one run.
     expect(await corrected(62, { innings: 2, index: -1, runs: 4 })).toEqual(["Match tied", 65]);
-    expect(await corrected(62, { innings: 2, index: -1, runs: 6 })).toEqual(["Bravo won by 7 wickets (revised target)", 65]);
+    expect(await corrected(62, { innings: 2, index: -1, runs: 6 })).toEqual(["Bravo won by 2 runs (DLS)", 65]);
     expect(await corrected(66, { innings: 2, index: -1, runs: 0 })).toEqual(["Match tied", 65]);
     expect(await corrected(67, { innings: 2, index: 5, runs: 0 })).toEqual(["Match tied", 65]);
   });
 
   it("works the par out again when a wicket or the first innings changes", async () => {
     // 10.4 overs left with 4 down are 29.7: 148 x 26.9 / 56.6 = 70.3
-    expect(await corrected(62, { innings: 2, index: -1, runs: 0, wicket: "bowled" })).toEqual(["Alpha won by 9 runs (revised target)", 70]);
+    expect(await corrected(62, { innings: 2, index: -1, runs: 0, wicket: "bowled" })).toEqual(["Alpha won by 9 runs (DLS)", 70]);
     // 152 x 25.2 / 56.6 = 67.7
-    expect(await corrected(62, { innings: 1, index: -1, runs: 5 })).toEqual(["Alpha won by 5 runs (revised target)", 67]);
+    expect(await corrected(62, { innings: 1, index: -1, runs: 5 })).toEqual(["Alpha won by 5 runs (DLS)", 67]);
   });
 
   it("does so when penalty runs given to the other side are taken back", async () => {
     const { side } = await played(chased(62));
     await awardPenaltyRuns(side.ctx, { p_match_id: "M", p_runs: 5, p_type: "penalty", p_team_id: "TA" });
     await end(side);
-    expect(matchOf(side).result_description).toBe("Alpha won by 6 runs (revised target)");
+    expect(matchOf(side).result_description).toBe("Alpha won by 6 runs (DLS)");
     await undoLastBall(side.ctx, "M");
-    expect(matchOf(side)).toMatchObject({ status: "completed", result_description: "Alpha won by 3 runs (revised target)", dls_revision: { target_runs: 66 } });
+    expect(matchOf(side)).toMatchObject({ status: "completed", result_description: "Alpha won by 3 runs (DLS)", dls_revision: { target_runs: 66 } });
     expect(inningsOf(side)[1]).toMatchObject({ target_runs: 66 });
   });
 });

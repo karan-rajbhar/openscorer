@@ -68,7 +68,7 @@ describe("what a scorer reads before the match ends by it", () => {
       yes: "End the match",
     });
     expect(parWords(rained({ total_runs: 64 }))?.result).toBe("Lions win by 1 run");
-    expect(parWords(rained({ total_runs: 72 }))).toMatchObject({ result: "Falcons win", yes: "End the match" });
+    expect(parWords(rained({ total_runs: 72 }))).toMatchObject({ result: "Falcons win by 7 runs", yes: "End the match" });
     expect(parWords(rained({ total_runs: 65 }))).toMatchObject({ result: "A tie", yes: "End as a tie" });
   });
 

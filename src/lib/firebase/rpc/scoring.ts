@@ -139,6 +139,7 @@ import {
 } from "../scoring/recompute";
 import {
   advanceAfterInnings,
+  endedByPar,
   expectedTarget,
   inningsLimits,
   isDecidingInnings,
@@ -926,15 +927,6 @@ function movedChase(
   if (match.dls_revision?.innings_number === next.innings_number) return null;
   const target = expectedTarget(match, all, next);
   return { ...next, target_runs: target, updated_at: now };
-}
-
-/** Whether rain ended this innings by the par score (`end_by_par`). */
-function endedByPar(match: MatchesRow, innings: InningsRow): boolean {
-  const revision = match.dls_revision;
-  return (
-    revision?.no_more_play === true &&
-    revision.innings_number === innings.innings_number
-  );
 }
 
 /**

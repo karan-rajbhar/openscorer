@@ -95,7 +95,7 @@ describe("rain stops the chase for good, in the app", () => {
     expect(text()).not.toContain("End it now?");
     await tap("end-by-par");
     await tap("End it");
-    expect(read()).toMatchObject({ status: "completed", result_description: "Alpha won by 3 runs (revised target)" });
+    expect(read()).toMatchObject({ status: "completed", result_description: "Alpha won by 3 runs (DLS)" });
     expect(closed()).toBe(1);
     expect(said).toEqual([]);
   });

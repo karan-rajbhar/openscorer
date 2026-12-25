@@ -111,7 +111,7 @@ export interface ParWords {
   /** The score it goes by. It is sent along: a ball from another phone meanwhile changes who wins. */
   basis: ScoreBasis;
   score: string;
-  /** As the server will say it, without the wickets in hand: those it counts by the squad. */
+  /** As the server will say it. */
   result: string;
   why: string;
   /** Why it may not be right to end it like this. */
@@ -131,6 +131,7 @@ export function parWords(match: Match): ParWords | null {
     (i) => (i.team_id === match.team1_id ? match.team1 : match.team2).name,
   );
   const { total_runs: runs, total_wickets: down, total_balls: balls } = chase;
+  const by = Math.abs(runs - par);
   const bpo = match.balls_per_over || 6;
   const overs = match.overs_per_innings ?? 20;
   // As the ICC has it, and most cups after it.
@@ -142,12 +143,9 @@ export function parWords(match: Match): ParWords | null {
     par,
     basis: scoreBasisOf(chase)!,
     score: `${batted} made ${first.total_runs}. ${chasing} are ${runs}/${down} after ${oversFromBalls(balls, bpo)} overs.`,
-    result:
-      runs > par
-        ? `${chasing} win`
-        : runs < par
-          ? `${batted} win by ${par - runs} ${par - runs === 1 ? "run" : "runs"}`
-          : "A tie",
+    result: by
+      ? `${runs > par ? chasing : batted} win by ${by} ${by === 1 ? "run" : "runs"}`
+      : "A tie",
     why: `${chasing} had to be at ${par} by now. They are at ${runs}.`,
     notes: [
       balls < least * bpo &&
