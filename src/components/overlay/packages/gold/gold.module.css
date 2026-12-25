@@ -42,7 +42,7 @@
 .at::before {
   content: "";
   width: 0;
-  height: 100px;
+  height: var(--high);
 }
 .name {
   position: relative;

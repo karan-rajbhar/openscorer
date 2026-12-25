@@ -50,7 +50,8 @@ export const pane = (pen: Pen, side: SideNo | null, x0: number, x1: number, y0: 
 /**
  * Somebody's photo in the cut. It is a square with any ground, placed by them
  * for the circle in its middle: that stays free, and the square melts into
- * the side's enamel at its edges and its foot. `cold`: they are out.
+ * the side's enamel at its edges and its foot. Without one only that is
+ * there. `cold`: they are out.
  */
 export const Photo = memo(function Photo({ person, x0, x1, y0, y1, cold = false, onError }: { person: PersonMark; x0: number; x1: number; y0: number; y1: number; cold?: boolean; onError: () => void }) {
   const m = (y0 + y1) / 2;
@@ -68,11 +69,13 @@ export const Photo = memo(function Photo({ person, x0, x1, y0, y1, cold = false,
           <path d={slab(x0 - 1, x1 + 1, y0 - 1.6, y1 + 1.6, m)} fill={g("gap")} />
           <g clipPath={pen.clip(d)}>
             {cold ? <path d={d} fill={pen.down(y0, y1, steel)} /> : enamel(pen, person.side, x0, x1, y0, y1, m)}
-            <g mask={pen.fade("over", x, y, size, [[0, "#000"], [0.16, "#fff"], [0.84, "#fff"], [1, "#000"]])}>
-              <g mask={pen.fade("down", x, y, size, [[0, "#fff"], [0.7, "#fff"], [1, cold ? "#222" : "#000"]])}>
-                <image href={person.photo ?? undefined} x={x} y={y} width={size} height={size} preserveAspectRatio="xMidYMid slice" filter={cold ? pen.cold() : undefined} onError={onError} />
+            {person.photo && (
+              <g mask={pen.fade("over", x, y, size, [[0, "#000"], [0.16, "#fff"], [0.84, "#fff"], [1, "#000"]])}>
+                <g mask={pen.fade("down", x, y, size, [[0, "#fff"], [0.7, "#fff"], [1, cold ? "#222" : "#000"]])}>
+                  <image href={person.photo} x={x} y={y} width={size} height={size} preserveAspectRatio="xMidYMid slice" filter={cold ? pen.cold() : undefined} onError={onError} />
+                </g>
               </g>
-            </g>
+            )}
             {cold && <path d={d} fill={pen.down(y0, y1, [[0, g("gap"), 0], [0.66, g("gap"), 0], [1, g("gap"), 0.85]])} />}
           </g>
           <path d={slab(x0, x1, y0, y0 + 2, m)} fill={pen.over(x0, x1, [[0, "#fff", 0.6], [0.4, "#fff"], [1, "#fff", 0.5]])} />

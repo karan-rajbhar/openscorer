@@ -3,11 +3,15 @@
 import type { ChartInk } from "../../parts";
 import { g, inkOf } from "../colours";
 import { Crest } from "../crest";
+import { Banner } from "./banner";
 import { Card } from "./card";
 import { Facts } from "./facts";
+import { Hero } from "./hero";
+import { People } from "./people";
 import { Portrait } from "./portrait";
 import { Sponsor } from "./sponsor";
 import { Names, Table } from "./table";
+import { Versus } from "./versus";
 
 const chart: ChartInk = {
   side1: inkOf(1)("line"),
@@ -25,4 +29,4 @@ const chart: ChartInk = {
   large: 36,
 };
 
-export const GOLD_PARTS = { Card, Table, Facts, Names, Portrait, Crest, Sponsor, chart };
+export const GOLD_PARTS = { Card, Table, Facts, Names, Portrait, Crest, Sponsor, Hero, Versus, People, Banner, chart };
