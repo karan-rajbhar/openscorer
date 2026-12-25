@@ -32,7 +32,7 @@ export function Figures({ children }: { children: string | number }) {
       <span aria-hidden="true">
         {[...all].map((letter, i) => (
           <i key={`${all.length - i}${letter}`} className={styles.digit} data-digit={/\d/.test(letter) || undefined}>
-            {letter}
+            {letter === " " ? "\u00a0" : letter}
           </i>
         ))}
       </span>
