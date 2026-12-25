@@ -101,7 +101,8 @@ function summaryOf(m: CalendarMatch): string {
   const home = m.team1_snapshot?.name;
   const away = m.team2_snapshot?.name;
   const base = title || (home && away ? `${home} vs ${away}` : "Match");
-  if (m.status === "abandoned") return `Abandoned: ${base}`;
+  if (m.status === "abandoned")
+    return `${m.winning_team_id ? "Awarded" : "Abandoned"}: ${base}`;
   return base;
 }
 
@@ -109,7 +110,7 @@ function descriptionOf(m: CalendarMatch, url: string): string {
   const lines: string[] = [];
   const format = matchFormatLabel(m);
   if (format !== "Match") lines.push(format);
-  if (m.status === "completed" && m.result_description) {
+  if ((m.status === "completed" || m.winning_team_id) && m.result_description) {
     lines.push(formatMatchResult({ ...m, team1: m.team1_snapshot, team2: m.team2_snapshot }));
   }
   lines.push(url);

@@ -129,6 +129,24 @@ describe("matchEventLines", () => {
     );
   });
 
+  it("says of one given to a side who got it, and that nobody need come", () => {
+    const lines = matchEventLines(
+      {
+        ...fixture,
+        status: "abandoned",
+        result_description: "Match awarded to Strikers: A side did not turn up",
+        winning_team_id: "t1",
+        team1_snapshot: { id: "t1", name: "Strikers" },
+        team2_snapshot: { id: "t2", name: "Warriors" },
+      },
+      ORIGIN,
+      NOW,
+    )!;
+    expect(lines).toContain("STATUS:CANCELLED");
+    expect(lines.find((l) => l.startsWith("SUMMARY:"))).toMatch(/^SUMMARY:Awarded: /);
+    expect(lines.find((l) => l.startsWith("DESCRIPTION:"))).toContain("Match awarded to Strikers: A side did not turn up");
+  });
+
   it("names the teams when the match has no title", () => {
     const lines = matchEventLines(
       {
