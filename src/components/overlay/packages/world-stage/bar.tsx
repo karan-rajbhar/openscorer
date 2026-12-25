@@ -33,8 +33,10 @@ const ENDS = [96, 1824] as const;
 export const OPEN = { clipPath: "inset(0 0 0 0)" } as const;
 /** Along the top the ribbon hangs as far from the edge as it stands from the lower one. */
 const TOP = 44;
+/** `above`: from its place at the foot of the picture to the one at the top. */
+export const RIBBON = { y: Y, height: H, above: TOP - Y } as const;
 
-function paintRibbon(g: Pen, c: Theme): void {
+export function paintRibbon(g: Pen, c: Theme): void {
   const all = box(-30, Y, 1980, H);
   shadow(g, all, clear(SHADE, 0.4), 12, 9);
   shadow(g, all, clear(SHADE, 0.35), 3, 3);
