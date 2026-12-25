@@ -155,8 +155,8 @@ export const DESK: { id: string; title: string; parts: Part[] }[] = [
   ]),
   group("tournament", "Tournament", [
     { id: "points_table", label: "Points table", puts: ["view:20"], why: "Nothing in the table yet" },
-    { id: "leaders", label: "Most runs", puts: ["view:43"], why: "No runs in the tournament yet" },
-    { id: "most_wickets", label: "Most wickets", puts: ["view:47"], why: "No wickets in the tournament yet" },
+    { id: "leaders", label: "Most runs", puts: ["view:43"], why: "No tournament runs yet" },
+    { id: "most_wickets", label: "Most wickets", puts: ["view:47"], why: "No tournament wickets yet" },
     { id: "next_match", label: "Next match", puts: ["view:44"], why: "No other match is planned" },
   ]),
   group("breaks", "Breaks", [
