@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { timeOfDay } from "~/lib/dates";
-import { cup, heard, open, planned, state } from "./__fixtures__/cup-page";
+import { CUP, cup, heard, open, planned, state } from "./__fixtures__/cup-page";
 
-/** The times of a tournament's matches, moved on the phone of its organiser. */
+/** The times of a tournament's matches, moved on the phone of its organiser, and sent from anybody's. */
 
 /** What stands on the server: "CD 11:15". */
 const times = async () =>
@@ -130,11 +130,73 @@ describe("plan them again", () => {
   });
 });
 
-it("is there for the organiser, as long as something is still to be played", async () => {
+describe("sent to the group", () => {
+  const LINK = `https://site.test/tournaments/${CUP}?tab=fixtures`;
+
+  it("comes next once they are moved, and has the new times", async () => {
+    const page = await open();
+    await page.tap("Times");
+    await page.tap("Later");
+    await page.tap("tile-30");
+    // The page itself is slow to be read again.
+    const query = state.ds.query.bind(state.ds);
+    vi.spyOn(state.ds, "query").mockImplementation(async (...asked) => { if (asked[0] === "matches") await new Promise((r) => setTimeout(r, 200)); return query(...asked); });
+    await page.tap("move-times");
+    expect(page.sheet()).toContain("Send the times");
+    expect(page.sheet()).toContain("Sat 26 Dec 11:15 Team C Team D 12:00 Team A Team C");
+    await page.tap("share-link");
+    expect(heard.shared).toEqual([`Mill Cup
+Mill Lane
+
+Sat 26 Dec
+11:15 Team C v Team D
+12:00 Team A v Team C
+12:45 Team B v Team D
+13:30 Team A v Team D
+14:15 Team B v Team C
+
+${LINK}`]);
+  });
+
+  it("is there for everybody who sees the tournament", async () => {
+    morning([planned("A", "E", [19, 10])]);
+    state.organiser = false;
+    const page = await open();
+    expect(page.has("Times")).toBe(false);
+    await page.tap("Send the times");
+    await page.tap("share-link");
+    // What should have been played last week tells the group nothing.
+    expect(heard.shared[0]).toMatch(/^Mill Cup\nMill Lane\n\nSat 26 Dec\n10:45 Team C v Team D\n/);
+  });
+
+  it("begins with the next day where there are many, and has them all when asked", async () => {
+    const weeks = [27, 28, 29, 30].map((day, i) => planned("A", "BCDE"[i]!, [day, 10], { venue: "Mill Lane, pitch 2" }));
+    morning(weeks);
+    const page = await open();
+    await page.tap("Times");
+    await page.tap("Send them");
+    expect(page.chosen("tab")).toEqual(["Sat 26 Dec"]);
+    await page.tap("tab-Wed 30 Dec");
+    await page.tap("share-link");
+    await page.tap("tab-All days");
+    await page.tap("share-link");
+    expect(heard.shared[0]).toBe(`Mill Cup\nMill Lane\n\nWed 30 Dec\n10:00 Team A v Team E (pitch 2)\n\n${LINK}`);
+    expect(heard.shared[1]!.match(/Dec/g)).toHaveLength(5);
+  });
+});
+
+it("is there as long as something is still to be played: to send, and for the organiser to move", async () => {
+  const rows = async () => {
+    const page = await open();
+    const there = [page.has("Times"), page.has("Send the times")];
+    page.close();
+    return there;
+  };
+  expect(await rows()).toEqual([true, false]);
   state.organiser = false;
-  expect((await open()).has("Times")).toBe(false);
+  expect(await rows()).toEqual([false, true]);
   cup(["A", "B"], {}, { matches: [planned("A", "B", [26, 10], { status: "completed", result_type: "win", winning_team_id: "A" })] });
-  expect((await open()).has("Times")).toBe(false);
+  expect(await rows()).toEqual([false, false]);
   cup(["A", "B"], { status: "completed" }, { matches: [planned("A", "B", [26, 12])] });
-  expect((await open()).has("Times")).toBe(false);
+  expect(await rows()).toEqual([false, false]);
 });

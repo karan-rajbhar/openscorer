@@ -1,4 +1,4 @@
-import { CalendarClock, CalendarDays, Clock } from "lucide-react-native";
+import { CalendarClock, CalendarDays, Clock, Share2 } from "lucide-react-native";
 import { Fragment, useState } from "react";
 import { ScrollView, View } from "react-native";
 import type { CupMatch, TournamentPage } from "@/data/tournament";
@@ -44,7 +44,8 @@ export function Matches({ d, organiser, onView }: { d: TournamentPage; organiser
   const now = new Date();
   const late = rows.filter((m) => isOverdue(m, now));
   const teams = [...new Map(matches.flatMap((m) => [m.team1, m.team2]).map((x) => [x.id, x])).values()].sort((a, b) => a.name.localeCompare(b.name));
-  const move = organiser && part === "upcoming" && !isTournamentOver(t.status);
+  const toCome = part === "upcoming" && !isTournamentOver(t.status);
+  const move = organiser && toCome;
   const rowsOf = (listed: CupMatch[]) => (
     <MatchRows matches={listed} end={move ? (m) => <IconButton icon={CalendarClock} label={`Day, time, ground or umpires of ${m.team1.name} v ${m.team2.name}`} onPress={() => onView({ move: m.id })} /> : undefined} />
   );
@@ -53,7 +54,13 @@ export function Matches({ d, organiser, onView }: { d: TournamentPage; organiser
       {teams.length > FEW_TEAMS ? <TeamFilter teams={teams} value={team} onChange={setTeam} /> : null}
       <LiveNow matches={matchGroupsOf(shown).live} />
       {both ? <Segmented label="Which matches" items={PARTS} value={part} onChange={setAsked} /> : null}
-      {move ? <List><Row icon={Clock} title="Times" note="Move them later, or plan them again" onPress={() => onView("times")} /></List> : null}
+      {toCome ? (
+        <List>
+          {organiser
+            ? <Row icon={Clock} title="Times" note="Move, plan again or send" onPress={() => onView("times")} />
+            : <Row icon={Share2} title="Send the times" note="A picture or text for your group" onPress={() => onView("send")} />}
+        </List>
+      ) : null}
       {byStage(rows.filter((m) => !late.includes(m))).map(({ stage, matches: listed }) => (
         <Fragment key={`${part} ${team} ${stage}`}>
           {stage ? <SectionTitle title={stage} /> : null}

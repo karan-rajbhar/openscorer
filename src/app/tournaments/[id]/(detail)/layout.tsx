@@ -822,11 +822,12 @@ export default async function TournamentLayout({
                 <h3 className="text-base font-semibold text-foreground">
                   Upcoming
                 </h3>
-                {maySchedule && upcomingMatches.length > 0 && (
+                {!over && upcomingMatches.length > 0 && (
                   <TimesDialog
                     tournament={{ id: tournament.id, name: tournament.name }}
                     matches={upcomingMatches}
                     cup={cupToPlan}
+                    organiser={isTournamentAdmin}
                   />
                 )}
               </div>

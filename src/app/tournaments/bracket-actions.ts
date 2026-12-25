@@ -524,7 +524,7 @@ async function makeRound(
         });
   const rounds = all.map((m) => m.round);
   const rows = timetable
-    ? withTimes(all, rounds, new Date(day0), timetable)
+    ? withTimes<(typeof all)[number]>(all, rounds, new Date(day0), timetable)
     : all;
   const refusal =
     (await allowanceRefusal(loaded.db, "fixture", rows.length)) ??

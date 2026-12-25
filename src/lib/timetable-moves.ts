@@ -158,6 +158,23 @@ export function againMoves(
   }));
 }
 
+/** The matches as they stand once these are saved: for the page, until it has read them again. */
+export function movedTo<M extends PlannedMatch>(
+  matches: readonly M[],
+  moves: readonly MatchMove[],
+): M[] {
+  const to = new Map(moves.map((move) => [move.id, move]));
+  return matches
+    .map((m) => {
+      const move = m.status === "scheduled" ? to.get(m.id) : undefined;
+      if (!move) return m;
+      const venue =
+        move.pitch === undefined ? m.venue : onPitch(m.venue, move.pitch);
+      return { ...m, scheduled_at: move.at, venue };
+    })
+    .sort((a, b) => startOf(a) - startOf(b));
+}
+
 export interface Times<M> {
   /** Where all of them are played, if that is one place. */
   ground: string | null;
@@ -189,6 +206,7 @@ export function timesOf<M extends PlannedMatch>(
       day: cardDate(matches[0]!.scheduled_at, now),
       matches: matches.map((match, i) => {
         const pitch = pitchOf(match.venue);
+        const onIt = pitch ? `pitch ${pitch}` : null;
         const before = shortDate((matches[i - 1] ?? match).scheduled_at);
         return {
           match,
@@ -198,7 +216,7 @@ export function timesOf<M extends PlannedMatch>(
             match.stage === "knockout"
               ? (/^(.+?): /.exec(match.title ?? "")?.[1] ?? null)
               : null,
-          where: one ? pitch && `pitch ${pitch}` : (match.venue ?? null),
+          where: one ? onIt : (match.venue ?? null),
         };
       }),
     })),

@@ -96,13 +96,21 @@ describe("the times of a cup on the site", () => {
     expect(await times()).toEqual({ m2: "10:00", m1: "11:00", final: "12:00" });
   });
 
-  it("are not to be moved by anybody else, nor when there is nothing to come", async () => {
-    const button = () => screen.queryByRole("button", { name: "Times" });
+  it("are sent by anybody", async () => {
     await open(CUP, { user: null });
-    expect(button()).toBeNull();
+    tap("Send the times");
+    expect((screen.getByLabelText("For the group") as HTMLTextAreaElement).value).toContain("18:00 Final: Harbour Kites v Mill Owls");
+  });
+
+  it("are not to be moved by anybody else, and are no matter when nothing is to come", async () => {
+    const buttons = () => ["Times", "Send the times"].map((name) => screen.queryByRole("button", { name }) !== null);
+    await open(CUP);
+    expect(buttons()).toEqual([true, false]);
+    await open(CUP, { user: null });
+    expect(buttons()).toEqual([false, true]);
     await open(CUP, { status: "completed" });
-    expect(button()).toBeNull();
+    expect(buttons()).toEqual([false, false]);
     await open(CUP.map((m) => ({ ...m, status: "completed", result_type: "win", winning_team_id: "owls" })));
-    expect(button()).toBeNull();
+    expect(buttons()).toEqual([false, false]);
   });
 });

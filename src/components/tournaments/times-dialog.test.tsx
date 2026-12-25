@@ -19,9 +19,9 @@ const match = (id: string, scheduled_at: string, more: Partial<PlannedMatch> = {
 /** What is left of a morning on which four teams play, a match every 45 minutes. */
 const LEFT = [match("CD", iso(26, 10, 45)), match("AC", iso(26, 11, 30)), match("BD", iso(26, 12, 15)), match("AD", iso(26, 13)), match("BC", iso(26, 13, 45))];
 
-function open(matches = LEFT) {
-  render(<TimesDialog tournament={{ id: "t1", name: "Mill Cup" }} matches={matches} cup={{ start: "2026-12-26", end: "2026-12-26", overs: 5, made: matches }} />);
-  fireEvent.click(screen.getByRole("button", { name: "Times" }));
+function open(matches = LEFT, organiser = true) {
+  render(<TimesDialog tournament={{ id: "t1", name: "Mill Cup" }} matches={matches} cup={{ start: "2026-12-26", end: "2026-12-26", overs: 5, made: matches }} organiser={organiser} />);
+  fireEvent.click(screen.getByRole("button", { name: organiser ? "Times" : "Send the times" }));
 }
 const tap = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 const choose = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
@@ -51,7 +51,8 @@ describe("Later", () => {
       { id: "CD", at: iso(26, 11, 15) }, { id: "AC", at: iso(26, 12) }, { id: "BD", at: iso(26, 12, 45) }, { id: "AD", at: iso(26, 13, 30) }, { id: "BC", at: iso(26, 14, 15) },
     ]);
     expect(refresh).toHaveBeenCalled();
-    expect(screen.queryByRole("dialog")).toBeNull();
+    // Next the captains are told.
+    expect(await screen.findByLabelText("For the group")).toBeInTheDocument();
   });
 
   it("moves only from one match on, by another number and earlier too", async () => {
@@ -81,6 +82,7 @@ describe("Later", () => {
     vi.mocked(rescheduleMatches).mockRejectedValueOnce(new Error("offline"));
     tap("Move 5 matches 15 minutes later");
     expect(await screen.findByRole("alert")).toHaveTextContent(NETWORK_ERROR_MESSAGE);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Move 5 matches 15 minutes later" })).toBeEnabled());
     // Some of them went: the page shows which.
     vi.mocked(rescheduleMatches).mockResolvedValueOnce({ moved: 2, error: "Not all of them were moved. Please try again" });
     tap("Move 5 matches 15 minutes later");
@@ -112,6 +114,28 @@ describe("Plan again", () => {
     tap("Move 5 matches");
     expect(screen.getByRole("alert")).toHaveTextContent("Type 5 to 600 minutes");
     expect(rescheduleMatches).not.toHaveBeenCalled();
+  });
+});
+
+describe("Send", () => {
+  const text = () => (screen.getByLabelText("For the group") as HTMLTextAreaElement).value;
+  const LINK = `${window.location.origin}/tournaments/t1?tab=fixtures`;
+
+  it("has the times as a message, for everybody", () => {
+    open([LEFT[0]!, match("AC", iso(26, 10, 45), { venue: "Mill Lane, pitch 2" })], false);
+    expect(text()).toBe(`Mill Cup\nMill Lane\n\nSat 26 Dec\n10:45 Team C v Team D\n10:45 Team A v Team C (pitch 2)\n\n${LINK}`);
+    expect(screen.getByRole("link", { name: "Share on WhatsApp" })).toHaveAttribute("href", `https://wa.me/?text=${encodeURIComponent(text())}`);
+    expect(screen.queryByRole("button", { name: "Later" })).toBeNull();
+  });
+
+  it("begins with the next day where there are many", async () => {
+    open([...LEFT, ...[27, 28, 29].map((day) => match("AB", iso(day, 10)))]);
+    tap("Send");
+    expect(text()).toContain("Sat 26 Dec");
+    expect(text()).not.toContain("Sun 27 Dec");
+    fireEvent.click(screen.getByLabelText("Day"));
+    fireEvent.click(await screen.findByRole("option", { name: "All days" }));
+    expect(text()).toContain("Tue 29 Dec\n10:00 Team A v Team B");
   });
 });
 

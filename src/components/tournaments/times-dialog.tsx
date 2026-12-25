@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Clock, Loader2 } from "lucide-react";
+import { Clock, Loader2, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { rescheduleMatches } from "~/app/matches/reschedule";
 import {
@@ -17,6 +17,7 @@ import {
 } from "~/components/ds/field";
 import { ListCard, ListRow } from "~/components/ds/list";
 import { Segmented } from "~/components/ds/tabs";
+import { InviteShare } from "~/components/invite-share";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -29,6 +30,7 @@ import {
   DialogTrigger,
 } from "~/components/ui/dialog";
 import { AMOUNTS, OTHER, useLater, WAYS } from "~/lib/hooks/useLater";
+import { useTimesToSend } from "~/lib/hooks/useTimesToSend";
 import { useWhen } from "~/lib/hooks/useWhen";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { matchCount } from "~/lib/timetable";
@@ -36,6 +38,7 @@ import {
   againMoves,
   daysToCome,
   presentWhen,
+  timesText,
   toPlanAgain,
   type MatchMove,
   type PlannedMatch,
@@ -82,7 +85,12 @@ function Foot({
             Cancel
           </Button>
         </DialogClose>
-        <Button onClick={onSave} disabled={disabled || pending}>
+        <Button
+          onClick={onSave}
+          disabled={disabled || pending}
+          // "Move 12 matches 90 minutes earlier" takes two lines on a phone.
+          className="h-auto min-h-10 whitespace-normal"
+        >
           {pending && (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           )}
@@ -93,29 +101,43 @@ function Foot({
   );
 }
 
+/** One of the days, where there is a choice. */
+function DayField({
+  days,
+  day,
+  onChange,
+}: {
+  days: string[];
+  day: string;
+  onChange: (day: string) => void;
+}) {
+  if (days.length < 2) return null;
+  return (
+    <Field label="Day">
+      {(control) => (
+        <Select value={day} onValueChange={onChange}>
+          <SelectTrigger {...control}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {days.map((name) => (
+              <SelectItem key={name} value={name}>
+                {name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </Field>
+  );
+}
+
 /** A day that runs late: what is marked in the list moves, and says to when. */
 function Later({ matches, save, ...foot }: Saving & Pick<TimesOf, "matches">) {
   const it = useLater(matches);
   return (
     <>
-      {it.days.length > 1 && (
-        <Field label="Day">
-          {(control) => (
-            <Select value={it.day} onValueChange={it.chooseDay}>
-              <SelectTrigger {...control}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {it.days.map((day) => (
-                  <SelectItem key={day} value={day}>
-                    {day}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-        </Field>
-      )}
+      <DayField days={it.days} day={it.day} onChange={it.chooseDay} />
       <ChoiceGroup
         legend="Later or earlier"
         name="way"
@@ -206,16 +228,47 @@ function PlanAgain({
   );
 }
 
+/** The times as a message for the group. */
+function Send({
+  tournament: { id, name },
+  matches,
+}: Pick<TimesOf, "tournament" | "matches">) {
+  const { days, day, chooseDay, times } = useTimesToSend(matches);
+  const url = `${window.location.origin}/tournaments/${id}?tab=fixtures`;
+  return (
+    <>
+      <DayField days={days} day={day} onChange={chooseDay} />
+      <InviteShare
+        id="times-message"
+        label="For the group"
+        rows={10}
+        text={timesText(name, times, url)}
+        className="border-t-0 pt-0"
+      />
+    </>
+  );
+}
+
 const PARTS = [
   { value: "later", label: "Later" },
   { value: "again", label: "Plan again" },
+  { value: "send", label: "Send" },
 ] as const;
 
-/** The times of a tournament's matches to come, for its organisers. */
-export function TimesDialog({ tournament, matches, cup }: TimesOf) {
+/**
+ * The times of a tournament's matches to come: its organisers move them, or
+ * plan them again; everybody can send them to the group.
+ */
+export function TimesDialog({
+  tournament,
+  matches,
+  cup,
+  organiser,
+}: TimesOf & { organiser: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [part, setPart] = useState<(typeof PARTS)[number]["value"]>("later");
+  const first = organiser ? "later" : "send";
+  const [part, setPart] = useState<(typeof PARTS)[number]["value"]>(first);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -225,7 +278,7 @@ export function TimesDialog({ tournament, matches, cup }: TimesOf) {
   };
   const openDialog = (next: boolean) => {
     if (pending) return;
-    show("later");
+    show(first);
     setOpen(next);
   };
   const save = (moves: MatchMove[]) => {
@@ -240,40 +293,48 @@ export function TimesDialog({ tournament, matches, cup }: TimesOf) {
           return;
         }
         toast.success(`${matchCount(res.moved)} moved`);
-        setOpen(false);
+        // Once the page has the new times.
+        startTransition(() => setPart("send"));
       } catch {
         setError(NETWORK_ERROR_MESSAGE);
       }
     });
   };
   const saving = { pending, error, onError: setError, save };
+  const title = "Send the times";
+  const Icon = organiser ? Clock : Share2;
 
   return (
     <Dialog open={open} onOpenChange={openDialog}>
       <DialogTrigger asChild>
         <Button size="sm" variant="outline" className="gap-1.5">
-          <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
-          Times
+          <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {organiser ? "Times" : title}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Times</DialogTitle>
+          <DialogTitle>{organiser ? "Times" : title}</DialogTitle>
           <DialogDescription>
-            Move the matches of a day that runs late, or plan all that are left
-            again.
+            {organiser
+              ? "Move the matches of a day that runs late, plan all that are left again, or tell the group."
+              : "The matches to come, as a message for your group."}
           </DialogDescription>
         </DialogHeader>
-        <Segmented
-          label="What to do"
-          options={PARTS}
-          value={part}
-          onChange={show}
-        />
+        {organiser && (
+          <Segmented
+            label="What to do"
+            options={PARTS}
+            value={part}
+            onChange={show}
+          />
+        )}
         {part === "later" ? (
           <Later {...saving} matches={matches} />
-        ) : (
+        ) : part === "again" ? (
           <PlanAgain {...saving} matches={matches} cup={cup} />
+        ) : (
+          <Send tournament={tournament} matches={matches} />
         )}
       </DialogContent>
     </Dialog>

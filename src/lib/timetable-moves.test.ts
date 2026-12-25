@@ -5,6 +5,7 @@ import {
   daysToCome,
   inWords,
   laterMoves,
+  movedTo,
   presentWhen,
   timesOf,
   timesText,
@@ -127,6 +128,14 @@ describe("planned again", () => {
     const final = match("AB", iso(26, 10), { stage: "knockout", round: 1, title: "Final: A vs B" });
     const moves = againMoves([final, match("CD", iso(26, 11)), match("AC", iso(26, 12))], iso(26, 14), { every: "once", minutes: 60, pitches: 2 });
     expect(at(moves)[0]).toBe("AB 16:00");
+  });
+});
+
+describe("once they are saved", () => {
+  it("the matches stand at their new times, in that order; one that has begun stays", () => {
+    const moves = [{ id: "CD", at: iso(26, 15), pitch: 2 }, { id: "AC", at: iso(26, 14) }, { id: "AB", at: iso(26, 16) }];
+    const after = movedTo(MORNING.slice(0, 4), moves);
+    expect(after.map((m) => `${m.id} ${new Date(m.scheduled_at!).getHours()} ${m.venue}`)).toEqual(["AB 10 Mill Lane", "BD 12 Mill Lane", "AC 14 Mill Lane", "CD 15 Mill Lane, pitch 2"]);
   });
 });
 

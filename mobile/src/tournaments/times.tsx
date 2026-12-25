@@ -1,7 +1,8 @@
-import { CalendarClock, Clock } from "lucide-react-native";
+import { useQueryClient } from "@tanstack/react-query";
+import { CalendarClock, Clock, Share2 } from "lucide-react-native";
 import { View } from "react-native";
 import { toast } from "@/bridge/toast";
-import type { TournamentPage } from "@/data/tournament";
+import { tournamentKey, type TournamentPage } from "@/data/tournament";
 import { Tiles } from "@/scoring/ball-sheets";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
@@ -12,10 +13,11 @@ import { rescheduleMatches } from "~/app/matches/reschedule";
 import { AMOUNTS, OTHER, useLater, WAYS } from "~/lib/hooks/useLater";
 import { useWhen } from "~/lib/hooks/useWhen";
 import { matchCount } from "~/lib/timetable";
-import { againMoves, daysToCome, presentWhen, toPlanAgain, type MatchMove } from "~/lib/timetable-moves";
+import { againMoves, daysToCome, movedTo, presentWhen, toPlanAgain, type MatchMove } from "~/lib/timetable-moves";
 import { toSend } from "~/lib/timetable-page";
 import { cupOf } from "./make-matches";
 import { useSend } from "./send";
+import { ALL_BEGAN } from "./send-times";
 import type { SheetView } from "./sheet";
 import { WhenFields } from "./when-fields";
 
@@ -23,24 +25,30 @@ import { WhenFields } from "./when-fields";
 export function TimesView({ onView }: { onView: (view: SheetView) => void }) {
   return (
     <List>
-      <Row icon={Clock} title="Later" note="A day that runs late: all of it, or from one match on" onPress={() => onView("later")} />
-      <Row icon={CalendarClock} title="Plan them again" note="All that have not begun. Who plays whom stays" onPress={() => onView("again")} />
+      <Row icon={Clock} title="Later" note="For a day that runs late" onPress={() => onView("later")} />
+      <Row icon={CalendarClock} title="Plan them again" note="Who plays whom stays as it is" onPress={() => onView("again")} />
+      <Row icon={Share2} title="Send them" note="A picture or text for the group" onPress={() => onView("send")} />
     </List>
   );
 }
 
 interface MovesOf {
   d: TournamentPage;
-  onClose: () => void;
+  onView: (view: SheetView) => void;
 }
 
-function useMoves({ d, onClose }: MovesOf) {
+/** Saves new times, and goes on to telling the group. */
+function useMoves({ d: { tournament: { id } }, onView }: MovesOf) {
+  const queries = useQueryClient();
   const { busy, send } = useSend();
-  const save = (moves: MatchMove[]) => void send("times", () => rescheduleMatches(d.tournament.id, moves), ({ moved }, there) => { toast.success(`${matchCount(moved)} moved`); if (there) onClose(); });
+  const save = (moves: MatchMove[]) => void send("times", () => rescheduleMatches(id, moves), ({ moved }, there) => {
+    // At once: on a weak line the group would be sent the old ones.
+    queries.setQueryData<TournamentPage | null>(tournamentKey(id), (was) => was && { ...was, matches: movedTo(was.matches, moves) });
+    toast.success(`${matchCount(moved)} moved`);
+    if (there) onView("send");
+  });
   return { busy: busy !== null, save };
 }
-
-const ALL_BEGAN = <T c="muted">Every match has begun.</T>;
 
 /** A day that runs late: what is marked in the list moves, and says to when. */
 export function LaterView(of: MovesOf) {

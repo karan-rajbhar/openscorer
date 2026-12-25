@@ -22,6 +22,7 @@ import { FixturesView, MoveView, RoundView } from "./make-matches";
 import { roundTitle, teamsIn } from "./page";
 import { fixturesToMake, stillToMeet } from "./rounds";
 import { useSend } from "./send";
+import { SendTimesView } from "./send-times";
 import { shareTournament } from "./share";
 import { nameOf, NO_GROUP, tablesOf } from "./table";
 import { ChancesView, TablePictureView } from "./table-views";
@@ -29,7 +30,7 @@ import { TeamView } from "./team-view";
 import { AgainView, LaterView, TimesView } from "./times";
 
 /** What the sheet shows: a page of it, a team of the table, a match to be moved, or a report. */
-export type SheetView = "menu" | "add" | "fixtures" | "round" | "times" | "later" | "again" | "close" | "delete" | "chances" | "picture" | { team: string } | { move: string } | ReportStep;
+export type SheetView = "menu" | "add" | "fixtures" | "round" | "times" | "later" | "again" | "send" | "close" | "delete" | "chances" | "picture" | { team: string } | { move: string } | ReportStep;
 
 interface SheetOf {
   open: boolean;
@@ -71,8 +72,9 @@ function shown({ view, onView, onClose, d, viewer }: Omit<SheetOf, "open">): { t
     case "fixtures": return { title: "Make the matches", body: <FixturesView d={d} onClose={onClose} /> };
     case "round": return { title: roundTitle(d), body: <RoundView d={d} onClose={onClose} /> };
     case "times": return { title: "Times", body: <TimesView onView={onView} /> };
-    case "later": return { title: "Later", body: <LaterView d={d} onClose={onClose} /> };
-    case "again": return { title: "Plan them again", body: <AgainView d={d} onClose={onClose} /> };
+    case "later": return { title: "Later", body: <LaterView d={d} onView={onView} /> };
+    case "again": return { title: "Plan them again", body: <AgainView d={d} onView={onView} /> };
+    case "send": return { title: "Send the times", body: <SendTimesView d={d} onClose={onClose} /> };
     case "chances": return { title: "Who can still qualify", body: <ChancesView d={d} /> };
     case "picture": return { title: "Share the table", body: <TablePictureView d={d} onClose={onClose} /> };
     case "close": return { title: "Close the tournament?", body: <CloseView d={d} onClose={onClose} /> };

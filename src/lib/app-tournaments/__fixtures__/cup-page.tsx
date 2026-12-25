@@ -54,6 +54,8 @@ const own: Record<string, unknown> = {
   ),
   Row: ({ title, note, testID = title, chosen, end, onPress }: Of) => (onPress ? <button type="button" data-testid={testID} aria-pressed={chosen} onClick={onPress}>{title} {note} {end}</button> : <p>{title} {note} {end}</p>),
   Empty: ({ title, note, action, onAction }: Of & { action?: string; onAction?: () => void }) => <div>{title} {note} {action ? <button type="button" data-testid={action} onClick={onAction}>{action}</button> : null}</div>,
+  P: ({ children }: Of) => <span>{children} </span>,
+  PictureView: ({ children, says, message }: Of & { says: string; message: string }) => <div>{says}: {children}<button type="button" data-testid="share-link" onClick={() => heard.shared.push(message)} /></div>,
   TabbedPage: ({ children }: Of) => children,
   Detail: ({ query, children }: { query: { data?: object | null }; children: (data: object) => ReactNode }) => (query.data ? children(query.data) : null),
   callAction: () => async () => ({ organiser: state.organiser, teams: [], seasons: [] }),
@@ -72,7 +74,7 @@ const page = new Proxy(own, {
 
 const PAGE = "app/tournaments/[id]/index";
 /** What is tried here, and what it works with. All else that they are made of is drawn as `page` has it. */
-const REAL = /^tournaments\/(sheet|page|rounds|table|matches|make-matches|when-fields|times|send|share)$|^data\/(tournament|pages|use-sending|under-way|list-query)$|^matches\/(more|list-parts)$|^ui\/load-state$/;
+const REAL = /^tournaments\/(sheet|page|rounds|table|matches|make-matches|when-fields|times|send-times|send|share)$|^data\/(tournament|pages|use-sending|under-way|list-query)$|^matches\/(more|list-parts)$|^ui\/load-state$/;
 standIn([PAGE], REAL, page);
 
 const MODULES = "../../../../mobile/node_modules";
