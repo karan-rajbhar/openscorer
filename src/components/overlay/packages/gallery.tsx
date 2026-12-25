@@ -32,6 +32,7 @@ import { GALLERY_DATA, GALLERY_STATES, galleryMatch, type GalleryData, type Gall
 import { PACKAGE_MANIFEST } from "./manifest";
 import { OverlayPackageScope } from "./registry";
 import { InfoTurnContext } from "./shared/info";
+import { scoreText } from "./shared/marks";
 import {
   OVERLAY_ELEMENTS,
   type BreakKind,
@@ -173,7 +174,7 @@ export function galleryElementProps<E extends OverlayElementId>(
         type: "new_batter",
         badge: "New batter",
         title: state.striker_name ?? "New batter",
-        subtitle: `In at ${state.total_runs ?? 0}/${state.total_wickets ?? 0}`,
+        subtitle: `In at ${scoreText(state.total_runs, state.total_wickets)}`,
       }),
     }),
     newBowler: () => ({
@@ -201,6 +202,8 @@ export function galleryElementProps<E extends OverlayElementId>(
         subtitle: state.current_bowler_name
           ? `Bowler ${state.current_bowler_name}`
           : undefined,
+        // The live row has no balls of an over that has ended.
+        detail: state.this_over_balls || undefined,
       }),
     }),
     sting: () => {

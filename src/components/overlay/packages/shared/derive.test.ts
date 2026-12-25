@@ -71,6 +71,8 @@ describe("the innings and its limit", () => {
     expect(inningsBreakOf(live({ target_runs: 98, dls_overs: 12 }), innings)?.target).toBe(98);
     // No target in the row: the first innings plus one.
     expect(inningsBreakOf(live({ target_runs: null }), innings)?.target).toBe(first.total_runs + 1);
+    // A Test has no target before its last innings.
+    expect(inningsBreakOf({ ...DEMO_BREAK_STATE, innings_per_side: 2, target_runs: null }, innings)).toEqual({ innings: first, target: null });
     // Before a super over's chase: the super over just bowled.
     const so = { ...first, id: "so-1", innings_number: 3, total_runs: 11 };
     expect(
@@ -245,5 +247,11 @@ describe("players", () => {
     expect(batters).toHaveLength(3);
     expect(batters[0]!.runs_scored).toBeGreaterThanOrEqual(batters[1]!.runs_scored);
     expect(bowlers[0]!.wickets_taken).toBeGreaterThanOrEqual(bowlers[1]!.wickets_taken);
+  });
+  it("names who did nothing only where fewer than two did something", () => {
+    const row = (wickets_taken: number, runs_conceded: number) => ({ ...DEMO_MATCH_DETAILS.innings![0]!.bowling_performances![0]!, balls_bowled: 12, wickets_taken, runs_conceded });
+    const best = (...rows: ReturnType<typeof row>[]) => inningsLeaders({ ...DEMO_MATCH_DETAILS.innings![0]!, bowling_performances: rows }, 3, 3).bowlers.map((b) => b.runs_conceded);
+    expect(best(row(0, 9), row(1, 20), row(2, 30))).toEqual([30, 20]);
+    expect(best(row(0, 9), row(1, 20), row(0, 8))).toEqual([20, 8, 9]);
   });
 });

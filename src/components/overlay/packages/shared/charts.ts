@@ -6,8 +6,10 @@
  * the Standard cards do.
  */
 
+import { isWicketFall } from "~/lib/cricket";
+import { isLegalDelivery } from "~/lib/firebase/scoring/recompute";
 import { buildOverTable, type OverPoint } from "~/lib/match-charts";
-import { phaseBoundaries } from "~/lib/match-report";
+import { countsForInnings, phaseBoundaries } from "~/lib/match-report";
 import type { BallEvent, Innings } from "~/lib/match-types";
 import { SECTORS } from "~/lib/wagon-wheel-utils";
 
@@ -27,6 +29,34 @@ export function overTable(
   innings?: Pick<Innings, "team_id"> | null,
 ): OverPoint[] {
   return buildOverTable([...balls], innings);
+}
+
+/** What a side had at some moment of its innings. */
+export interface Stage {
+  runs: number;
+  wickets: number;
+  /** Legal ones. */
+  balls: number;
+  fours: number;
+  sixes: number;
+  extras: number;
+}
+
+/** After `legal` balls: "at this stage" of the other side's innings. */
+export function stageOf(balls: readonly BallEvent[], innings: Pick<Innings, "team_id">, legal: number): Stage {
+  const at: Stage = { runs: 0, wickets: 0, balls: 0, fours: 0, sixes: 0, extras: 0 };
+  for (const b of balls) {
+    if (at.balls >= legal) break;
+    if (!countsForInnings(b, innings)) continue;
+    const runs = b.runs_scored ?? 0;
+    at.runs += runs + (b.extras ?? 0);
+    at.extras += b.extras ?? 0;
+    at.wickets += isWicketFall(b) ? 1 : 0;
+    at.balls += isLegalDelivery(b) ? 1 : 0;
+    at.fours += runs === 4 ? 1 : 0;
+    at.sixes += runs === 6 ? 1 : 0;
+  }
+  return at;
 }
 
 export interface OverBar {

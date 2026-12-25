@@ -5,9 +5,10 @@
  */
 
 import type { Innings, Match } from "~/lib/match-types";
+import { standingLine } from "~/lib/multi-innings";
 import type { LiveMatchState } from "../../types";
 import type { PersonMark, SideNo, TeamMark } from "../parts";
-import { avatarOf, playerTeamOf } from "./derive";
+import { avatarOf, inningsNo, playerTeamOf } from "./derive";
 import { ballsPerOverOf, battingSide, inningsTeamName, oversText, teamCode } from "./facts";
 
 export type MatchSide = TeamMark & { no: SideNo };
@@ -40,16 +41,19 @@ export const winnerMark = (state: LiveMatchState): MatchSide | null =>
 
 export const scoreText = (runs: number | null | undefined, wickets: number | null | undefined) => `${runs ?? 0}-${wickets ?? 0}`;
 
-/** The match's own innings in order, the one in play as the live row has it: two, or all of a Test. A super over is none. */
-export const mainInnings = (state: LiveMatchState, innings: readonly Innings[] | undefined): Innings[] =>
+/** All innings in order, the one in play as the live row has it. */
+export const withLiveTotals = (state: LiveMatchState, innings: readonly Innings[] | undefined): Innings[] =>
   [...(innings ?? [])]
-    .filter((i) => state.innings_per_side === 2 || i.innings_number <= 2)
     .sort((a, b) => a.innings_number - b.innings_number)
     .map((i) =>
       i.innings_number === state.innings_number
         ? { ...i, total_runs: state.total_runs ?? i.total_runs, total_wickets: state.total_wickets ?? i.total_wickets, total_balls: state.total_balls ?? i.total_balls }
         : i,
     );
+
+/** The match's own: two, or all of a Test. A super over is none. */
+export const mainInnings = (state: LiveMatchState, innings: readonly Innings[] | undefined): Innings[] =>
+  withLiveTotals(state, innings).filter((i) => state.innings_per_side === 2 || i.innings_number <= 2);
 
 /** What a side made: "156-6" in "20" overs, "250-10 & 44-1" in a Test; null before it has batted. */
 export function madeBy(state: LiveMatchState, match: Match | null | undefined, side: TeamMark): { score: string; overs: string | null } | null {
@@ -70,9 +74,24 @@ export function withCodes(state: LiveMatchState, text: string): string[] {
   return short === text ? [text] : [text, short];
 }
 
-/** "Harbour Hawks won by 18 runs", then "HAW won by 18 runs". */
-export const resultForms = (state: LiveMatchState): string[] =>
-  withCodes(state, state.result_description ?? (state.status === "abandoned" ? "Match abandoned" : "Match over"));
+const resultText = (state: LiveMatchState) => state.result_description ?? (state.status === "abandoned" ? "Match abandoned" : "Match over");
+
+/** How it ended, with the codes where the names have no room, and why where a reason was given: "Match awarded to Harbour Hawks: ...". */
+export function endOf(state: LiveMatchState): { result: string[]; why: string | null } {
+  const [result = "", ...why] = resultText(state).split(": ");
+  return { result: withCodes(state, result), why: why.join(": ") || null };
+}
+
+/** "Harbour Hawks won by 18 runs", then "HAW won by 18 runs"; a reason goes first. */
+export const resultForms = (state: LiveMatchState): string[] => [...new Set([resultText(state), ...endOf(state).result])];
+
+/** Where the side that bats stands in a match of two innings a side: "Lions trail by 120 runs". */
+export function standingOf(state: LiveMatchState, match: Match | null | undefined): string | null {
+  const innings = withLiveTotals(state, match?.innings);
+  const now = inningsNo(innings, state.innings_number ?? 1);
+  if (state.innings_per_side !== 2 || !now) return null;
+  return standingLine(innings, { ...now, target_runs: state.target_runs ?? now.target_runs }, state.batting_team_name);
+}
 
 export const personMark = (match: Match | null | undefined, id: string | null | undefined, name: string | null | undefined, side?: SideNo | null): PersonMark => ({
   name: name ?? "",

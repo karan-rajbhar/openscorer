@@ -121,7 +121,7 @@ function facingOf(state: LiveMatchState, match: Match | null, phase: OverlayPhas
 }
 
 /** "Need 157 from 20 overs", for a super over "from 6 balls"; then without the overs. */
-function needed(state: LiveMatchState, match: Match | null, target: number): string[] {
+export function needed(state: LiveMatchState, match: Match | null, target: number): string[] {
   const limit = oversLimitOf(state);
   if (!limit) return [`Need ${target} to win`, `Need ${target}`];
   const from = limit === 1 ? `${ballsPerOverOf(match)} balls` : `${limit} overs`;
