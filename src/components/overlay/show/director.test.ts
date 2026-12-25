@@ -356,6 +356,22 @@ describe("the turns", () => {
     expect(seen(s, 20)).toEqual(["0 strap:custom", "3", "13 view:3"]);
   });
 
+  it("leave both openers their line, whatever the break is showing", () => {
+    for (let after = 10; after < 130; after += 1) {
+      const s = stream({ total_balls: 119, last_ball_seq: 125 });
+      ball(s, [ev("innings_end")], breakRow);
+      s.wait(after);
+      const openers = { striker_id: "a", striker_name: "A", non_striker_id: "b", non_striker_name: "B" };
+      s.row({ ...openers, events: [ev("new_batter", { name: "A" }), ev("new_batter", { name: "B" })] }, false);
+      const introduced = new Set<string>();
+      for (let i = 0; i < 20; i += 1) {
+        if (s.onAir.strap?.type === "new_batter") introduced.add(s.onAir.strap.title);
+        s.wait(1);
+      }
+      expect([...introduced], `named after ${after} s`).toEqual(["A", "B"]);
+    }
+  });
+
   it("begin anew when the last ball was put right", () => {
     const s = stream({ total_balls: 119, last_ball_seq: 125 });
     const before = s.input.state;
