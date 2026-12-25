@@ -44,6 +44,12 @@ export const AUTO_RULE_IDS = [
   "innings_break",
   "match_result",
   "toss",
+  "batter_out",
+  "pre_match",
+  "between_overs",
+  "over_cards",
+  "break_cards",
+  "after_match",
   "replay_four",
   "replay_six",
   "replay_wicket",
@@ -79,6 +85,13 @@ export const DEFAULT_AUTO_RULES: AutoRules = {
   innings_break: { on: true, seconds: 30 },
   match_result: { on: true, seconds: 45 },
   toss: { on: true, seconds: 15 },
+  batter_out: { on: true, seconds: 8 },
+  // The show between the moments: how long each of its cards stays.
+  pre_match: { on: true, seconds: 15 },
+  between_overs: { on: true, seconds: 8 },
+  over_cards: { on: true, seconds: 10 },
+  break_cards: { on: true, seconds: 15 },
+  after_match: { on: true, seconds: 15 },
   replay_four: { on: false, seconds: 20 },
   replay_six: { on: false, seconds: 20 },
   replay_wicket: { on: false, seconds: 20 },
@@ -100,10 +113,30 @@ export const AUTO_RULE_LABELS: Record<AutoRuleId, string> = {
   innings_break: "Innings break card",
   match_result: "Result card",
   toss: "Toss card",
+  batter_out: "Who is out, and how",
+  pre_match: "Before the match: teams, toss, table",
+  between_overs: "Between overs: the pair, the bowler, the chase",
+  over_cards: "Every few overs: a scorecard or a chart",
+  break_cards: "Innings break: scorecards and charts in turn",
+  after_match: "After the match: scorecards and the table in turn",
   replay_four: "Replay fours (OBS)",
   replay_six: "Replay sixes (OBS)",
   replay_wicket: "Replay wickets (OBS)",
 };
+
+/** The rules as a producer finds them. */
+export const AUTO_RULE_GROUPS: ReadonlyArray<{ title: string; ids: readonly AutoRuleId[] }> = [
+  { title: "The show", ids: ["pre_match", "toss", "between_overs", "over_cards", "innings_break", "break_cards", "match_result", "after_match"] },
+  { title: "Moments", ids: ["sting_four", "sting_six", "sting_wicket", "sting_free_hit", "batter_milestone", "bowler_milestone", "hat_trick"] },
+  { title: "Lines under the picture", ids: ["batter_out", "new_batter", "new_bowler", "over_end", "partnership_milestone"] },
+  { title: "Replays, with OBS", ids: ["replay_four", "replay_six", "replay_wicket"] },
+];
+
+/**
+ * The rules that came with the show. A producer who had switched everything
+ * off, on a page or an app that does not know them, does not get them.
+ */
+const SHOW_RULES: readonly AutoRuleId[] = ["batter_out", "pre_match", "between_overs", "over_cards", "break_cards", "after_match"];
 
 /**
  * Rule ids stored before this set (the overlay's first automatic event
@@ -130,6 +163,10 @@ export function resolveAutoRules(
   rules?: Partial<Record<string, Partial<AutoRule>>> | null,
 ): AutoRules {
   const out = { ...DEFAULT_AUTO_RULES };
+  const stored = Object.values(rules ?? {}).filter((r) => typeof r?.on === "boolean");
+  if (stored.length && stored.every((r) => !r!.on)) {
+    for (const id of SHOW_RULES) out[id] = { ...out[id], on: false };
+  }
   const merged: Partial<Record<string, Partial<AutoRule>>> = {};
   for (const [old, ids] of Object.entries(LEGACY_RULE_IDS)) {
     const r = rules?.[old];
