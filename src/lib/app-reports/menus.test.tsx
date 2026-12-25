@@ -4,7 +4,7 @@ import { BLOCK_DOES } from "~/lib/blocks/words";
 import { readBlocks, setBlock } from "~/lib/blocks/store";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import type { ReportDoc } from "~/lib/reports/store";
-import { LINE_ADDED, TAP_A_REASON, THANK_YOU } from "~/lib/reports/words";
+import { LINE_ADDED, TAP_A_REASON, THANK_YOU, reportNumber } from "~/lib/reports/words";
 import { fresh, heard, menu, open, state } from "./__fixtures__/phone";
 
 /** "⋯" of the app's five pages: what should not be here is reported, and whoever made it is blocked. */
@@ -78,6 +78,23 @@ describe.each(KINDS)("\"⋯\" on the page of a %s", (kind) => {
     expect(later.text()).toContain(THANK_YOU);
     expect(reports()[0]!.times).toBe(1);
   });
+});
+
+it("says whom to call about a child, and the number that a moderator sees too", async () => {
+  const page = await more("team");
+  await page.tap(REPORT("team"));
+  await page.tap("report-child");
+  for (const words of [THANK_YOU, reportNumber("/teams/it"), "If a child is in danger now, call 112 or 1098."]) expect(page.text()).toContain(words);
+  await page.follow("1098");
+  expect(heard.went).toEqual(["tel:1098"]);
+  // The rest is as after any other.
+  expect(page.has("report-line")).toBe(true);
+  page.close();
+  const other = await more("team");
+  await other.tap(REPORT("team"));
+  await other.tap("report-sexual");
+  expect(other.text()).toContain(THANK_YOU);
+  expect(other.text()).not.toMatch(/Report number|1098/);
 });
 
 it("says that something did not go, and has it tapped again with what was typed", async () => {

@@ -1,6 +1,7 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
+import { serializableFirestore } from "~/test/serializable-firestore";
 import {
   MODERATORS,
   REPORTS,
@@ -8,7 +9,9 @@ import {
   addReport,
   closeReport,
   countOpen,
+  dropKept,
   forgetInReports,
+  keepPictures,
   readReports,
   type NewReport,
   type ReportDoc,
@@ -59,6 +62,14 @@ describe("a report", () => {
     expect(await kept()).toMatchObject({ times: 2, reporters: ["u1", "u2"], said: [{ why: "rude" }, { why: "picture" }] });
   });
 
+  it("counts once more from the same person when it is one that hides a picture", async () => {
+    await report({ why: "picture" });
+    expect((await report({ why: "child" })).isNew).toBe(true);
+    expect(await kept()).toMatchObject({ times: 2, reporters: ["u1"], said: [{ why: "picture" }, { why: "child" }] });
+    // They have said the worst of it now.
+    for (const why of ["child", "sexual", "rude"] as const) expect((await report({ why })).isNew).toBe(false);
+  });
+
   it("takes one line of text, once, from whoever sent it", async () => {
     const { key } = await report();
     expect(await addLine(ds, "team_t1", "somebody else's", "Not theirs")).toBe(false);
@@ -93,6 +104,12 @@ describe("a report", () => {
     // One whose words are no longer kept has still reported it.
     expect((await report({ by: "u1" })).isNew).toBe(false);
   });
+
+  it("keeps the worst of what is said however much else there is", async () => {
+    for (let i = 0; i < 40; i += 1) await report({ by: null });
+    await report({ by: null, why: "child" });
+    expect((await kept()).said.at(-1)).toMatchObject({ why: "child" });
+  });
 });
 
 describe("a report that somebody has dealt with", () => {
@@ -122,6 +139,88 @@ describe("a report that somebody has dealt with", () => {
       { what: "picture", by: "mod", at: "2026-12-24T09:02:00.000Z" },
       { what: "account", by: "mod2", at: "2026-12-24T09:03:00.000Z" },
     ]);
+  });
+});
+
+describe("pictures that were taken off", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const logo = { field: "logo_url", path: "kept/team-logos/t1/1.png", url: null };
+  const googles = { field: "logo_url", path: null, url: "https://lh3.example/a" };
+  const remove = vi.fn<(paths: string[]) => Promise<void>>();
+  beforeEach(() => remove.mockReset());
+
+  it("are in the report before they go, once, with where, since when and until when", async () => {
+    await report({ why: "sexual" });
+    Object.assign(ds, { firestore: serializableFirestore(ds) });
+    const at = later();
+    const [one, two] = await Promise.all([keepPictures(ds, "team_t1", [logo], true, at), keepPictures(ds, "team_t1", [logo], true, at)]);
+    expect(two).toEqual(one);
+    expect(one).toEqual([{ ...logo, key: expect.any(String), hidden: true, at: at.toISOString() }]);
+    expect(await kept()).toMatchObject({ kept: one, kept_until: new Date(+at + 180 * DAY).toISOString(), said: [{ why: "sexual" }] });
+    // Another one, later: the first is still the first to go.
+    await keepPictures(ds, "team_t1", [googles], false, later());
+    expect(await kept()).toMatchObject({ kept: [logo, googles], kept_until: new Date(+at + 180 * DAY).toISOString() });
+  });
+
+  it("make what the same person reports after it news, and stay in the report", async () => {
+    await report({ why: "sexual" });
+    await keepPictures(ds, "team_t1", [logo], true, later());
+    expect((await report({ why: "sexual" })).isNew).toBe(true);
+    expect(await kept()).toMatchObject({ times: 2, kept: [logo], kept_until: expect.any(String) });
+  });
+
+  it("are no longer hidden by themselves once somebody has looked, and gone from it when put back", async () => {
+    await report({ why: "sexual" });
+    const [first] = await keepPictures(ds, "team_t1", [logo], true, later());
+    const [second] = await keepPictures(ds, "team_t1", [googles], true, later());
+    await closeReport(ds, "team_t1", "fine", "mod", later(), { back: [second!], fine: [googles.url] });
+    expect(await kept()).toMatchObject({ kept: [{ key: first!.key, hidden: false }], fine: [googles.url], done: [{ what: "fine", back: true }] });
+    expect((await addReport(ds, { kind: "team", id: "t1", name: "X", maker: null, by: "u2", why: "rude" })).fine).toEqual([googles.url]);
+    await closeReport(ds, "team_t1", "fine", "mod", later(), { back: [first!] });
+    expect(await kept()).toMatchObject({ kept: [], kept_until: null });
+  });
+
+  it("are deleted after 180 days, a few at a time, and not a day before", async () => {
+    for (let i = 0; i < 8; i += 1) {
+      await report({ id: `t${i}` });
+      await keepPictures(ds, `team_t${i}`, [{ ...logo, path: `kept/${i}` }], false, new Date(clock));
+    }
+    // One of them has another since, which has its own time.
+    await keepPictures(ds, "team_t0", [googles, { ...logo, path: "kept/later" }], false, new Date(clock + DAY));
+    await dropKept(ds, remove, new Date(clock + 179 * DAY));
+    expect(remove).not.toHaveBeenCalled();
+    const over = new Date(clock + 180 * DAY);
+    await dropKept(ds, remove, over);
+    expect(remove.mock.calls.length).toBeLessThan(8);
+    for (let i = 0; i < 8; i += 1) await dropKept(ds, remove, over);
+    expect(remove.mock.calls.flat(2).sort()).toEqual(Array.from({ length: 8 }, (_, i) => `${i}`));
+    expect(await kept("team_t0")).toMatchObject({ kept: [googles, { path: "kept/later" }], times: 1 });
+    expect(await kept("team_t1")).toMatchObject({ kept: [], kept_until: null, times: 1 });
+  });
+
+  it("stay in the report while the file could not be deleted", async () => {
+    await report();
+    const at = later();
+    await keepPictures(ds, "team_t1", [logo], false, at);
+    remove.mockRejectedValueOnce(new Error("unavailable"));
+    await expect(dropKept(ds, remove, new Date(+at + 181 * DAY))).rejects.toThrow("unavailable");
+    expect((await kept()).kept).toHaveLength(1);
+  });
+
+  it("outlive the account they were on, with nothing beside them", async () => {
+    await report({ kind: "player", id: "gone", name: "Edvin Norling", maker: "gone", why: "sexual" });
+    const at = later();
+    await keepPictures(ds, "player_gone", [logo], true, at);
+    for (let again = 0; again < 2; again++) await forgetInReports(ds, "gone", ["gone"]);
+    expect(ds.all(REPORTS)).toEqual([
+      { id: "player_gone", kind: "player", target_id: "gone", kept: [expect.objectContaining(logo)], kept_until: new Date(+at + 180 * DAY).toISOString() },
+    ]);
+    // It is no report any more.
+    expect(await readReports(ds)).toEqual({ open: [], closed: [] });
+    expect(await countOpen(ds)).toBe(0);
+    await dropKept(ds, remove, new Date(+at + 181 * DAY));
+    expect(remove.mock.calls).toEqual([[["team-logos/t1/1.png"]]]);
+    expect(ds.all(REPORTS)).toEqual([]);
   });
 });
 

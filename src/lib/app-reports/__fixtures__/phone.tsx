@@ -6,6 +6,7 @@ import { vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
 import { parts } from "~/lib/app-auction/__fixtures__/parts";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
+import type { memoryStorage } from "~/test/memory-storage";
 
 /**
  * The app's sheets and pages for reporting and blocking, on a phone in the
@@ -18,6 +19,8 @@ const { act, fireEvent, render } = await import("@testing-library/react");
 
 export const state = {
   ds: new MemoryDataSource(),
+  /** Each time anew (`fresh`). */
+  files: null as unknown as ReturnType<typeof memoryStorage>,
   me: null as string | null,
   /** The app's More is the tab in front. */
   opened: true,
@@ -35,6 +38,8 @@ export const network = (there: boolean) => act(async () => { online = there; ear
 
 interface Of {
   children?: ReactNode;
+  testID?: string;
+  onPress?: () => void;
   title?: string;
   note?: string | null;
   action?: string;
@@ -43,6 +48,10 @@ interface Of {
 
 const own: Record<string, unknown> = {
   SITE_URL: "https://site.test",
+  // A few words of a text can be a link.
+  T: ({ children, testID, onPress }: Of) => <div data-testid={testID} onClick={onPress}>{children}</div>,
+  Image: ({ source, cachePolicy }: { source: { uri: string }; cachePolicy?: string }) => <img alt="" src={source.uri} data-kept={cachePolicy} />,
+  Linking: { openURL: async (url: string) => void heard.went.push(url) },
   Empty: ({ title, note, action, onAction }: Of) => <div>{title} {note} {action ? <button type="button" data-testid={action} onClick={onAction}>{action}</button> : null}</div>,
   CouldNotLoad: ({ what, onRetry }: { what: string; onRetry: () => void }) => <div>Could not load {what} <button type="button" data-testid="Try again" onClick={onRetry} /></div>,
   Share: { share: async ({ message }: { message: string }) => void heard.shared.push(message) },
@@ -72,7 +81,7 @@ const page = new Proxy(own, {
 
 const APP = join(process.cwd(), "mobile/src");
 /** What is tried here, and what it works with. All else that they are made of is drawn as `page` has it. */
-const REAL = /^(reports|blocks)\/|^app\/(reports|blocked|\+not-found|players\/\[id\])$|^players\/(player-sheet|figures)$|^(teams\/team|clubs\/club)(-menu|-sheet)?$|^tournaments\/(sheet|page|rounds|table|scorers)$|^scoring\/(named-people|people|invited-scorers|ask)$|^matches\/(more|more-sheet|match-sheet|match-sheet-store|match-words|replace)$|^files\/app-files$|^data\/(use-act|use-sending|under-way|list-query|streams|tournament)$|^ui\/load-state$/;
+const REAL = /^(reports|blocks)\/|^app\/(reports|blocked|\+not-found|players\/\[id\])$|^players\/(player-sheet|figures)$|^(teams\/team|clubs\/club)(-menu|-sheet)?$|^tournaments\/(sheet|page|rounds|table|scorers)$|^scoring\/(named-people|people|invited-scorers|ask)$|^matches\/(more|more-sheet|match-sheet|match-sheet-store|match-words|replace)$|^files\/app-files$|^legal\/with-links$|^data\/(use-act|use-sending|under-way|list-query|streams|tournament)$|^ui\/load-state$/;
 
 const seen = new Set<string>();
 /** Follows what a file brings in, by the names it uses for it. */
@@ -94,7 +103,7 @@ const PAGES = { player: "app/players/[id]", reports: "app/reports", blocked: "ap
 for (const file of [...Object.values(SHEETS), ...Object.values(PAGES)]) follow(file);
 
 const MODULES = "../../../../mobile/node_modules";
-for (const name of ["react-native", "expo-router", "lucide-react-native/dist/esm/lucide-react-native.mjs"]) vi.doMock(`${MODULES}/${name}`, () => page);
+for (const name of ["react-native", "expo-router", "expo-image", "lucide-react-native/dist/esm/lucide-react-native.mjs"]) vi.doMock(`${MODULES}/${name}`, () => page);
 vi.doMock(`${MODULES}/react`, () => vi.importActual("react"));
 vi.doMock(`${MODULES}/zustand/esm/index.mjs`, () => vi.importActual("zustand"));
 for (const name of ["sonner", "~/lib/auth", "~/lib/hooks/useMatchQueries", "~/app/clubs/club-teams", "~/app/clubs/actions", "~/app/matches/club", "~/app/matches/reschedule", "~/app/tournaments/actions", "~/app/tournaments/auction-actions"]) vi.doMock(name, () => page);
@@ -105,8 +114,9 @@ vi.doMock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.doMock("next/headers", () => ({ headers: async () => new Headers({ "x-forwarded-for": "203.0.113.7" }) }));
 vi.doMock("~/lib/admin-data-source", () => ({ adminDataSource: () => state.ds }));
 const { serverClientFor } = await import("~/lib/firebase/server-client");
+const { memoryStorage: noFiles } = await import("~/test/memory-storage");
 const user = () => (state.me ? ({ id: state.me, email: null, phone: null, user_metadata: {} } as never) : null);
-vi.doMock("~/lib/firebase/server", () => ({ createServerClient: async () => serverClientFor({ ds: state.ds, db: null, getUser: async () => user() }) }));
+vi.doMock("~/lib/firebase/server", () => ({ createServerClient: async () => serverClientFor({ ds: state.ds, db: null, getUser: async () => user(), storage: state.files.storage }) }));
 
 const settle = (ms = 20) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
 const load = async <P,>(file: string, name = "default") => ((await import(/* @vite-ignore */ join(APP, `${file}.tsx`))) as Record<string, ComponentType<P>>)[name]!;
@@ -118,9 +128,13 @@ async function draw(what: ReactNode) {
   return {
     text: () => drawn.container.textContent.replace(/\s+/g, " "),
     has: (id: string) => find(id) !== null,
+    /** The pictures that can be seen. */
+    pictures: () => [...drawn.container.querySelectorAll("img")].map((img) => ({ link: img.getAttribute("src")!, kept: img.dataset.kept })),
     /** What can be tapped, in order. */
     taps: () => [...drawn.container.querySelectorAll<HTMLButtonElement>("button:enabled")].map((b) => b.dataset.testid),
     tap: async (id: string) => { fireEvent.click(drawn.getByTestId(id)); await settle(); },
+    /** On words that are a link. */
+    follow: (words: string) => act(async () => void fireEvent.click(drawn.getByText(words))),
     /** Two taps before the page could draw again. */
     twice: async (id: string) => { const key = drawn.getByTestId(id); act(() => { key.click(); key.click(); }); await settle(); },
     type: (id: string, value: string) => fireEvent.input(drawn.getByTestId(id), { target: { value } }),
@@ -159,7 +173,7 @@ export async function open(name: keyof typeof PAGES) {
 /** The app started anew, with nothing kept on the phone. */
 export function fresh(db: MemoryDataSource, me: string | null) {
   localStorage.clear();
-  Object.assign(state, { ds: db, me, opened: true, player: null });
+  Object.assign(state, { ds: db, files: noFiles(), me, opened: true, player: null });
   heard.toasts.length = 0;
   heard.shared.length = 0;
   online = true;

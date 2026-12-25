@@ -4,32 +4,43 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ChevronRight, Loader2 } from "lucide-react";
+import { ChevronRight, Eye, EyeOff, Loader2 } from "lucide-react";
 import { Avatar } from "~/components/ds/avatar";
+import { AvatarPhoto } from "~/components/ds/avatar-photo";
 import { Button } from "~/components/ds/button";
 import { Card } from "~/components/ds/card";
 import { Field, Input } from "~/components/ds/field";
 import { ListCard, ListRow } from "~/components/ds/list";
 import { LocalDate } from "~/components/ds/local-date";
+import { WithLinks } from "~/components/legal/with-links";
 import type { ShownReport } from "~/lib/reports/moderate";
 import {
+  NOT_LOADED,
+  aboutChild,
   actWords,
+  coverWords,
+  doneOf,
   factsOf,
   noteOf,
   reasonsOf,
+  timesOf,
   titleOf,
+  whereItIs,
 } from "~/lib/reports/shown";
 import type { UnderWay } from "~/lib/reports/use-reading";
 import type { useReport } from "~/lib/reports/use-report";
 import {
-  ACT_WORDS,
   ADD_A_LINE,
+  CHILD_NOW,
+  CHILD_POLICE,
   LINE_ADDED,
   REPORT_REASONS,
   REPORT_TEXT_MAX,
+  reportNumber,
   type ReportAct,
   type ReportReason,
 } from "~/lib/reports/words";
+import { cn } from "~/lib/utils";
 
 type Sending = ReturnType<typeof useReport>;
 
@@ -107,6 +118,18 @@ export function OneLine({
   );
 }
 
+/** Under the thanks, after what may be a crime against a child. `path`: the page it is about. */
+export function AboutChild({ path }: { path: string }) {
+  return (
+    <div className="space-y-1 text-sm">
+      <p>{reportNumber(path)}</p>
+      <p>
+        <WithLinks text={CHILD_NOW} />
+      </p>
+    </div>
+  );
+}
+
 const TOP = "flex min-h-11 items-center gap-3";
 
 /** What was reported, with a tap to it while it is there. */
@@ -139,6 +162,64 @@ function Thing({ report }: { report: ShownReport }) {
   );
 }
 
+/** Since when, until when, and whom else to tell. */
+function Pressing({ report }: { report: ShownReport }) {
+  return (
+    <>
+      {timesOf(report).map(({ words, at, after, late }) => (
+        <p
+          key={words}
+          className={cn("text-sm font-medium", late && "text-destructive")}
+        >
+          {words} <LocalDate value={at} format="cardTime" />
+          {after && `. ${after}`}
+        </p>
+      ))}
+      {aboutChild(report) && (
+        <div className="space-y-1 text-sm">
+          <p>
+            <WithLinks text={CHILD_POLICE} />
+          </p>
+          <p className="text-muted-foreground">{reportNumber(report.path)}</p>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Pictures that nobody should come upon: there after a tap, straight from where they are kept. */
+function Covered({ report }: { report: ShownReport }) {
+  const [open, setOpen] = useState(false);
+  const Icon = open ? EyeOff : Eye;
+  return (
+    <div className="space-y-3">
+      <Button
+        size="sm"
+        variant="soft"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon aria-hidden="true" />
+        {coverWords(report, open)}
+      </Button>
+      {open &&
+        report.covered.map(({ link, up }) => (
+          <figure key={link} className="space-y-1 text-sm">
+            <AvatarPhoto
+              src={link}
+              alt="The reported picture"
+              className="max-h-80 max-w-full rounded-lg"
+              fallback={<p>{NOT_LOADED}</p>}
+            />
+            <figcaption className="text-muted-foreground">
+              {whereItIs(up)}
+            </figcaption>
+          </figure>
+        ))}
+    </div>
+  );
+}
+
 /** One report as a moderator sees it. `busy`: one thing is done at a time, about one of them. */
 export function ReportCard({
   report,
@@ -159,6 +240,7 @@ export function ReportCard({
           <li key={why}>{why}</li>
         ))}
       </ul>
+      <Pressing report={report} />
       {report.said.map(
         ({ text, at }) =>
           text && (
@@ -170,9 +252,10 @@ export function ReportCard({
             </blockquote>
           ),
       )}
-      {report.done.map(({ what, at, by }) => (
-        <p key={at} className="text-sm text-muted-foreground wrap-anywhere">
-          {ACT_WORDS[what].done} by {by}, <LocalDate value={at} format="cardTime" />
+      {report.covered.length > 0 && <Covered report={report} />}
+      {report.done.map((done) => (
+        <p key={done.at} className="text-sm text-muted-foreground wrap-anywhere">
+          {doneOf(done)} by {done.by}, <LocalDate value={done.at} format="cardTime" />
         </p>
       ))}
       {report.can.length > 0 && (

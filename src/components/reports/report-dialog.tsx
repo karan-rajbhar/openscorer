@@ -17,11 +17,12 @@ import {
   TAP_A_REASON,
   THANK_YOU,
   blockToo,
+  reportPath,
   reportTitle,
   type ReportKind,
 } from "~/lib/reports/words";
 import { cn } from "~/lib/utils";
-import { OneLine, Reasons } from "./pieces";
+import { AboutChild, OneLine, Reasons } from "./pieces";
 
 interface Reported {
   kind: ReportKind;
@@ -48,6 +49,7 @@ function Steps({ kind, id, onClose }: Reported & { onClose: () => void }) {
       </DialogHeader>
       {sent ? (
         <>
+          {sent.why === "child" && <AboutChild path={reportPath(kind, id)} />}
           {sent.key && <OneLine {...report} />}
           {maker && !blocked.has(maker.id) && (
             <Button

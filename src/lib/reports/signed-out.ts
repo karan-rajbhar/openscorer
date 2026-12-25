@@ -37,6 +37,10 @@ export async function tooManyToday(ds: DataSource): Promise<string | null> {
   return refused && "Too many reports came in today. Sign in to send yours.";
 }
 
+/** Whether one more picture goes off at once for one of them today: a script is not to take down all there are. */
+export const mayHide = async (ds: DataSource): Promise<boolean> =>
+  (await spendAllowance({ ds, db: null }, "signed-out", "hidden_signed_out")) === null;
+
 /** Tests. */
 export function forgetWhoAsked(): void {
   byAddress.reset();
