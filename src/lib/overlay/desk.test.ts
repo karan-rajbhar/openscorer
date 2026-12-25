@@ -1,3 +1,5 @@
+// @vitest-environment node
+import PDFDocument from "pdfkit";
 import { describe, expect, it } from "vitest";
 import {
   DEMO_BREAK_STATE,
@@ -339,6 +341,18 @@ describe("why something cannot be shown now", () => {
     expect(why({ ...DEMO_MATCH_STATE, innings_number: 3, total_balls: 0 })).toBeNull();
   });
 
+  it("has room in one line of the narrowest key of the control room, and so has every label", () => {
+    const paper = new PDFDocument().font("src/lib/pdf/fonts/Urbanist_500Medium.ttf");
+    const tooLong = (texts: (string | null | undefined)[], px: number, room: number) =>
+      [...new Set(texts)].filter((text) => text && paper.fontSize(px).widthOfString(text) > room);
+    // 180 px (`by-hand.tsx`), less its edges; beside a label stand the drawing and perhaps a letter.
+    const inside = 180 - 18;
+    const said = HOURS.flatMap((h) => keysOf({ ...start, ...h, tables: {} }).map((k) => k.why));
+    expect(tooLong([...ALL.map((e) => e.why), ...said], 12, inside)).toEqual([]);
+    expect(tooLong(ALL.map((e) => e.label), 14, inside - 24)).toEqual([]);
+    expect(tooLong(ALL.map((e) => e.shortcut && e.label), 14, inside - 24 - 14)).toEqual([]);
+  });
+
   it("is said of a tournament's tables only once they are known to be empty", () => {
     const at: DeskNow = { ...start, live: DEMO_MATCH_STATE, match: DEMO_MATCH_DETAILS };
     const of = (tables: DeskNow["tables"], doc: Doc = null) =>
@@ -346,7 +360,7 @@ describe("why something cannot be shown now", () => {
     // Only the stream has read them.
     expect(of(undefined)).toEqual([null, null, null, null, null]);
     expect(of(DEMO_SNAPSHOTS)).toEqual([null, null, null, null, null]);
-    expect(of({})).toEqual(["Nothing in the table yet", "No runs in the tournament yet", "No wickets in the tournament yet", "No other match is planned", "No figures there yet"]);
+    expect(of({})).toEqual(["Nothing in the table yet", "No tournament runs yet", "No tournament wickets yet", "No other match is planned", "No figures there yet"]);
     // Or a control room has sent them.
     expect(of({}, after(null, { type: "SET_SNAPSHOTS", snapshots: DEMO_SNAPSHOTS }))).toEqual([null, null, null, null, null]);
     // Batting in the tournament, but nobody is at the crease now.
