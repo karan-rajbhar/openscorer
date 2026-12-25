@@ -50,7 +50,6 @@ describe.each(LOOKS)("the gallery of %s", (packageId) => {
     { element: "batterLowerThird", variant: "figures" },
     { element: "playingXi", variant: "team2" },
     { element: "playerProfile", variant: "tournament" },
-    { element: "scoreBug", variant: "ticker" },
   ])("draws $element $kind $variant", (link) => {
     expect(open({ packageId, ...link }).drawn()?.textContent).toBeTruthy();
   });

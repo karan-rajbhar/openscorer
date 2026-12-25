@@ -5,9 +5,12 @@
  * in the look the producer picked. Three places, and one graphic in each:
  *
  * - the whole picture: a full card (scorecard, table, teams, chart ...);
- *   the score bar, the lower third and the corner make way for it;
- * - the score bar with its ticker, and the sponsor in the corner;
+ *   everything else makes way for it;
+ * - the score bar, and the sponsor in the corner;
  * - the lower third, clear of the bar.
+ *
+ * A running text has the picture's lower edge, and what stands there is
+ * lifted over it.
  *
  * Over them go the event cards (four, six, wicket ...). What is on air at
  * any moment is decided before it gets here (`use-overlay-state.ts`).
@@ -18,6 +21,7 @@
  * that means the canvas, not the window).
  */
 
+import type { ReactNode } from "react";
 import type { Match } from "~/lib/match-types";
 import {
   cardGraphic,
@@ -30,7 +34,7 @@ import { useScorecardInnings } from "./overlay-data";
 import { OnAir, OverlayElement } from "./packages/element";
 import { OverlayPackageScope } from "./packages/registry";
 import { overlayPhaseOf } from "./packages/shared/facts";
-import { LOWER, TICKER } from "./packages/shared/layout";
+import { TICKER } from "./packages/shared/layout";
 import type { ElementBaseProps } from "./packages/types";
 import { stingKindOf } from "./stings";
 import type { LiveMatchState } from "./types";
@@ -49,6 +53,18 @@ export interface OverlayStageProps {
   showSafeZone?: boolean;
   /** A preview (control room, setup): honours prefers-reduced-motion. */
   preview?: boolean;
+}
+
+/** What stands at the foot of the picture, lifted. A transformed box is where its fixed parts are placed. */
+function Lifted({ by, children }: { by: number; children: ReactNode }) {
+  return (
+    <div
+      className="fixed inset-0 transition-transform duration-500 ease-out motion-reduce:transition-none"
+      style={{ transform: `translateY(-${by}px)` }}
+    >
+      {children}
+    </div>
+  );
 }
 
 export function OverlayStage({
@@ -102,16 +118,12 @@ export function OverlayStage({
   const inBarsPlace = !!third && strapHidesScoreBug(layers.strap);
   const barShown = scene.showBug && !held && !full && !inBarsPlace;
 
-  const running = (scene.tickerVisible && scene.tickerText.trim()) || null;
-  const corner = scene.layout === "compact";
-  // A bar has a strip the text runs in; else it has a line of its own.
-  const ownLine = !!running && !full && !held && (corner || !barShown);
-  // At the foot of the picture a lower third is lifted with the bar, and over
-  // the text's own line. In the place of a bar at the top neither is under it.
+  const running =
+    (!full && !held && scene.tickerVisible && scene.tickerText.trim()) || null;
+  // The producer's own lift, and room for the text that runs under it all. A
+  // bar at the top, and what stands in its place, has nothing under it.
   const top = scene.layout === "top";
-  const lift =
-    (top ? 0 : scene.marginOffsetPx) +
-    (ownLine && !(top && inBarsPlace) ? TICKER.height + LOWER.gap : 0);
+  const lift = scene.marginOffsetPx + (running ? TICKER.lift : 0);
 
   return (
     <OverlayPackageScope
@@ -127,26 +139,18 @@ export function OverlayStage({
       >
         <OnAir graphic={full} />
 
-        <OverlayElement
-          id="scoreBug"
-          present={barShown}
-          motionKey={`${state.total_runs}/${state.total_wickets}`}
-          props={{
-            ...base,
-            sponsorLine: scene.sponsor.trim() || null,
-            ticker: corner ? null : running,
-            marginOffsetPx: scene.marginOffsetPx,
-            phase,
-          }}
-        />
+        <Lifted by={top ? 0 : lift}>
+          <OverlayElement
+            id="scoreBug"
+            present={barShown}
+            motionKey={`${state.total_runs}/${state.total_wickets}`}
+            props={{ ...base, sponsorLine: scene.sponsor.trim() || null, phase }}
+          />
+        </Lifted>
 
-        {/* A transformed box is where its fixed parts are placed. */}
-        <div
-          className="fixed inset-0"
-          style={{ transform: `translateY(-${lift}px)` }}
-        >
+        <Lifted by={top && inBarsPlace ? 0 : lift}>
           <OnAir graphic={third} motionKey={layers.strap?.id ?? null} />
-        </div>
+        </Lifted>
 
         <OverlayElement
           id="sponsors"
@@ -155,12 +159,14 @@ export function OverlayStage({
           props={sponsor ? { ...base, sponsor } : undefined}
         />
 
-        <OverlayElement
-          id="ticker"
-          present={ownLine}
-          motionKey={running}
-          props={running ? { ...base, text: running } : undefined}
-        />
+        <Lifted by={scene.marginOffsetPx}>
+          <OverlayElement
+            id="ticker"
+            present={!!running}
+            motionKey={running}
+            props={running ? { ...base, text: running } : undefined}
+          />
+        </Lifted>
 
         <OverlayElement
           id="sting"
@@ -177,7 +183,7 @@ export function OverlayStage({
           }
         />
 
-        <HoldScreen mode={hold} />
+        <HoldScreen mode={hold} layout={scene.layout} />
 
         {showSafeZone && (
           <div
