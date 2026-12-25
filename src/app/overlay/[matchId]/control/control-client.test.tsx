@@ -77,7 +77,7 @@ import { COLOUR_PAIRS, THE_LOOKS } from "~/lib/overlay/choices";
 import { DESK } from "~/lib/overlay/desk";
 import { applyOverlayPatch, DEFAULT_AUTO_RULES, overlayPatchOf, type AutoRules } from "~/lib/overlay-state";
 import { ControlClient } from "./control-client";
-import { DEMO_MATCH_STATE, DEMO_MATCH_DETAILS } from "../demo-data";
+import { DEMO_MATCH_STATE, DEMO_MATCH_DETAILS, DEMO_RESULT_MATCH, DEMO_RESULT_STATE } from "../demo-data";
 
 class MockResizeObserver {
   observe = vi.fn();
@@ -254,6 +254,39 @@ describe("ControlClient", () => {
       act(() => vi.advanceTimersByTime(8_000));
       expect(key()).toHaveAttribute("aria-pressed", "false");
       expect(onAirRows().join()).not.toContain("Goes in");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("has what comes by itself in the picture as the stream has it, also what the match says later", async () => {
+    vi.useFakeTimers();
+    try {
+      const over = new Date().toISOString();
+      const row = (version: number) => ({
+        ...DEMO_RESULT_STATE,
+        match_id: REAL_ID,
+        version,
+        match_rev: String(version),
+        last_change: { uid: "scorer", name: null, at: over },
+        updated_at: new Date().toISOString(),
+      });
+      const { player_of_the_match: best, ...match } = DEMO_RESULT_MATCH;
+      fetchMock.mockImplementation(async () => Response.json({ live: null, match: { ...match, player_of_the_match: best } }));
+      render(<ControlClient matchId={REAL_ID} initialState={DEMO_MATCH_STATE} initialMatch={match} />);
+      act(() => watchOf("overlay_state").next(null));
+      act(() => watchOf("live_state").next(row(9)));
+      const key = () => screen.getByRole("button", { name: /^Player of the match/ });
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect(onAirRows()[0]).toBe("Card: Result, By itself, for some seconds");
+      expect(key()).toBeDisabled();
+
+      // Named a minute later, and the page is still open.
+      await act(async () => vi.advanceTimersByTimeAsync(50_000));
+      act(() => watchOf("live_state").next(row(10)));
+      await act(async () => vi.advanceTimersByTimeAsync(6_000));
+      expect(key()).toBeEnabled();
+      expect(onAirRows()[0]).toBe("Card: Player of the match, By itself, for some seconds");
     } finally {
       vi.useRealTimers();
     }

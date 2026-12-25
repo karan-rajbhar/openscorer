@@ -12,7 +12,7 @@ import Link from "next/link";
 import { ArrowLeft, ExternalLink, Loader2, RotateCcw, XCircle } from "lucide-react";
 import { getOverlaySnapshots } from "~/app/overlay/snapshot-actions";
 import { BackLink } from "~/components/ds/back-link";
-import { useStageMatch } from "~/components/overlay/overlay-data";
+import { useFreshMatch, useStageMatch } from "~/components/overlay/overlay-data";
 import { OverlayPreview } from "~/components/overlay/overlay-preview";
 import { ballsPerOverOf, oversText, teamCode } from "~/components/overlay/packages/shared/facts";
 import type { LiveMatchState, OverlaySnapshots } from "~/components/overlay/types";
@@ -62,21 +62,20 @@ export function ControlClient({
   const [demoState, setDemoState] = useState<LiveMatchState>(
     initialState ?? DEMO_MATCH_STATE,
   );
-  const pageMatch = initialMatch ?? (isDemo ? DEMO_MATCH_DETAILS : null);
-
-  // Live score: one listener on live_state/{matchId} (1 read per change).
-  // Once the match is over it stops; the producer can resume it (e.g.
-  // after a scorer undoes the final ball).
+  // Live score: one listener on live_state/{matchId} (1 read per change), also
+  // after the last ball: the stream's show goes on, and the player of the match
+  // is named then. A match that was over when the page opened is followed only
+  // if the producer asks for it (e.g. a scorer has undone the final ball).
   const [resumeLive, setResumeLive] = useState(false);
-  const [lastState, setLastState] = useState(initialState);
   const isFinished =
-    lastState?.status === "completed" || lastState?.status === "abandoned";
+    initialState?.status === "completed" || initialState?.status === "abandoned";
   const live = useLiveState(matchId, {
     enabled: isRealMatch && (!isFinished || resumeLive),
     pauseWhenHidden: false,
   });
-  if (live.state && live.state !== lastState) setLastState(live.state);
-  const state = isDemo ? demoState : (live.state ?? lastState);
+  const state = isDemo ? demoState : (live.state ?? initialState);
+  // Read again when it changes (its teams, the player of the match).
+  const pageMatch = useFreshMatch(matchId, initialMatch ?? (isDemo ? DEMO_MATCH_DETAILS : null), live);
 
   // What is on air: the overlay state (one listener), as the overlay sees it.
   const producer = useOverlayProducer(matchId, isDemo);
@@ -88,6 +87,7 @@ export function ControlClient({
     doc,
     loaded: producer.loaded,
     state,
+    match: pageMatch,
     serverNow,
     muted: true,
     ballsPerOver: bpo,
@@ -95,10 +95,7 @@ export function ControlClient({
   const { scene } = layers;
   const listening = producer.status === "connected";
   // Scorecards in the preview follow the live scorecard, as on air.
-  const match = useStageMatch(matchId, pageMatch, {
-    view: layers.view,
-    card: layers.card,
-  });
+  const match = useStageMatch(matchId, pageMatch, layers);
 
   // The tournament's tables, which the stream reads for itself.
   const [tables, setTables] = useState<OverlaySnapshots | null | undefined>(
@@ -224,7 +221,7 @@ export function ControlClient({
                 type="button"
                 onClick={() => setResumeLive(true)}
                 className={QUIET}
-                title="Live updates stop when the match ends"
+                title="The match was over when this page was opened"
               >
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
                 Resume live updates
