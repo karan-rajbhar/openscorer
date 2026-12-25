@@ -519,6 +519,7 @@
 }
 .when i,
 .league i {
+  flex: none;
   width: 9px;
   margin-left: 4px;
   background: var(--el-vio);
@@ -531,6 +532,7 @@
 .league {
   left: 72px;
   top: -900px;
+  max-width: 620px;
   height: 52px;
   align-items: center;
   padding-left: 78px;
@@ -544,7 +546,7 @@
 }
 .league .name {
   overflow: hidden;
-  max-width: 580px;
+  min-width: 0;
   text-overflow: ellipsis;
 }
 .league .lab {
