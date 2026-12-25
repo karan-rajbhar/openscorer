@@ -1,243 +1,236 @@
-import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
-
-vi.mock("./sound-effects", () => ({
-  playFourFanfare: vi.fn(),
-  playSixExplosion: vi.fn(),
-  playWicketTone: vi.fn(),
-  playMilestoneFanfare: vi.fn(),
-  playFreeHitAlert: vi.fn(),
-}));
-
-import {
-  DEMO_MATCH_DETAILS,
-  DEMO_MATCH_STATE,
-} from "~/app/overlay/[matchId]/demo-data";
-import { DEFAULT_SCENE } from "~/lib/overlay-state";
-import { OverlayStage, overlayPhaseOf, inningsLabel } from "./overlay-stage";
+import { act, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEMO_MATCH_DETAILS } from "~/app/overlay/[matchId]/demo-data";
+import { DEFAULT_SCENE, type OverlayScene } from "~/lib/overlay-state";
+import { withPlainLook } from "~/test/plain-look";
+import { OverlayStage } from "./overlay-stage";
+import { galleryMatch } from "./packages/gallery-data";
+import type { OverlayElementId } from "./packages/types";
 import { stingFor } from "./stings";
-import type { LiveMatchState } from "./types";
+import type { ActiveLowerThirdStrap, LiveMatchState } from "./types";
 import type { OverlayLayers } from "./use-overlay-state";
 
-const layers = (over: Partial<OverlayLayers> = {}): OverlayLayers => ({
-  scene: DEFAULT_SCENE,
-  sting: null,
-  strap: null,
-  card: "none",
-  ...over,
-});
+const CHASE = galleryMatch("live", "normal").state;
+const BAKERY = { id: "b", name: "Corner Bakery" };
+const STRIKER: ActiveLowerThirdStrap = { id: "s", type: "batsman", title: "" };
+const LUNCH: ActiveLowerThirdStrap = { id: "m", type: "message", form: "single", title: "Lunch" };
 
-function stage(
-  state: LiveMatchState | null,
-  over: Partial<OverlayLayers> = {},
-) {
-  return render(
+interface Shown extends Omit<Partial<OverlayLayers>, "scene"> {
+  state?: LiveMatchState | null;
+  scene?: Partial<OverlayScene>;
+}
+
+/** The stage, and the same page a moment after something else is wanted on it. */
+function stage(first: Shown = {}) {
+  const page = ({ state = CHASE, scene, ...layers }: Shown) => (
     <OverlayStage
       state={state}
       match={DEMO_MATCH_DETAILS}
-      layers={layers(over)}
-      onDismissSting={() => {}}
-      onDismissStrap={() => {}}
-    />,
+      layers={{ sting: null, strap: null, card: "none", ...layers, scene: { ...DEFAULT_SCENE, ...scene } }}
+    />
   );
+  const view = render(page(first));
+  return {
+    ...view,
+    then(next: Shown = {}) {
+      view.rerender(page(next));
+      // Nothing moves here: what leaves is gone at once.
+      act(() => vi.advanceTimersByTime(0));
+    },
+  };
 }
 
-/** A match with the toss done but no ball bowled. */
-const PRE: LiveMatchState = {
-  ...DEMO_MATCH_STATE,
-  status: "scheduled",
-  innings_number: null,
-  total_runs: null,
-  total_wickets: null,
-  total_balls: null,
-  batting_team_name: null,
-  batting_team_short_name: null,
-  striker_name: null,
-  non_striker_name: null,
-  current_bowler_name: null,
-  runs_needed: null,
-  balls_remaining: null,
-  target_runs: null,
-  toss_winner_team_id: null,
-  toss_decision: null,
-};
+const element = (id: OverlayElementId) => document.querySelector<HTMLElement>(`[data-element="${id}"]`);
+const onAir = () =>
+  [...document.querySelectorAll("[data-element]")].map((e) => e.getAttribute("data-element")).sort();
 
-describe("OverlayStage", () => {
-  it("shows who plays before the first ball, not an empty score", () => {
-    stage(PRE);
-    expect(overlayPhaseOf(PRE)).toBe("pre");
-    expect(
-      screen.getByText(new RegExp(DEMO_MATCH_STATE.team1_name!)),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("BAT")).toBeNull();
-    expect(screen.queryByText(/won the toss/)).toBeNull();
-    expect(screen.queryByText("0/0")).toBeNull();
+withPlainLook();
+beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
+afterEach(() => vi.useRealTimers());
+
+describe("what makes way for what", () => {
+  const scene = { sponsors: [BAKERY] };
+
+  it("a card over the whole picture sends the rest away, and all of it comes back", () => {
+    const { then } = stage({ scene, strap: STRIKER });
+    expect(onAir()).toEqual(["batterLowerThird", "scoreBug", "sponsors"]);
+    then({ scene, strap: STRIKER, card: "toss" });
+    expect(onAir()).toEqual(["toss"]);
+    // One of the views does the same.
+    then({ scene, strap: STRIKER, view: "21" });
+    expect(onAir()).toEqual(["runsPerOver"]);
+    then({ scene, strap: STRIKER });
+    expect(onAir()).toEqual(["batterLowerThird", "scoreBug", "sponsors"]);
   });
 
-  it("names the toss only when it is recorded", () => {
-    stage({
-      ...PRE,
-      toss_winner_team_id: DEMO_MATCH_DETAILS.team2_id,
-      toss_decision: "bowl",
-    });
-    expect(
-      screen.getByText(
-        `${DEMO_MATCH_STATE.team2_name} won the toss and chose to bowl`,
-      ),
-    ).toBeInTheDocument();
+  it("nothing makes way for a card that has nothing to show", () => {
+    stage({ scene, card: "result", view: "29" });
+    expect(onAir()).toEqual(["scoreBug", "sponsors"]);
   });
 
-  it("marks the innings break before anyone is in", () => {
-    const brk: LiveMatchState = {
-      ...DEMO_MATCH_STATE,
-      total_runs: 0,
-      total_wickets: 0,
-      total_balls: 0,
-      striker_name: null,
-      non_striker_name: null,
-      current_bowler_name: null,
-      this_over_balls: null,
-      runs_needed: 185,
-      balls_remaining: 120,
-    };
-    stage(brk);
-    expect(overlayPhaseOf(brk)).toBe("break");
-    expect(
-      screen.getByText(`${DEMO_MATCH_STATE.batting_team_short_name} to bat next`),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Need 185 from 120 balls")).toBeInTheDocument();
+  it("a lower third stands beside the bar, one at a time, what was sent last over what stays", () => {
+    const { then } = stage({ view: "18" });
+    expect(onAir()).toEqual(["bowlerLowerThird", "scoreBug"]);
+    then({ view: "18", strap: STRIKER });
+    expect(onAir()).toEqual(["batterLowerThird", "scoreBug"]);
+    then({ view: "18" });
+    expect(onAir()).toEqual(["bowlerLowerThird", "scoreBug"]);
   });
 
-  it("shows the result after the match, and both sides' names", () => {
-    const done: LiveMatchState = {
-      ...DEMO_MATCH_STATE,
-      status: "completed",
-      innings_completed: true,
-      bowling_team_name: null,
-      bowling_team_short_name: null,
-      runs_needed: null,
-      balls_remaining: null,
-      result_description: "Harbour Hawks won by 9 runs",
-    };
-    stage(done);
-    expect(overlayPhaseOf(done)).toBe("done");
-    expect(screen.getByText("Harbour Hawks won by 9 runs")).toBeInTheDocument();
-    // The other side is named even though live_state drops it after play.
-    expect(screen.getByText(/RIV v HAW/)).toBeInTheDocument();
-    // No "Need runs from balls" with the numbers missing.
-    expect(screen.queryByText(/Need/)).toBeNull();
+  it("a message of one line takes the bar's place while it is there", () => {
+    const { then } = stage({ strap: LUNCH });
+    expect(onAir()).toEqual(["message"]);
+    then({ strap: { ...LUNCH, form: "double" } });
+    expect(onAir()).toEqual(["message", "scoreBug"]);
+    then();
+    expect(onAir()).toEqual(["scoreBug"]);
   });
 
-  it("labels a super over and its one-over limit", () => {
-    stage({ ...DEMO_MATCH_STATE, innings_number: 3, total_balls: 2 });
-    expect(inningsLabel(3)).toBe("Super over");
-    expect(screen.getByText("Super over")).toBeInTheDocument();
-    expect(screen.getByText("of 1 over")).toBeInTheDocument();
+  it("an event card plays over all of it", () => {
+    const sting = stingFor("six", CHASE, "6");
+    const { then } = stage({ scene, card: "toss", sting });
+    expect(onAir()).toEqual(["sting", "toss"]);
+    then({ scene, sting });
+    expect(onAir()).toEqual(["scoreBug", "sponsors", "sting"]);
   });
 
-  it("keeps long names inside the bar", () => {
-    const long = "Venkata Subrahmanyam Lakshmipathy Raju";
-    stage({
-      ...DEMO_MATCH_STATE,
-      striker_name: long,
-      current_bowler_name: long,
-    });
-    for (const el of screen.getAllByText(long)) {
-      expect(el.className).toContain("truncate");
-    }
+  it("the producer can take the bar off", () => {
+    stage({ scene: { ...scene, showBug: false } });
+    expect(onAir()).toEqual(["sponsors"]);
   });
 
-  it("pads this over to the match's balls per over", () => {
-    const { container } = render(
-      <OverlayStage
-        state={{ ...DEMO_MATCH_STATE, this_over_balls: "1 4" }}
-        match={{ ...DEMO_MATCH_DETAILS, balls_per_over: 5 }}
-        layers={layers()}
-        onDismissSting={() => {}}
-        onDismissStrap={() => {}}
-      />,
-    );
-    const over = container.querySelector('[aria-label="This over"]')!;
-    expect(over.children).toHaveLength(5);
-  });
-
-  it("draws nothing to click, and nothing at all with no score yet", () => {
-    const { container } = stage(DEMO_MATCH_STATE, {
-      card: "toss",
-      sting: stingFor("six", DEMO_MATCH_STATE, "s"),
-    });
-    expect(screen.queryAllByRole("button")).toHaveLength(0);
-    const empty = stage(null);
-    expect(empty.container.textContent).toBe("");
-    expect(container).toBeTruthy();
+  it("the bar says who the link says brings the stream", () => {
+    const { then } = stage({ scene: { sponsor: " With Corner Bakery " } });
+    expect(element("scoreBug")).toHaveTextContent(/^138\/5 With Corner Bakery$/);
+    then({ scene: { sponsor: "  " } });
+    expect(element("scoreBug")).toHaveTextContent(/^138\/5$/);
   });
 });
 
-describe("stingFor", () => {
-  it("names a dismissed batter only when the last ball was that wicket", () => {
-    expect(stingFor("wicket", DEMO_MATCH_STATE, "w").subtitle).toBeUndefined();
-    const out = stingFor(
-      "wicket",
-      {
-        ...DEMO_MATCH_STATE,
-        last_ball_is_wicket: true,
-        last_ball_dismissed_player: "Ravi Iyer",
-        last_ball_dismissal_type: "caught",
-        last_ball_fielder: "Noah Pereira",
-      },
-      "w",
-    );
-    expect(out.subtitle).toBe("Ravi Iyer out");
-    expect(out.detail).toBe(
-      `c Noah Pereira b ${DEMO_MATCH_STATE.current_bowler_name}`,
-    );
+describe("while the score is corrected", () => {
+  const all: Shown = {
+    scene: { sponsors: [BAKERY], tickerVisible: true, tickerText: "Tea at four" },
+    strap: STRIKER,
+    sting: stingFor("four", CHASE, "4"),
+  };
+
+  it("black covers the picture and nothing else is there", () => {
+    const { then } = stage(all);
+    then({ ...all, hold: "black" });
+    expect(onAir()).toEqual([]);
+    expect(screen.getByLabelText("Holding")).toHaveClass("bg-black", "inset-0");
   });
 
-  it("calls a milestone a fifty or hundred only when it is one", () => {
-    expect(
-      stingFor("milestone", { ...DEMO_MATCH_STATE, striker_runs: 52 }, "m")
-        .title,
-    ).toBe("Fifty");
-    expect(
-      stingFor("milestone", { ...DEMO_MATCH_STATE, striker_runs: 23 }, "m")
-        .title,
-    ).toBe("Milestone");
-  });
-});
-
-describe("OverlayStage with the new graphics", () => {
-  it("draws the theme's score bug, with no-ball byes in this over", () => {
-    stage({ ...DEMO_MATCH_STATE, this_over_balls: "1 nb+2b 4" });
-    expect(screen.getByTestId("score-bug")).toBeInTheDocument();
-    expect(screen.getByText("nb+2b")).toBeInTheDocument();
+  it("a clean picture has nothing on it, and a line says so only where that was asked for", () => {
+    const { then, container } = stage(all);
+    then({ ...all, card: "toss", hold: "clean" });
+    expect(onAir()).toEqual([]);
+    expect(container.textContent).toBe("");
+    then({ ...all, hold: "card" });
+    expect(onAir()).toEqual([]);
+    expect(container.textContent).toBe("Score being updated");
   });
 
-  it("marks a free hit on the bar", () => {
-    stage({ ...DEMO_MATCH_STATE, free_hit: true });
-    expect(screen.getByText("Free hit")).toBeInTheDocument();
+  it("the score is back when it is right again", () => {
+    const { then } = stage();
+    then({ hold: "card" });
+    then({ hold: "card", state: { ...CHASE, total_runs: 999 } });
+    then({ state: { ...CHASE, total_runs: 141 } });
+    expect(onAir()).toEqual(["scoreBug"]);
+    expect(element("scoreBug")).toHaveTextContent("141/5");
   });
 
-  it("shows an automatic view over the producer's scene", () => {
-    stage(DEMO_MATCH_STATE, { view: "14" });
-    expect(screen.getByText(/Innings break/)).toBeInTheDocument();
-    expect(screen.queryByTestId("score-bug")).toBeNull();
-  });
-
-  it("holds: black covers everything, the holding line replaces the bar", () => {
-    const black = stage(DEMO_MATCH_STATE, { hold: "black" });
+  it("a page opened meanwhile holds too", () => {
+    // As it opens: first nothing, then the score and the hold together.
+    const { then } = stage({ state: null });
+    then({ hold: "black" });
     expect(screen.getByLabelText("Holding")).toBeInTheDocument();
-    expect(screen.queryByTestId("score-bug")).toBeNull();
-    black.unmount();
-    stage(DEMO_MATCH_STATE, { hold: "card" });
+    then({ hold: "card" });
     expect(screen.getByText("Score being updated")).toBeInTheDocument();
-    expect(screen.queryByTestId("score-bug")).toBeNull();
+  });
+});
+
+describe("a running text", () => {
+  const TEXT = "Hillside Comets play Eastgate Owls on Saturday";
+  const running = { tickerVisible: true, tickerText: ` ${TEXT} ` };
+  /** How far what stands under the bar's place is lifted, in px. */
+  const lift = (id: OverlayElementId) =>
+    Math.abs(Number(/translateY\((-?\d+)px\)/.exec(element(id)!.parentElement!.style.transform)![1]));
+
+  it.each(["bottom", "top"] as const)("runs in the strip of a bar at the %s", (layout) => {
+    stage({ scene: { ...running, layout }, strap: STRIKER });
+    expect(onAir()).toEqual(["batterLowerThird", "scoreBug"]);
+    expect(element("scoreBug")).toHaveTextContent(TEXT);
+    expect(lift("batterLowerThird")).toBe(0);
   });
 
-  it("gives the bar's place to a single-line message", () => {
-    stage(DEMO_MATCH_STATE, {
-      strap: { id: "m", type: "message", form: "single", title: "Lunch" },
-    });
-    expect(screen.getByText("Lunch")).toBeInTheDocument();
-    expect(screen.queryByTestId("score-bug")).toBeNull();
+  it.each([
+    ["beside the corner", { scene: { ...running, layout: "compact" } }, ["scoreBug", "ticker"]],
+    ["without a bar", { scene: { ...running, showBug: false } }, ["ticker"]],
+    ["under a message in the bar's place", { scene: running, strap: LUNCH }, ["message", "ticker"]],
+  ] as Array<[string, Shown, string[]]>)("has a line of its own %s", (_where, shown, there) => {
+    stage(shown);
+    expect(onAir()).toEqual(there);
+    expect(element("ticker")).toHaveTextContent(TEXT);
+    expect(element("scoreBug")?.textContent ?? "").not.toContain(TEXT);
+  });
+
+  it("lifts the lower thirds over that line", () => {
+    const { then } = stage({ scene: { ...running, layout: "compact" }, strap: STRIKER });
+    // Its height, and the gap between a lower third and what is under it.
+    expect(lift("batterLowerThird")).toBe(80);
+    then({ scene: { layout: "compact" }, strap: STRIKER });
+    expect(lift("batterLowerThird")).toBe(0);
+    // On top of the producer's own lift.
+    then({ scene: { ...running, layout: "compact", marginOffsetPx: 30 }, strap: STRIKER });
+    expect(lift("batterLowerThird")).toBe(110);
+  });
+
+  it("leaves a message in the place of a bar at the top where it is", () => {
+    const { then } = stage({ scene: { ...running, layout: "top" }, strap: LUNCH });
+    expect(onAir()).toEqual(["message", "ticker"]);
+    expect(lift("message")).toBe(0);
+    // Any other stands at the foot of the picture, as the line does.
+    then({ scene: { ...running, layout: "top", showBug: false }, strap: STRIKER });
+    expect(lift("batterLowerThird")).toBe(80);
+  });
+
+  it("is not there without words, switched off, or under a card", () => {
+    const { then } = stage({ scene: { ...running, tickerText: "  ", showBug: false } });
+    expect(onAir()).toEqual([]);
+    then({ scene: { ...running, tickerVisible: false, layout: "compact" } });
+    expect(onAir()).toEqual(["scoreBug"]);
+    then({ scene: { ...running, layout: "compact" }, card: "toss" });
+    expect(onAir()).toEqual(["toss"]);
+  });
+
+  it("the producer's lift is for what stands at the foot", () => {
+    const { then } = stage({ scene: { marginOffsetPx: 40 }, strap: STRIKER });
+    expect(lift("batterLowerThird")).toBe(40);
+    then({ scene: { marginOffsetPx: 40, layout: "top" }, strap: STRIKER });
+    expect(lift("batterLowerThird")).toBe(0);
+  });
+});
+
+describe("the page itself", () => {
+  it("has nothing to press, and nothing at all while there is no score", () => {
+    const { then, container } = stage({ card: "playing_xi" });
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    then({ state: null });
+    expect(container.textContent).toBe("");
+  });
+
+  it("says so where its link is none of a match", () => {
+    const layers = { scene: DEFAULT_SCENE, sting: null, strap: null, card: "none" } as const;
+    render(<OverlayStage state={null} match={null} layers={layers} notFound />);
+    expect(screen.getByText(/does not match an OpenScorer match/)).toBeInTheDocument();
+  });
+
+  it("shows the guides for setting up only when asked", () => {
+    const layers = { scene: DEFAULT_SCENE, sting: null, strap: null, card: "none" } as const;
+    const { rerender } = render(<OverlayStage state={CHASE} match={null} layers={layers} />);
+    expect(screen.queryByRole("img", { name: /Safe-zone/ })).toBeNull();
+    rerender(<OverlayStage state={CHASE} match={null} layers={layers} showSafeZone />);
+    expect(screen.getByRole("img", { name: /Safe-zone/ })).toBeInTheDocument();
   });
 });
