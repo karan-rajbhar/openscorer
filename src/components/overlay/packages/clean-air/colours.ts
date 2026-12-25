@@ -155,6 +155,8 @@ export function vars({ state, colours }: PaletteContext): Record<string, string>
     ...grounds("six", MEANT.six),
     ...grounds("wicket", MEANT.wicket),
     "--air-lamp": tone(ink.face[1], 0.24),
+    // What a large figure throws on the ink: dark letters on a white plate throw nothing.
+    "--air-ink-throw": ink.on === WHITE ? "0 3px 5px rgba(2, 4, 15, 0.7)" : "none",
     "--air-chip-1": chip[0],
     "--air-chip-2": chip[2],
     "--air-text": text,

@@ -77,7 +77,7 @@ export function Narrow({
       <span className={cn("block overflow-x-clip whitespace-nowrap", fit.size <= least && "text-ellipsis")} style={{ fontSize: fit.size, fontStretch: `${fit.stretch}%` }}>
         {draw(texts[fit.form] ?? texts[0] ?? "")}
       </span>
-      <span ref={probe} aria-hidden="true" className="invisible absolute left-0 top-0 whitespace-nowrap" style={{ fontSize: size }}>
+      <span ref={probe} aria-hidden="true" className="invisible absolute inset-0 overflow-hidden whitespace-nowrap" style={{ fontSize: size }}>
         {texts.map((text) => (
           <span key={text} className="absolute left-0 top-0">
             {draw(text)}

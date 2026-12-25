@@ -26,7 +26,8 @@ export function Figures({ text, cell = 0.645 }: { text: string; cell?: number })
 
 /** "c Ashby b Khan": the names in capitals, what happened quieter. "Not out" says all of it itself. */
 export const Told = ({ text }: { text: string }) =>
-  /\p{Lu}/u.test(text)
+  // A name in Hindi or Tamil has no capital to know it by.
+  /\p{Lu}|\p{Lo}/u.test(text)
     ? text.split(" ").map((word, i) => (
         <span key={i} className={/^\(?\p{Ll}/u.test(word) ? css.quiet : css.name}>
           {i ? ` ${word}` : word}

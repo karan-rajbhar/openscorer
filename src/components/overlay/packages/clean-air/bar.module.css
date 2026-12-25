@@ -186,7 +186,7 @@
   font-weight: 700;
   overflow: hidden;
   color: var(--air-ink-on);
-  text-shadow: 0 3px 5px rgba(2, 4, 15, 0.7);
+  text-shadow: var(--air-ink-throw);
 }
 
 /* A figure rolls inside of its line. */
