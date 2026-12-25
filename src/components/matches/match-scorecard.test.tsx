@@ -400,6 +400,34 @@ describe("MatchScorecard", () => {
     expect(items[1]).not.toHaveTextContent("Retired");
   });
 
+  /** Of each innings' tab, whether it is the open one. */
+  const first = () =>
+    screen.getAllByRole("tab").map((t) => t.getAttribute("aria-selected"));
+
+  it("goes along with play until an innings is chosen by hand", () => {
+    const one = makeInnings({ id: "a", total_runs: 60, is_completed: true });
+    const two = makeInnings({ id: "b", innings_number: 2, team_id: "t2" });
+    const at = (innings: Innings[], status = "live") => (
+      <MatchScorecard match={makeMatch({ status, innings })} />
+    );
+    const { rerender } = render(at([{ ...one, is_completed: false }]));
+    expect(first()).toEqual(["true"]);
+    // The break: the innings just over still has more to read.
+    rerender(at([one, two]));
+    expect(first()).toEqual(["true", "false"]);
+    rerender(at([one, { ...two, total_runs: 4 }]));
+    expect(first()).toEqual(["false", "true"]);
+    // Whoever saw the end stays there.
+    const won = { ...two, total_runs: 61, is_completed: true };
+    rerender(at([one, won], "completed"));
+    expect(first()).toEqual(["false", "true"]);
+
+    fireEvent.mouseDown(screen.getAllByRole("tab")[0]!, { button: 0 });
+    expect(first()).toEqual(["true", "false"]);
+    rerender(at([one, { ...two, total_runs: 5 }]));
+    expect(first()).toEqual(["true", "false"]);
+  });
+
   it("opens a finished match at its first innings, a live one at the current", () => {
     const innings = [
       makeInnings({ id: "a", team_id: "t1", is_completed: true }),
@@ -407,11 +435,10 @@ describe("MatchScorecard", () => {
         id: "b",
         innings_number: 2,
         team_id: "t2",
+        total_runs: 4,
         is_completed: false,
       }),
     ];
-    const first = () =>
-      screen.getAllByRole("tab").map((t) => t.getAttribute("aria-selected"));
     const live = render(
       <MatchScorecard match={makeMatch({ status: "live", innings })} />,
     );

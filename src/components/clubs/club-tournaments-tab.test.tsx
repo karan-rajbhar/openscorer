@@ -195,7 +195,8 @@ describe("ClubTournamentsTab Component", () => {
     await waitFor(() => expect(updateTournament).toHaveBeenCalled());
     const fd = vi.mocked(updateTournament).mock.calls[0]![1];
     expect(fd.get("venue")).toBe("North Oval");
-    expect(fd.get("status")).toBe("ongoing");
+    // Not sent, it stays as it is.
+    expect(fd.has("status")).toBe(false);
     expect(fd.get("wickets_per_innings")).toBe("7");
   });
 

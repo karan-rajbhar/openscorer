@@ -270,6 +270,12 @@ export interface DlsRevision {
    * shown as a revised target, never as DLS. Absent: DLS.
    */
   by_hand?: boolean;
+  /**
+   * Rain ended the chase for good (`~/lib/end-by-par`): `target_runs` is the
+   * par score of that moment and one more, `overs` the next whole number above
+   * the overs bowled.
+   */
+  no_more_play?: boolean;
 }
 
 /**
@@ -294,6 +300,8 @@ export interface TeamPlayersRow {
   batting_order: number | null;
   is_playing_xi: boolean | null;
   role_in_team: string | null;
+  /** Since when they have that part, once it was changed (`match-roles.ts`). */
+  role_since?: string | null;
   added_by: string | null;
   created_at: string | null;
 }

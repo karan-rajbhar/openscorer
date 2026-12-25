@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { CalendarSubscribe, calendarLinks } from "./calendar-subscribe";
 
@@ -17,6 +17,30 @@ describe("calendarLinks", () => {
 });
 
 describe("CalendarSubscribe", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  // Google's app opens with either address and adds nothing: only a computer takes them.
+  it("offers an Android phone nothing its calendar cannot follow, and says what to do", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (Linux; Android 15; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36",
+    );
+    render(<CalendarSubscribe scope="team" id="t1" name="Riverside" />);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Add to calendar: Riverside fixtures" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    expect((await screen.findAllByRole("menuitem")).map((row) => row.textContent)).toEqual([
+      "Copy calendar link",
+      "Download .ics file",
+    ]);
+    expect(screen.getByRole("menu")).toHaveTextContent(
+      "Add this link to Google Calendar on a computer, and it keeps the fixtures up to date. A single match is added from the ⋯ menu of its page.",
+    );
+    expect(screen.queryByText(/every few hours/)).toBeNull();
+  });
+
   it("offers a subscription, Google Calendar, the link and a download", async () => {
     const writeText = vi.fn(async () => undefined);
     Object.assign(navigator, { clipboard: { writeText } });

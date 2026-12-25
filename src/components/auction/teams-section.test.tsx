@@ -65,6 +65,13 @@ describe("owners of the teams", () => {
     ).toBeTruthy();
   });
 
+  it("leave the line under the team's name whole beside their button", () => {
+    show({ status: "live", rules: { owner_bidding: true } });
+    for (const line of screen.getAllByText(/ left$/)) {
+      expect(line).toHaveClass("whitespace-normal");
+    }
+  });
+
   it("get a link to the auction itself when they are not here yet", async () => {
     vi.mocked(inviteAuctionOwner).mockResolvedValue({
       data: { status: "invited" },

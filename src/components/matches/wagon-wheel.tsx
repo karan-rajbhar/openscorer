@@ -28,13 +28,14 @@ import {
   polarToCartesian,
   describeDonutSegment,
   describeWedge,
+  notDrawn,
+  placeShots,
+  type PlacedShot,
 } from "~/lib/wagon-wheel-utils";
-
-type PlacedShot = BallEvent & { side: "off" | "leg" };
 
 function sideRuns(shots: PlacedShot[], side: "off" | "leg") {
   return shots
-    .filter((s) => s.side === side)
+    .filter((s) => s.sector.side === side)
     .reduce((acc, s) => acc + (s.runs_scored ?? 0), 0);
 }
 
@@ -113,46 +114,11 @@ export function WagonWheel({ match, balls: initialBalls }: WagonWheelProps) {
 
   // Only shots the scorer gave a direction are drawn or split by side; a
   // shot without one is counted in the totals but placed nowhere.
-  const mappedShots = useMemo(() => {
-    return batterBalls.flatMap((b, idx) => {
-      const sector = SECTORS.find((s) => s.id === b.shot_zone);
-      if (!sector) return [];
-
-      // Spread the lines within the sector (+/- 14 degrees) so they do not
-      // sit on top of each other; only the sector is recorded.
-      const spread = ((idx * 17) % 28) - 14;
-      const finalAngle = (sector.midAngle + spread + 360) % 360;
-
-      // Ray length by runs scored
-      let distPercent = 0.46; // single / default
-      if (b.runs_scored === 6) distPercent = 0.98;
-      else if (b.runs_scored === 4) distPercent = 0.92;
-      else if (b.runs_scored === 3) distPercent = 0.76;
-      else if (b.runs_scored === 2) distPercent = 0.62;
-      else if (b.runs_scored === 1) distPercent = 0.46;
-      else distPercent = 0.28; // dot
-
-      return [
-        {
-          ...b,
-          sectorId: sector.id,
-          sectorLabel: sector.label,
-          side: sector.side,
-          angle: finalAngle,
-          distPercent,
-        },
-      ];
-    });
-  }, [batterBalls]);
+  const mappedShots = useMemo(() => placeShots(batterBalls), [batterBalls]);
 
   // Scoring shots off the bat with no direction recorded (the scorer is
   // only asked for those).
-  const unplacedShots = useMemo(
-    () =>
-      batterBalls.filter((b) => (b.runs_scored ?? 0) > 0 && !b.shot_zone)
-        .length,
-    [batterBalls],
-  );
+  const left = useMemo(() => notDrawn(batterBalls), [batterBalls]);
 
   // Sector stats calculation (total runs, balls, boundaries)
   const sectorStats = useMemo(() => {
@@ -171,7 +137,7 @@ export function WagonWheel({ match, balls: initialBalls }: WagonWheelProps) {
     });
 
     mappedShots.forEach((shot) => {
-      const current = map.get(shot.sectorId) ?? {
+      const current = map.get(shot.sector.id) ?? {
         runs: 0,
         balls: 0,
         fours: 0,
@@ -184,7 +150,7 @@ export function WagonWheel({ match, balls: initialBalls }: WagonWheelProps) {
       if (r === 4) current.fours += 1;
       if (r === 6) current.sixes += 1;
       if (r === 0 && !shot.extras && !shot.is_wicket) current.dots += 1;
-      map.set(shot.sectorId, current);
+      map.set(shot.sector.id, current);
     });
 
     return map;
@@ -214,7 +180,7 @@ export function WagonWheel({ match, balls: initialBalls }: WagonWheelProps) {
           ? list
           : list.filter((s) => s.runs_scored === activeRunFilter);
       const placed = byRuns(mappedShots).filter(
-        (s) => selectedSectorId === null || s.sectorId === selectedSectorId,
+        (s) => selectedSectorId === null || s.sector.id === selectedSectorId,
       );
       const t = totalsOf(
         selectedSectorId === null ? byRuns(batterBalls) : placed,
@@ -503,7 +469,7 @@ export function WagonWheel({ match, balls: initialBalls }: WagonWheelProps) {
                       shot.runs_scored === activeRunFilter;
                     const isMatchingSector =
                       selectedSectorId === null ||
-                      shot.sectorId === selectedSectorId;
+                      shot.sector.id === selectedSectorId;
                     const isVisible = isMatchingRun && isMatchingSector;
 
                     // End coordinates calculated from angle and distance
@@ -556,11 +522,9 @@ export function WagonWheel({ match, balls: initialBalls }: WagonWheelProps) {
                 </svg>
               </div>
 
-              {unplacedShots > 0 && (
+              {left && (
                 <p className="mt-1.5 text-center text-xs text-muted-foreground">
-                  {mappedShots.length === 0
-                    ? "No shot directions recorded for this innings."
-                    : `${unplacedShots} scoring ${unplacedShots === 1 ? "shot has" : "shots have"} no direction recorded and ${unplacedShots === 1 ? "is" : "are"} not shown.`}
+                  {left}
                 </p>
               )}
 

@@ -21,6 +21,7 @@ import type { BallEvent } from "~/app/matches/types";
 import { isDatabaseFailure } from "~/lib/db-errors";
 import { noteRoundTrip } from "~/lib/connection-keeper";
 import { reportStorageFull } from "~/lib/device-store";
+import { endHold, heldBall } from "~/lib/held-ball";
 import { forgetMyPlayer } from "~/lib/my-players";
 import { isQuotaError, pruneScorerData } from "~/lib/offline-match-cache";
 import { forgetRecentPlayer } from "~/lib/recent-players";
@@ -525,6 +526,17 @@ export function getPendingActions(matchId: string): QueuedAction[] {
 }
 
 /**
+ * Those of them that may be sent now: all but the last one while that is held
+ * back (`~/lib/held-ball`). One that was sent before never is.
+ */
+export function getSendableActions(matchId: string): QueuedAction[] {
+  const pending = getPendingActions(matchId);
+  const last = pending.at(-1);
+  const isHeld = last && !last.sentAt && last.queueId === heldBall(matchId)?.queueId;
+  return isHeld ? pending.slice(0, -1) : pending;
+}
+
+/**
  * Actions the server has saved that the confirmed state kept on this device
  * (`cacheConfirmedState`) does not hold: the read after them got no answer.
  * No longer queued, yet part of the score, so a page opened without signal
@@ -632,6 +644,8 @@ export function enqueueAction(
 
   current.push(action);
   safeSetItem(getActionsKey(matchId), JSON.stringify(current));
+  // One held back goes first, and now.
+  endHold(matchId);
   return action;
 }
 
@@ -648,6 +662,7 @@ export function isQueued(matchId: string, queueId: string): boolean {
  * Remove a specific action by its unique queue ID.
  */
 export function removeAction(matchId: string, queueId: string): void {
+  if (heldBall(matchId)?.queueId === queueId) endHold(matchId);
   const current = getPendingActions(matchId);
   const filtered = current.filter((a) => a.queueId !== queueId);
   if (filtered.length === 0) {
@@ -831,6 +846,7 @@ function deadLetter(
       after: kept.length ? JSON.stringify(kept) : null,
     },
   );
+  if (done && ids.has(heldBall(matchId)?.queueId ?? "")) endHold(matchId);
   // The server has no such player: not one to offer for the next squad.
   for (const { action } of done ? moved : []) {
     if (action.type !== "addSquadPlayer" || !action.payload.isNew) continue;
@@ -901,6 +917,7 @@ export function requeueDeadLetters(matchId: string): number {
     },
     { key: getDlqKey(matchId), after: null },
   );
+  if (moved) endHold(matchId);
   return moved ? back.length : 0;
 }
 
@@ -1354,7 +1371,7 @@ async function flushSequentially(
   });
 
   for (;;) {
-    const unsent = getPendingActions(matchId).slice(0, batchSize);
+    const unsent = getSendableActions(matchId).slice(0, batchSize);
     if (!unsent[0]) break;
     const request = toReplayBatch(matchId, unsent);
     const batch = markSent(matchId, unsent);

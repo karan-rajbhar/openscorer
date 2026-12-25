@@ -115,6 +115,10 @@ describe("a match report", () => {
     const off = await said({ ...t20(), innings: [], status: "abandoned", result_type: "abandoned", winning_team_id: null, result_description: null });
     expect(off.pages).toBe(1);
     expect(off.first).toContain("Match abandoned · No ball bowled");
+    const awarded = await said({ ...t20(), innings: [], status: "abandoned", result_type: "win", winning_team_id: "t2", result_description: "Match awarded to Mill Owls: A side did not turn up" });
+    expect(awarded.pages).toBe(1);
+    expect(awarded.first).toContain("Match awarded to Mill Owls: A side did not turn up · No ball bowled");
+    expect(awarded.texts.join("\n")).not.toMatch(/yet to bat|did not bat/i);
   });
 });
 

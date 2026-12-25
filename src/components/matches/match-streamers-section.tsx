@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar } from "~/components/ds/avatar";
@@ -8,7 +8,12 @@ import { Button as DsButton } from "~/components/ds/button";
 import { Chip } from "~/components/ds/chip";
 import { SearchField } from "~/components/ds/field";
 import { ListCard, ListRow } from "~/components/ds/list";
+import { PendingInvite } from "~/components/invitations/pending-invite";
 import { InviteShare } from "~/components/invite-share";
+import {
+  getInvitedStreamers,
+  takeStreamerInviteBack,
+} from "~/app/invitations/actions";
 import { searchScorers, type MatchScorerUser } from "~/app/matches/mutations";
 import {
   addMatchStreamer,
@@ -17,6 +22,7 @@ import {
   removeMatchStreamer,
 } from "~/app/matches/streamers";
 import { useAuth } from "~/lib/auth";
+import type { InvitedToMatch } from "~/lib/firebase/rpc/access";
 import { streamerInviteMessage } from "~/lib/invite-message";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -25,11 +31,20 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * Streamers section of the match scorers dialog: people who may run the
  * overlay graphics (control room, Stream Deck, stream channels) but not
  * score. Match admins add them by name, or invite them by email with the
- * same share-a-sign-in-link flow as scorers.
+ * same share-a-sign-in-link flow as scorers. Below them, who was invited and
+ * has not signed in yet.
  */
 export function MatchStreamersSection({ matchId }: { matchId: string }) {
   const { user } = useAuth();
+  const inviter =
+    typeof user?.user_metadata?.full_name === "string"
+      ? user.user_metadata.full_name
+      : undefined;
   const [streamers, setStreamers] = useState<MatchScorerUser[]>([]);
+  const [invited, setInvited] = useState<InvitedToMatch[]>([]);
+  /** One more after each change: both lists are read again. */
+  const [changes, setChanges] = useState(0);
+  const load = () => setChanges((n) => n + 1);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<MatchScorerUser[]>([]);
@@ -38,29 +53,28 @@ export function MatchStreamersSection({ matchId }: { matchId: string }) {
   const [shareText, setShareText] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const show = useCallback(
-    (res: Awaited<ReturnType<typeof getMatchStreamers>>) => {
-      if (res.error) toast.error(res.error);
-      setStreamers(res.data);
-      setLoading(false);
-    },
-    [],
-  );
-  const load = useCallback(
-    () => getMatchStreamers(matchId).then(show),
-    [matchId, show],
-  );
-
   useEffect(() => {
     let live = true;
     void getMatchStreamers(matchId).then((res) => {
-      if (live) show(res);
+      if (!live) return;
+      if (res.error) toast.error(res.error);
+      setStreamers(res.data);
+      setLoading(false);
+    });
+    void getInvitedStreamers(matchId).then(({ data }) => {
+      if (live) setInvited(data ?? []);
     });
     return () => {
       live = false;
-      if (timer.current) clearTimeout(timer.current);
     };
-  }, [matchId, show]);
+  }, [matchId, changes]);
+  // Apart from the lists: read again, they would end a search under way.
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
 
   const onQueryChange = (value: string) => {
     setQuery(value);
@@ -93,7 +107,7 @@ export function MatchStreamersSection({ matchId }: { matchId: string }) {
       toast.success(`${target.full_name} can now run the graphics`);
       setQuery("");
       setResults([]);
-      void load();
+      load();
     } finally {
       setSubmitting(false);
     }
@@ -116,14 +130,10 @@ export function MatchStreamersSection({ matchId }: { matchId: string }) {
       }
       toast.success(res.message);
       if (res.shareEmail) {
-        const name =
-          typeof user?.user_metadata?.full_name === "string"
-            ? user.user_metadata.full_name
-            : undefined;
-        setShareText(streamerInviteMessage(name, res.shareEmail, matchId));
+        setShareText(streamerInviteMessage(inviter, res.shareEmail, matchId));
       }
       setQuery("");
-      void load();
+      load();
     } finally {
       setSubmitting(false);
     }
@@ -137,7 +147,7 @@ export function MatchStreamersSection({ matchId }: { matchId: string }) {
       return;
     }
     toast.success(`Removed ${target.full_name} from streamers`);
-    void load();
+    load();
   };
 
   const streamerIds = new Set(streamers.map((s) => s.id));
@@ -251,6 +261,22 @@ export function MatchStreamersSection({ matchId }: { matchId: string }) {
             </p>
           )}
         </ListCard>
+      )}
+
+      {invited.length > 0 && (
+        <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+          {invited.map((invite) => (
+            <PendingInvite
+              key={invite.id}
+              invite={invite}
+              message={streamerInviteMessage(inviter, invite.email, matchId)}
+              withdraw={() => takeStreamerInviteBack(invite.id, matchId)}
+              onWithdrawn={() =>
+                setInvited((all) => all.filter((one) => one.id !== invite.id))
+              }
+            />
+          ))}
+        </ul>
       )}
     </section>
   );

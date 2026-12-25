@@ -182,6 +182,8 @@ async function phone({ rules = {}, inside = ["asha", "amit"], members = [] }: { 
     type: async (id: string, value: string, wait = 600) => { fireEvent.input(page.getByTestId(id), { target: { value } }); await pass(wait); },
     value: (id: string) => (page.getByTestId(id) as HTMLInputElement | HTMLTextAreaElement).value,
     has: (id: string) => page.queryByTestId(id) !== null,
+    /** Back, to another page. */
+    leave: () => page.unmount(),
     rests: (id: string) => page.getByTestId(id).closest("[data-rest]") !== null,
     fades: () => page.getByTestId("sheet").dataset.fades === "true",
     says: (id: string) => page.queryByTestId(id)?.textContent?.replace(/\u00a0/g, " ").trim() ?? null,
@@ -201,6 +203,7 @@ beforeEach(() => {
   said.length = 0;
   went.length = 0;
   address = {};
+  localStorage.clear();
   // One that failed half way leaves nothing on its way for the next.
   useUnderWay.setState({ [`${ID} players`]: undefined });
 });
@@ -272,6 +275,19 @@ describe("a list of names from a chat", () => {
     expect(p.says("sheet")).toContain("Added 3: Amit, Ola Reed, Dev Patel");
     // Back at the search, for the next one.
     expect(p.has("way-paste")).toBe(true);
+  });
+
+  it("is still there when the page was left by mistake", async () => {
+    const left = await phone();
+    await left.tap("add-players");
+    await left.tap("way-paste");
+    await left.type("names", LIST);
+    left.leave();
+    const p = await phone();
+    await p.tap("add-players");
+    expect(p.says("way-paste")).toContain("4 names are waiting there");
+    await p.tap("way-paste");
+    expect(p.value("names")).toBe(LIST);
   });
 
   it("holds up to 200 names", async () => {

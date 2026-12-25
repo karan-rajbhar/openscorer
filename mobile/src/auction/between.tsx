@@ -1,5 +1,5 @@
 import { Dices, Flag, Play } from "lucide-react-native";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { FlatList, Keyboard, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { play } from "@/bridge/haptics";
@@ -25,6 +25,8 @@ interface BetweenOf {
   live: LiveDoc;
   taps: Taps;
   message: Message | null;
+  /** Sends the last sale to their group. */
+  share: ReactNode;
   /** The group chosen on this phone. */
   from: string | null;
   onFrom: (id: string) => void;
@@ -36,7 +38,7 @@ interface BetweenOf {
  * Between two players: what became of the last one, and the next. One is
  * drawn, or found by the name on the paper somebody pulled out of a bowl.
  */
-export function Between({ now, live, taps, message, from, onFrom, onFinish }: BetweenOf) {
+export function Between({ now, live, taps, message, share, from, onFrom, onFinish }: BetweenOf) {
   const { auction: { rules }, sum, busy, line } = now;
   const colors = useColors();
   const inset = useSafeAreaInsets();
@@ -82,10 +84,13 @@ export function Between({ now, live, taps, message, from, onFrom, onFinish }: Be
         ListHeaderComponent={
           <View style={{ gap: 14, paddingBottom: comers.length ? 12 : 0 }}>
             {live.last ? (
-              // Undo beside it, or below where that leaves too little for a long name.
+              // The keys beside it, or below where that leaves too little for a long name.
               <Card style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, padding: 14 }}>
                 <T testID="last" v="strong" figures accessibilityLiveRegion="polite" style={{ flex: 1, minWidth: 180 }}>{lastSaid(live.last, now.auction.teams, rules)}</T>
-                {live.undo !== null ? <Button testID="undo" size="sm" look="outline" label={taps.ends === "undo" ? "Sending" : "Undo"} disabled={waits} onPress={undo} accessibilityHint={`Brings ${live.last.name} back`} /> : null}
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+                  {live.undo !== null ? <Button testID="undo" size="sm" look="outline" label={taps.ends === "undo" ? "Sending" : "Undo"} disabled={waits} onPress={undo} accessibilityHint={`Brings ${live.last.name} back`} /> : null}
+                  {share}
+                </View>
               </Card>
             ) : null}
             {paused ? (

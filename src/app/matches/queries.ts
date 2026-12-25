@@ -17,6 +17,7 @@ import { createServerClient } from "~/lib/firebase/server";
 import { attachMatchTeams } from "~/lib/firebase/team-snapshot";
 import { BALL_PLAYER_FIELDS } from "~/lib/ball-log";
 import { withMatchPosition } from "~/lib/match-position";
+import { withRolesOfTheDay } from "~/lib/match-roles";
 import { fetchMatchList } from "./match-list";
 import { MATCH_DETAIL_SELECT } from "./match-select";
 import type { ScoringAccess } from "./types";
@@ -135,7 +136,7 @@ export async function getMatch(
 
       // The over / ball position comes from the current innings.
       const result = {
-        data: data ? withMatchPosition(data) : data,
+        data: data ? withRolesOfTheDay(withMatchPosition(data)) : data,
         error: null,
       };
       setCachedMatch(

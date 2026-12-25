@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actOf, homeParts, stepsOver } from "../../../mobile/src/home/home-parts";
+import { actOf, actWords, homeParts, stepsOver } from "../../../mobile/src/home/home-parts";
 import type { FollowingFeed } from "~/lib/follows/following-feed";
 import type { Match } from "~/lib/match-types";
 import { makeMatch } from "~/test/factories";
@@ -113,6 +113,15 @@ describe("the main button on Home", () => {
     expect(act([match("l", "live", at(0), ["a", "b"], mine), match("k", "live", at(0), ["c", "d"], mine)], [])).toBeNull();
     // Begun a moment ago, and still among the fixtures: one match.
     expect(act([match("l", "live", at(0, 13), ["a", "b"], mine)], [match("l", "scheduled", at(0, 13), ["a", "b"], mine)])?.label).toBe("Score A v B");
+  });
+
+  it("names the two only where they are whole on its two lines", () => {
+    const long = "Score Riverside Titans v Hilltop Wanderers";
+    expect(actWords(long, 250)).toBe(long);
+    // 320 wide: as it is, and in the largest text.
+    expect(actWords(long, 162)).toBe("Score the match");
+    expect(actWords("Score RIV v HIL", 116)).toBe("Score RIV v HIL");
+    expect(actWords("Start Riverside v Hilltop", 116)).toBe("Start the match");
   });
 
   it("offers nothing to who is signed out", () => {

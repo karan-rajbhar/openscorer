@@ -15,6 +15,7 @@ const light = {
   muted: "hsl(0, 0%, 96.1%)",
   mutedText: "hsl(0, 0%, 42%)",
   border: "hsl(0, 0%, 91%)",
+  run: "hsl(0, 0%, 91%)",
   input: "hsl(0, 0%, 82%)",
   primary: "hsl(0, 0%, 13.3%)",
   onPrimary: "hsl(0, 0%, 100%)",
@@ -39,6 +40,8 @@ const light = {
   onExtra: "hsl(0, 0%, 100%)",
   series1: "hsl(241, 51%, 47.6%)",
   series2: "hsl(17, 82%, 56.3%)",
+  pitch: "hsl(40, 45%, 90%)",
+  pitchEdge: "hsl(40, 30%, 72%)",
   shadow: "hsl(0, 0%, 0%)",
   scrim: "hsla(0, 0%, 0%, 0.45)",
 };
@@ -52,6 +55,7 @@ const dark: Colors = {
   muted: "hsl(0, 0%, 16.9%)",
   mutedText: "hsl(0, 0%, 62.4%)",
   border: "hsl(0, 0%, 20%)",
+  run: "hsl(0, 0%, 20%)",
   input: "hsl(0, 0%, 32%)",
   primary: "hsl(0, 0%, 100%)",
   onPrimary: "hsl(0, 0%, 13.3%)",
@@ -76,6 +80,8 @@ const dark: Colors = {
   onExtra: "hsl(30, 90%, 10%)",
   series1: "hsl(242, 64%, 66.1%)",
   series2: "hsl(18, 69%, 51.6%)",
+  pitch: "hsl(40, 16%, 26%)",
+  pitchEdge: "hsl(40, 16%, 40%)",
   shadow: "hsl(0, 0%, 0%)",
   scrim: "hsla(0, 0%, 0%, 0.7)",
 };
@@ -88,6 +94,7 @@ const sunlight: Colors = {
   muted: "hsl(0, 0%, 92%)",
   mutedText: "hsl(0, 0%, 12%)",
   border: "hsl(0, 0%, 0%)",
+  run: "hsl(0, 0%, 80%)",
   input: "hsl(0, 0%, 0%)",
   primary: "hsl(0, 0%, 0%)",
   soft: "hsl(0, 0%, 90%)",
@@ -139,12 +146,19 @@ if (Platform.OS === "android") AppState.addEventListener("focus", lookAgain);
 const Sunlight = createContext(false);
 export const SunlightColors = Sunlight.Provider;
 
+/** Everything inside is light, dark mode or not: a picture is looked at on other phones. */
+const Light = createContext(false);
+export const LightColors = Light.Provider;
+
 export function useColors(): Colors {
-  const dim = useColorScheme() === "dark";
+  const dim = useIsDark();
   return useContext(Sunlight) ? sunlight : dim ? dark : light;
 }
 
-export const useIsDark = (): boolean => useColorScheme() === "dark";
+export function useIsDark(): boolean {
+  const dim = useColorScheme() === "dark";
+  return !useContext(Light) && dim;
+}
 
 /** `color` seen through: `alpha("hsl(0, 0%, 0%)", 0.1)`. */
 export const alpha = (color: string, a: number): string =>

@@ -11,6 +11,7 @@ import { T } from "@/ui/text";
 import { addNewAuctionPlayer, addNewAuctionPlayers } from "~/app/tournaments/auction-actions";
 import { useAim } from "~/components/auction/use-aim";
 import { MAX_PASTED_NAMES, namesFrom, twiceIn } from "~/lib/auction/names";
+import { keepPastedText, pastedText } from "~/lib/auction/pasted-text";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import { foundPlayerHint, type FoundPlayer } from "~/lib/player-search";
@@ -20,11 +21,13 @@ import { AT_ONCE, fullSaid, heldBack, inOf, inSaid, isIn, keepSaid, lineSaid, li
 /**
  * A list of names, as it goes round in a chat. Each is looked up first; who
  * may be somebody else is asked about, one after the other, and only then does
- * anybody go in. All of it is kept while the page is open: the sheet may be
- * pulled down by mistake. `waiting`: how many names are not in yet.
+ * anybody go in. All of it is kept while the page is open, and its text on
+ * the phone: the sheet may be pulled down, or the page left, by mistake.
+ * `waiting`: how many names are not in yet.
  */
 export function usePaste({ now, club, people, send, busy, went }: AddOf, open: boolean, leave: () => void): Shown & { waiting: number } {
-  const [text, setText] = useState("");
+  const [text, setOwnText] = useState(() => pastedText(now.id));
+  const setText = (text: string) => { setOwnText(text); keepPastedText(now.id, text); };
   /** What becomes of each name; null until they were looked up. */
   const [lines, setLines] = useState<Pasted[] | null>(null);
   /** The list is typed or changed, and not looked through. */

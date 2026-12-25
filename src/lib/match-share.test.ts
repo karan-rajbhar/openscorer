@@ -47,6 +47,30 @@ describe("matchShareSummary", () => {
     expect(said({ dls_revision: { innings_number: 2, target_runs: 147, overs: 15 } })).toBe("Metropolitan Strikers need 39 runs from 8 balls (DLS target 147)");
   });
 
+  it("tells both innings of a side that bats twice, as the page's header does", () => {
+    const match = byStatus("live");
+    const [one, two] = match.innings_summary!;
+    const s = matchShareSummary({
+      ...match,
+      innings_per_side: 2,
+      innings_summary: [
+        { ...one!, total_runs: 306, total_wickets: 10 },
+        { ...two!, total_runs: 210, total_wickets: 10, is_completed: true },
+        { ...one!, id: "third", innings_number: 3, total_runs: 88, total_wickets: 3, is_completed: false },
+      ],
+    });
+    expect(s.sides.map((x) => [x.score, x.overs])).toEqual([["306 & 88/3", null], ["210/10", null]]);
+    expect(s.title).toBe("Riverside Titans vs Metropolitan Strikers — 306 & 88/3");
+    expect(s.description).toContain("Riverside Titans 306 & 88/3, Metropolitan Strikers 210/10. ");
+  });
+
+  it("tells the match's own scores once a super over has decided it", () => {
+    const match = byStatus("completed");
+    const over = (match.innings_summary ?? []).map((inn, i) => ({ ...inn, id: `s${i}`, innings_number: 3 + i, total_runs: 9 + i, total_wickets: 1, total_balls: 6, total_overs: 1 }));
+    const said = (more: Partial<ShareMatch>) => matchShareSummary({ ...match, ...more }).sides.map((s) => [s.score, s.overs]);
+    expect(said({ innings_summary: [...match.innings_summary!, ...over] })).toEqual(said({}));
+  });
+
   it("uses the result for a finished match", () => {
     const s = matchShareSummary(byStatus("completed"));
     expect(s.title).toBe(
@@ -54,6 +78,19 @@ describe("matchShareSummary", () => {
     );
     expect(s.status).toBe("Result");
     expect(s.footer).toBe("Metropolitan Strikers won by 16 runs");
+    expect(s.sides.map((x) => x.note)).toEqual(["", ""]);
+  });
+
+  it("says who a match was awarded to, and of nobody that they are yet to bat", () => {
+    const s = matchShareSummary({
+      ...byStatus("completed"),
+      status: "abandoned",
+      innings_summary: [],
+      result_description: "Match awarded to Metropolitan Strikers: A side did not turn up",
+    });
+    expect(s.status).toBe("Awarded");
+    expect(s.footer).toBe("Match awarded to Metropolitan Strikers: A side did not turn up");
+    expect(s.description).toBe(s.footer);
     expect(s.sides.map((x) => x.note)).toEqual(["", ""]);
   });
 

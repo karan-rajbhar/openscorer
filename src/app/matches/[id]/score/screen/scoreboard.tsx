@@ -1,7 +1,6 @@
 "use client";
 
 import { LiveMatchHUD } from "~/components/matches/live-match-hud";
-import { toast } from "sonner";
 import type { LoadedScreen } from "./use-scoring-screen";
 import { ScoringStatus } from "./status";
 
@@ -67,7 +66,6 @@ export function Scoreboard({ s }: { s: LoadedScreen }) {
             ? () => {
                 if (match.status === "scheduled") {
                   setTossDialogDismissed(false);
-                  toast.info("Record the toss to start the match");
                   return;
                 }
                 setBatsmenFocus("striker");
@@ -80,7 +78,6 @@ export function Scoreboard({ s }: { s: LoadedScreen }) {
             ? () => {
                 if (match.status === "scheduled") {
                   setTossDialogDismissed(false);
-                  toast.info("Record the toss to start the match");
                   return;
                 }
                 setBatsmenFocus("nonStriker");
@@ -93,7 +90,6 @@ export function Scoreboard({ s }: { s: LoadedScreen }) {
             ? () => {
                 if (match.status === "scheduled") {
                   setTossDialogDismissed(false);
-                  toast.info("Record the toss to start the match");
                   return;
                 }
                 setShowSelectBowler(true);

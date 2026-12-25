@@ -47,6 +47,8 @@ export function endOf(match: Match, ground = true, down = false): { words: strin
     const below = isLateFixture(match) ? "Not started" : ground && match.venue?.trim();
     return [...(time ? [strong(time)] : []), ...(below ? [quiet(below)] : [])];
   }
+  // A side did not turn up: the other one, in bold, won without playing.
+  if (match.status === "abandoned" && match.winning_team_id) return [strong("Awarded")];
   const even = endWithoutWinner(match);
   if (even) return [strong(even)];
   // The winner is the side in bold. "Riverside won by 12 runs (revised target)".

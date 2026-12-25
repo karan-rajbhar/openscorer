@@ -186,6 +186,31 @@ describe("net run rate", () => {
     expect(B).toMatchObject({ overs_faced: 12, net_run_rate: -1.67 });
   });
 
+  it("counts a chase that rain ended by its own overs, for both sides (ICC 16.10.2)", async () => {
+    // A 148 in 20; B 62/3 after 9.2, where the par score was 65.
+    const ended = { dls_revision: { innings_number: 2, target_runs: 66, overs: 10, no_more_play: true } };
+    const chase = (runs: number) => ({ ...ended, innings_summary: [inn("A", 1, 148, 6, 120), inn("B", 2, runs, 3, 56, 66)] });
+    const lost = await tableAfter({ winning_team_id: "A", ...chase(62) });
+    // 65 and 62 off 9.33: over 10 whole overs the winners' rate would be a negative one.
+    expect(lost.A).toMatchObject({ points: 2, runs_scored: 65, overs_faced: 9.3, net_run_rate: 0.32 });
+    expect(lost.B).toMatchObject({ points: 0, runs_scored: 62, overs_faced: 9.3, net_run_rate: -0.32 });
+    const tied = await tableAfter({ result_type: "tie", winning_team_id: null, ...chase(65) });
+    for (const row of [tied.A, tied.B]) expect(row).toMatchObject({ points: 1, net_run_rate: 0 });
+  });
+
+  it("stays as it was for both after a match that was awarded: only its points count", async () => {
+    const played = { id: "P", tournament_id: "T", team1_id: "A", team2_id: "B", status: "completed", result_type: "win", winning_team_id: "B", overs_per_innings: 20, balls_per_over: 6, wickets_per_innings: 10, innings_summary: [inn("A", 1, 120, 6, 120), inn("B", 2, 121, 4, 90, 121)] };
+    const ds = new MemoryDataSource({ matches: [played] });
+    const table = () => Object.fromEntries(ds.all("tournament_standings").map((r) => [r.team_id, [r.matches_played, r.wins, r.losses, r.points, r.net_run_rate]]));
+    await recalculateTournamentStandings(ds, "T");
+    // 6 an over against 121 off 15.
+    expect(table()).toEqual({ A: [1, 0, 1, 0, -2.07], B: [1, 1, 0, 2, 2.07] });
+    // B did not turn up for the second one: no innings, no score.
+    await ds.insert("matches", [{ id: "N", tournament_id: "T", team1_id: "A", team2_id: "B", status: "abandoned", result_type: "win", winning_team_id: "A", innings_summary: [] }]);
+    await recalculateTournamentStandings(ds, "T");
+    expect(table()).toEqual({ A: [2, 1, 1, 2, -2.07], B: [2, 1, 1, 2, 2.07] });
+  });
+
   it("uses the target and overs set by hand", async () => {
     // A all out for 120 in 18 of 20; target set to 90 from 12; B 90/3 in 10.
     // 90/10 - 89/12 = 1.58 for the winners, either way it was stored.

@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   CalendarClock,
+  CalendarPlus,
   CloudRain,
   FileJson,
   Flag,
@@ -16,10 +17,12 @@ import {
   Tv,
   UserCog,
   UserPlus,
+  UserX,
 } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { ActionMenu } from "~/components/ds/action-menu";
 import { useAuth } from "~/lib/auth";
+import { googleEventLink } from "~/lib/calendar/ics";
 import {
   useCanDeleteMatchQuery,
   useCanProduceOverlayQuery,
@@ -27,6 +30,7 @@ import {
   useMatchClubChoices,
 } from "~/lib/hooks/useMatchQueries";
 import type { Match } from "~/lib/match-types";
+import { NO_SHOW } from "~/lib/no-show";
 import { reportTitle } from "~/lib/reports/words";
 import { DeleteMatchDialog } from "./delete-match-dialog";
 import { MatchClubDialog } from "./match-club-dialog";
@@ -39,6 +43,10 @@ const DlsCalculatorModal = dynamic(
 );
 const MatchScorersDialog = dynamic(
   () => import("./match-scorers-dialog").then((m) => m.MatchScorersDialog),
+  { ssr: false },
+);
+const NoShowDialog = dynamic(
+  () => import("./no-show-dialog").then((m) => m.NoShowDialog),
   { ssr: false },
 );
 
@@ -63,7 +71,8 @@ interface MatchMoreMenuProps {
   };
   /**
    * The full match: the DLS calculator's defaults (live matches), the
-   * ball-by-ball download (finished ones).
+   * ball-by-ball download (finished ones), the sides of one that a side did
+   * not turn up for.
    */
   dlsMatch?: Match;
   /** Whether the DLS calculator may set the target (scorers). */
@@ -77,10 +86,12 @@ const ENDED = new Set(["completed", "abandoned", "cancelled"]);
 
 /**
  * The match page's "More" menu: the tools few people need (streaming the
- * match, which leads on to the control room; inviting scorers until it ends;
+ * match, which leads on to the control room; a match to come in Google
+ * Calendar; inviting scorers until it ends;
  * the DLS calculator while live; a finished match's ball-by-ball data;
  * Report, for everybody) and, for its organisers (who may delete it),
- * Reschedule before the start and Delete match.
+ * Reschedule before the start and Delete match. Its scorers say here, before
+ * the start, that a side did not turn up.
  *
  * Once the match ends, Stream stays for its scorers and streamers only: a
  * stream outlasts the last ball (the result, sponsors), and this is the one
@@ -122,6 +133,7 @@ export function MatchMoreMenu({
   const [showDelete, setShowDelete] = useState(false);
   const [showReschedule, setShowReschedule] = useState(false);
   const canReschedule = canDelete === true && match.status === "scheduled";
+  const [showNoShow, setShowNoShow] = useState(false);
   const [showDls, setShowDls] = useState(false);
   const [showScorers, setShowScorers] = useState(false);
   const [showMistake, setShowMistake] = useState(false);
@@ -142,6 +154,10 @@ export function MatchMoreMenu({
   // A finished scorecard can be wrong: its scorers fix it (Balls → a
   // ball), anyone else is told whom to ask.
   const finished = match.status === "completed";
+  const event =
+    menuOpen && match.status === "scheduled"
+      ? googleEventLink(match, window.location.origin)
+      : null;
 
   return (
     <>
@@ -167,6 +183,13 @@ export function MatchMoreMenu({
                 label: "Stream this match",
                 icon: Tv,
                 href: `/matches/${match.id}/stream`,
+              },
+              event !== null && {
+                key: "calendar",
+                label: "Add to Google Calendar",
+                icon: CalendarPlus,
+                href: event,
+                external: true,
               },
               isAdmin === true &&
                 !ended && {
@@ -228,6 +251,15 @@ export function MatchMoreMenu({
                 icon: CalendarClock,
                 onSelect: () => setShowReschedule(true),
               },
+              // Once it has begun, the scoring page ends it.
+              Boolean(dlsMatch) &&
+                isAdmin === true &&
+                match.status === "scheduled" && {
+                  key: "no-show",
+                  label: NO_SHOW,
+                  icon: UserX,
+                  onSelect: () => setShowNoShow(true),
+                },
               {
                 key: "report",
                 label: reportTitle("match"),
@@ -290,6 +322,9 @@ export function MatchMoreMenu({
           loading={clubsLoading}
           onSaved={() => router.refresh()}
         />
+      )}
+      {dlsMatch && showNoShow && (
+        <NoShowDialog match={dlsMatch} onClose={() => setShowNoShow(false)} />
       )}
       {dls && showDls && (
         <DlsCalculatorModal

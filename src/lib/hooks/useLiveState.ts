@@ -669,12 +669,14 @@ export function applyLiveState(
     patched.play_break = live.play_break ?? null;
   }
   // A DLS revision of the innings in play (lists may not carry the field).
+  // Who set it, and that rain ended the chase, only the match says.
   if (
     live.dls_overs != null &&
     live.innings_number != null &&
     live.target_runs != null
   ) {
     patched.dls_revision = {
+      ...match.dls_revision,
       innings_number: live.innings_number,
       target_runs: live.target_runs,
       overs: live.dls_overs,

@@ -55,6 +55,7 @@ import {
 } from "~/lib/scoring-correction";
 
 export type { BallPlayersFix };
+import { parEnd, parScoreOf } from "~/lib/end-by-par";
 import type { MatchChange, PlannedChange } from "~/lib/match-changes";
 import { afterSave } from "../after-save";
 import type { DataSource } from "../datasource";
@@ -138,6 +139,7 @@ import {
 } from "../scoring/recompute";
 import {
   advanceAfterInnings,
+  endedByPar,
   expectedTarget,
   inningsLimits,
   isDecidingInnings,
@@ -838,7 +840,7 @@ const RESULT_FIELDS = [
  * - A finished match whose last innings changed (or its target) gets its
  *   result again; when that innings no longer ends by the rules (a target
  *   it no longer reaches, a wicket edited away) and did before, the match
- *   reopens as after an undo. One ended by hand stays ended.
+ *   reopens as after an undo. One ended by hand, or by rain, stays ended.
  *
  * The player records follow a completed innings' change.
  */
@@ -861,7 +863,9 @@ async function settleAfterEdit(
   }
   const stored = await readAll();
   let all = replaceInnings(stored, [after]);
-  const moved = movedChase(match, before, after, all, now);
+  const moved =
+    parAgain(t, match, after, all, now) ??
+    movedChase(match, before, after, all, now);
   if (moved) {
     t.patch("innings", moved.id, {
       target_runs: moved.target_runs,
@@ -926,6 +930,26 @@ function movedChase(
 }
 
 /**
+ * The chase rain ended, after a correction of it or of the first innings: the
+ * par score is that of the score as it is now, on the match too. Null when
+ * rain did not end it.
+ */
+function parAgain(
+  t: ScoringTx,
+  match: WithId<MatchesRow>,
+  after: InningsRow,
+  all: readonly WithId<InningsRow>[],
+  now: string,
+): WithId<InningsRow> | null {
+  const chase = all.find((i) => endedByPar(match, i));
+  if (!chase || after.innings_number > chase.innings_number) return null;
+  const end = parScoreOf(match, all);
+  if (!end) return null;
+  t.patch("matches", match.id, { dls_revision: end.revision });
+  return { ...chase, target_runs: end.revision.target_runs, updated_at: now };
+}
+
+/**
  * The chase whose target innings `inningsNumber` sets: the next innings of
  * a pair (a limited-overs match, a super over), or a two-innings match's
  * fourth innings for any innings before it. Null when it sets none.
@@ -958,7 +982,11 @@ async function settleResult(
   // by an innings is decided on all three).
   const counts = changed.includes(last.id) || isTwoInningsMatch(match);
   if (!lastBefore || !counts) return all;
-  if (inningsComplete(match, lastBefore) && !inningsComplete(match, last)) {
+  if (
+    !endedByPar(match, last) &&
+    inningsComplete(match, lastBefore) &&
+    !inningsComplete(match, last)
+  ) {
     t.patch("matches", match.id, reopenedMatchPatch(now));
     t.patch("innings", last.id, { is_completed: false, updated_at: now });
     return replaceInnings(all, [{ ...last, is_completed: false }]);
@@ -1730,6 +1758,10 @@ async function undoInTransaction(
     const remaining = bundle.balls.filter((b) => b.id !== last.id);
     const out = runRecompute(bundle, remaining, now);
     const targetAfter = writeRecompute(t, bundle, out, remaining, now);
+    if (endedByPar(match, current)) {
+      await settleAfterEdit(t, match, target, targetAfter, remaining, now);
+      return match;
+    }
     if (current.target_runs !== null && current.target_runs !== undefined) {
       t.patch("innings", current.id, {
         target_runs: Math.max(
@@ -1782,6 +1814,11 @@ async function undoInTransaction(
     out.inningsPatch.is_completed = false;
     // Back in play: a declaration that closed it no longer stands.
     if (target.declared) out.inningsPatch.declared = null;
+    // Nor does the par score rain ended it by: it has the target it had.
+    if (endedByPar(match, target)) {
+      t.patch("matches", matchId, { dls_revision: null });
+      out.inningsPatch.target_runs = expectedTarget(match, all, target);
+    }
   }
   // The innings holding the match's last ball is (or becomes) current, and
   // with it the holder of the seq counter.
@@ -2514,6 +2551,61 @@ export async function drawMatch(
       updated_at: now,
     });
     await syncMatchRecords(t, match.id, match, innings, now);
+    return match;
+  });
+  if (!tracked) return repeated(ctx, matchId);
+  const [before, overs] = tracked;
+
+  return finishWithState(ctx, matchId, before, overs);
+}
+
+// ---------------------------------------------------------------------------
+// end_by_par
+// ---------------------------------------------------------------------------
+
+/**
+ * Rain ended the chase for good: the par score of that moment (DLS) as its
+ * target, and the match over, in one. `par` and `ctx.basis` are what the
+ * scorer's screen said: the par is worked out again from the score as it is
+ * now, and with another one, or another score, nothing ends (`par_moved`).
+ */
+export async function endByPar(
+  ctx: ScoringContext,
+  matchId: string,
+  par: number,
+): Promise<ScoringState> {
+  await requireAdmin(ctx, matchId);
+  const now = new Date().toISOString();
+
+  const tracked = await runOnce(ctx, async (t) => {
+    const match = await t.doc<MatchesRow>("matches", matchId);
+    if (!match) throw new DbQueryError("match_not_found", "22000");
+    const { all, current } = await currentInningsOf(t, match);
+    await guardClientAction(t, { ...ctx, basis: null }, match, current);
+    // Sent again after its answer was lost, or by the other scorer too.
+    const ended = match.status === "completed" && match.dls_revision;
+    if (ended && ended.no_more_play && ended.target_runs === par + 1) {
+      throw new ActionAlreadyApplied();
+    }
+    const end = parEnd(match, all);
+    const score = scoreBasisOf(current);
+    if (!end || !current || !score) {
+      throw new DbQueryError("no_par_score", "22000");
+    }
+    if (end.par !== par || !ctx.basis || !sameScoreBasis(ctx.basis, score)) {
+      throw new DbQueryError("par_moved", "22000");
+    }
+    const chase = { ...current, target_runs: end.revision.target_runs };
+    t.patch("innings", chase.id, { target_runs: chase.target_runs });
+    t.patch("matches", matchId, { dls_revision: end.revision });
+    await applyAdvance(
+      t,
+      { ...match, dls_revision: end.revision },
+      chase,
+      replaceInnings(all, [chase]),
+      await teamNamesOf(t, match),
+      now,
+    );
     return match;
   });
   if (!tracked) return repeated(ctx, matchId);

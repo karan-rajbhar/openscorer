@@ -3,7 +3,7 @@
 import { allowanceRefusal } from "~/lib/allowance";
 import { revalidatePath } from "next/cache";
 import { createServerClient } from "~/lib/firebase/server";
-import type { InvitedScorer, InviteStatus } from "~/lib/firebase/rpc/access";
+import type { InvitedToMatch, InviteStatus } from "~/lib/firebase/rpc/access";
 import { invalidateMatchCache } from "~/lib/match-cache";
 import { friendlyError } from "~/app/matches/errors";
 
@@ -77,15 +77,40 @@ export async function revokeInvite(invitationId: string) {
   return { success: true };
 }
 
-/** Who was invited to score a match and has not signed in yet, for its scorers. */
-export async function getInvitedScorers(
+async function invitedTo(
+  rpc: "invited_scorers" | "invited_streamers",
   matchId: string,
-): Promise<{ data: InvitedScorer[] | null; error: string | null }> {
+): Promise<{ data: InvitedToMatch[] | null; error: string | null }> {
   const db = await createServerClient();
-  const { data, error } = await db.rpc<InvitedScorer[]>("invited_scorers", {
+  const { data, error } = await db.rpc<InvitedToMatch[]>(rpc, {
     p_match_id: matchId,
   });
   return { data, error: error ? friendlyError(error.message) : null };
+}
+
+async function takeBack(
+  rpc: "take_scorer_invite_back" | "take_streamer_invite_back",
+  invitationId: string,
+  matchId: string,
+): Promise<{ error: string | null }> {
+  const db = await createServerClient();
+  const { error } = await db.rpc(rpc, {
+    p_invitation_id: invitationId,
+    p_match_id: matchId,
+  });
+  if (error) return { error: friendlyError(error.message) };
+  revalidatePath("/invitations");
+  return { error: null };
+}
+
+/** Who was invited to score a match and has not signed in yet, for its scorers. */
+export async function getInvitedScorers(matchId: string) {
+  return invitedTo("invited_scorers", matchId);
+}
+
+/** The same of those who are to run the graphics of its stream. */
+export async function getInvitedStreamers(matchId: string) {
+  return invitedTo("invited_streamers", matchId);
 }
 
 /**
@@ -95,13 +120,14 @@ export async function getInvitedScorers(
 export async function takeScorerInviteBack(
   invitationId: string,
   matchId: string,
-): Promise<{ error: string | null }> {
-  const db = await createServerClient();
-  const { error } = await db.rpc("take_scorer_invite_back", {
-    p_invitation_id: invitationId,
-    p_match_id: matchId,
-  });
-  if (error) return { error: friendlyError(error.message) };
-  revalidatePath("/invitations");
-  return { error: null };
+) {
+  return takeBack("take_scorer_invite_back", invitationId, matchId);
+}
+
+/** The same for the graphics of its stream. */
+export async function takeStreamerInviteBack(
+  invitationId: string,
+  matchId: string,
+) {
+  return takeBack("take_streamer_invite_back", invitationId, matchId);
 }

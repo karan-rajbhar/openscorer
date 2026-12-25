@@ -1,17 +1,20 @@
 /**
  * A list of matches split the way fixture pages show them: live, upcoming,
  * results, and no result (abandoned or cancelled: they count in the points
- * table's NR column, so they stay listed with their reason).
+ * table's NR column, so they stay listed with their reason). One that was
+ * awarded is stored as abandoned too, but a side won it: a result.
  */
-export function matchGroupsOf<T extends { status: string | null }>(
-  matches: readonly T[],
-) {
+export function matchGroupsOf<
+  T extends { status: string | null; winning_team_id?: string | null },
+>(matches: readonly T[]) {
+  const awarded = (m: T) => m.status === "abandoned" && !!m.winning_team_id;
   return {
     live: matches.filter((m) => m.status === "live"),
     upcoming: matches.filter((m) => m.status === "scheduled"),
-    results: matches.filter((m) => m.status === "completed"),
+    results: matches.filter((m) => m.status === "completed" || awarded(m)),
     noResult: matches.filter(
-      (m) => m.status === "abandoned" || m.status === "cancelled",
+      (m) =>
+        (m.status === "abandoned" && !awarded(m)) || m.status === "cancelled",
     ),
   };
 }

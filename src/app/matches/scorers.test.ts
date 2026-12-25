@@ -15,11 +15,17 @@ import { ACCOUNT_USAGE, DAILY_LIMITS } from "~/lib/firebase/rpc/allowance";
 import { serverClientFor } from "~/lib/firebase/server-client";
 import {
   getInvitedScorers,
+  getInvitedStreamers,
   inviteToApp,
   takeScorerInviteBack,
+  takeStreamerInviteBack,
 } from "~/app/invitations/actions";
 import { addMatchScorer, removeMatchScorer, searchScorers } from "./mutations";
-import { addMatchStreamer, removeMatchStreamer } from "./streamers";
+import {
+  addMatchStreamer,
+  inviteMatchStreamer,
+  removeMatchStreamer,
+} from "./streamers";
 
 let ds: MemoryDataSource;
 
@@ -89,7 +95,13 @@ describe("finding a scorer by email", () => {
   });
 });
 
-describe("a scorer invited who is not here yet", () => {
+/** Asked to score, and asked to run the stream's graphics. */
+const KINDS = [
+  ["a scorer", "scorer_match_ids", getInvitedScorers, takeScorerInviteBack, inviteToApp],
+  ["a streamer", "streamer_match_ids", getInvitedStreamers, takeStreamerInviteBack, inviteMatchStreamer],
+] as const;
+
+describe.each(KINDS)("%s invited who is not here yet", (_, list, getInvited, takeBack) => {
   beforeEach(async () => {
     await ds.insert("invitations", [
       {
@@ -97,7 +109,7 @@ describe("a scorer invited who is not here yet", () => {
         email: "new@mail.example",
         invited_by: "maker",
         status: "pending",
-        scorer_match_ids: ["m1"],
+        [list]: ["m1"],
         created_at: "2026-03-01T10:00:00.000Z",
       },
     ]);
@@ -105,20 +117,20 @@ describe("a scorer invited who is not here yet", () => {
 
   it("is told to the match's scorers, who may take the invite back", async () => {
     signIn("bala");
-    expect((await getInvitedScorers("m1")).data).toMatchObject([
+    expect((await getInvited("m1")).data).toMatchObject([
       { id: "i1", email: "new@mail.example" },
     ]);
-    expect(await takeScorerInviteBack("i1", "m1")).toEqual({ error: null });
-    expect(await getInvitedScorers("m1")).toEqual({ data: [], error: null });
+    expect(await takeBack("i1", "m1")).toEqual({ error: null });
+    expect(await getInvited("m1")).toEqual({ data: [], error: null });
   });
 
   it("is nobody else's business", async () => {
     signIn("outsider");
     const refusal = "You do not have permission to score this match.";
-    expect(await getInvitedScorers("m1")).toEqual({ data: null, error: refusal });
-    expect(await takeScorerInviteBack("i1", "m1")).toEqual({ error: refusal });
+    expect(await getInvited("m1")).toEqual({ data: null, error: refusal });
+    expect(await takeBack("i1", "m1")).toEqual({ error: refusal });
     // Not a match of theirs, whatever they send.
-    expect((await takeScorerInviteBack("i1", "m2")).error).toBe(refusal);
+    expect((await takeBack("i1", "m2")).error).toBe(refusal);
     expect((await ds.getById("invitations", "i1"))?.status).toBe("pending");
   });
 });
@@ -177,32 +189,34 @@ describe("two changes to a match's scorers at once", () => {
     expect(await scorers()).toEqual(["maker"]);
   });
 
-  it.each([
-    ["one that holds more", ["m3"], "pending"],
-    ["one that ends with it", [], "revoked"],
-  ])("does not bring back a match taken out of an invite while another is added: %s", async (_which, left, status) => {
+  it.each(
+    KINDS.flatMap((kind) => [
+      ["one that holds more", ["m3"], "pending", ...kind] as const,
+      ["one that ends with it", [], "revoked", ...kind] as const,
+    ]),
+  )("does not bring back a match taken out of an invite while another is added: %s (%s, %s, %s)", async (_which, left, status, _kind, list, getInvited, _takeBack, inviteTo) => {
     await ds.insert("matches", [{ id: "m2", created_by: "maker" }]);
     await ds.insert("invitations", [
       {
         id: "i1",
         email: "new@mail.example",
         status: "pending",
-        scorer_match_ids: ["m1", ...left],
+        [list]: ["m1", ...left],
       },
     ]);
-    // As `takeScorerInviteBack` leaves it.
+    // As taking it back leaves it.
     meanwhile(
       1,
       () => {
-        void ds.update("invitations", "i1", { scorer_match_ids: left, status });
+        void ds.update("invitations", "i1", { [list]: left, status });
       },
       "invitations",
     );
-    const answer = await inviteToApp("new@mail.example", "m2");
+    const answer = await inviteTo("new@mail.example", "m2");
     expect(answer).toMatchObject({ shareEmail: "new@mail.example" });
     vi.restoreAllMocks();
-    expect((await getInvitedScorers("m1")).data).toEqual([]);
-    expect((await getInvitedScorers("m2")).data).toHaveLength(1);
+    expect((await getInvited("m1")).data).toEqual([]);
+    expect((await getInvited("m2")).data).toHaveLength(1);
   });
 
   it("holds for the match's streamers too", async () => {

@@ -94,7 +94,7 @@ const FlatList = <Item,>({ ref, data, keyExtractor, renderItem, ...of }: ListOf<
 const Screen = ({ options }: { options: { title: string; headerRight?: () => ReactNode } }) => <header>{options.title} {options.headerRight?.()}</header>;
 
 const PARTS: Record<string, unknown> = {
-  View: Box, ScrollView: Box, T: Box, Card: Box, List: Box, Screen: Box, Swell: Box, FlatList,
+  View: Box, ScrollView: Box, T: Box, P: Box, Card: Box, List: Box, Screen: Box, Swell: Box, PictureView: Box, FlatList,
   Dock: ({ children }: Of) => <Box testID="dock">{children}</Box>,
   Press, Button, IconButton: Button, Row, Sheet, Field, Choices,
   SearchField: ({ value, onChange }: { value: string; onChange: (text: string) => void }) => <Field testID="search" value={value} onChangeText={onChange} />,

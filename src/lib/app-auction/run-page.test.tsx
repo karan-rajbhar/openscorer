@@ -20,7 +20,7 @@ const APP = "../../../mobile";
 for (const file of [
   ...["react-native", "react-native-safe-area-context", "expo-router", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`),
   ...["avatar", "button", "card", "chip", "choices", "dock", "field", "figures", "go", "keyboard-room", "list", "load-state", "press", "screen", "sheet", "states", "text", "theme"].map((name) => `@/ui/${name}`),
-  ...["bridge/haptics", "bridge/toast", "data/in-front", "data/list-query", "data/matches", "data/tournament", "files/file-list", "links/site-page", "scoring/board-motion", "tournaments/send"].map((name) => `@/${name}`),
+  ...["bridge/haptics", "bridge/toast", "data/in-front", "data/list-query", "data/matches", "data/tournament", "files/file-list", "links/site-page", "matches/score-picture", "scoring/board-motion", "share/picture-view", "tournaments/send"].map((name) => `@/${name}`),
   `${APP}/src/data/tournament`, `${APP}/src/auction/server-clock`, "@tanstack/react-query",
   "~/app/tournaments/auction-actions", "~/lib/auth", "~/lib/firebase/client", "~/lib/hooks/useKeepConnectionWarm", "~/lib/hooks/useWakeLock",
 ]) vi.doMock(file, () => parts);
@@ -343,6 +343,52 @@ describe("\"Start over\" on the website while a tap is on its way", () => {
     expect(p.says("price")).toContain("200");
     expect(back.held).toBe(false);
     expect(p.says("said")).toBe("");
+  });
+});
+
+describe("the last sale as a picture for the group", () => {
+  const sale: AuctionAction[] = [start, next("p1"), bid("lions", 200), { type: "sell" }];
+
+  it("is offered beside what is said of it, and goes when somebody else takes it back", async () => {
+    const p = await phone({}, sale);
+    expect(p.says("last")).toBe("Player p1 went to Lions for 200 pts");
+    p.tap("share-sale");
+    expect(p.says("sheet")).toMatch(/SOLDPlayer p1.*to Lions.*200 pts/);
+    await p.other({ type: "undo" });
+    expect([p.says("sheet"), p.says("share-sale")]).toEqual([null, null]);
+    expect(p.out).toEqual([]);
+  });
+
+  it("stays while somebody else brings up the next one", async () => {
+    const p = await phone({}, sale);
+    p.tap("share-sale");
+    await p.other(next("p2"));
+    expect(p.all()).toContain("Who bids 200 pts?");
+    expect(p.says("sheet")).toMatch(/SOLDPlayer p1/);
+  });
+
+  it.each<[string, AuctionAction[]]>([
+    ["went unsold", [start, next("p1"), { type: "unsold" }]],
+    ["was put in a team without a bid", [start, { type: "assign", player_id: "p1", team_id: "lions", price: 0 }]],
+  ])("is not offered of a player who %s", async (_, done) => {
+    const p = await phone({}, done);
+    expect(p.says("last")).toContain("Player p1");
+    expect(p.says("share-sale")).toBeNull();
+  });
+});
+
+describe("the squads as a picture", () => {
+  it("are there once it is over, each player with what they cost", async () => {
+    const p = await phone({}, [start, next("p1"), bid("lions", 200), { type: "sell" }]);
+    expect(p.says("squads-picture")).toBeNull();
+    await p.other({ type: "assign", player_id: "p2", team_id: "lions", price: 0 });
+    await p.other({ type: "finish" });
+    await p.pass(1_000);
+    p.tap("squads-picture");
+    expect(p.says("sheet")).toContain("Harvest CupAuction squads · 4 teams · 2 players");
+    expect(p.says("sheet")).toContain("LionsPlayer p1200Player p2PlacedSpent200 pts");
+    p.tap("pull-down");
+    expect(p.says("sheet")).toBeNull();
   });
 });
 

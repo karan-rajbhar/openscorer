@@ -34,6 +34,7 @@ it("says how a match ended, and who goes through where nobody won", async () => 
         match("tied", { status: "completed", result_description: "Match tied", through: { team_ids: ["b"], cup: false } }),
         match("won", { status: "completed", result_description: "Bay Crows won by 16 runs", winning_team_id: "a" }),
         match("on", { status: "live", result_description: null }),
+        match("given", { status: "abandoned", result_type: "win", result_description: "Match awarded to Bay Crows: A side did not turn up", winning_team_id: "a" }),
       ],
       clubs: [],
       teams: [],
@@ -49,4 +50,5 @@ it("says how a match ended, and who goes through where nobody won", async () => 
   expect(text("tied")).toContain("Match tied. Mill Owls go through");
   expect(text("won")).toContain("Bay Crows won by 16 runs");
   expect(text("on")).toContain("Date to be confirmed");
+  expect(text("given")).toContain("Awarded");
 });

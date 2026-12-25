@@ -13,7 +13,7 @@ export function Figures({ title, rows, big = false }: { title?: string; rows: re
         {rows.map(([label, value]) => (
           <View key={label} style={{ width: big ? "25%" : "33.33%" }} accessible accessibilityLabel={`${label}: ${value}`}>
             <T v={big ? "heading" : "strong"} figures numberOfLines={1} adjustsFontSizeToFit>{value}</T>
-            <T v="tiny" c="muted" numberOfLines={1}>{label}</T>
+            <T v="tiny" c="muted" numberOfLines={2}>{label}</T>
           </View>
         ))}
       </View>

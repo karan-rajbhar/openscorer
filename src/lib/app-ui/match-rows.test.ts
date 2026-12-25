@@ -86,6 +86,7 @@ describe("the end of a match's row", () => {
     expect(done("Coastal Kings won, the others did not come")).toEqual(["Won"]);
     expect(done(null)).toEqual(["Finished"]);
     expect(words({ status: "abandoned" })).toEqual(["Abandoned"]);
+    expect(words({ status: "abandoned", result_type: "win", winning_team_id: "t2", result_description: "Match awarded to Coastal Kings: A side did not turn up" })).toEqual(["Awarded"]);
   });
 });
 

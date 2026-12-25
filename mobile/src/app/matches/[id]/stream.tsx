@@ -13,23 +13,24 @@ import { OnStream, OnStreamBone, OwnWords, WORDS } from "@/streams/on-stream";
 import { Looks, StreamSettings } from "@/streams/settings";
 import { STREAMERS, Streamers } from "@/streams/streamers";
 import { useDesk } from "@/streams/use-desk";
+import { useRuns } from "@/streams/use-runs";
 import { Button } from "@/ui/button";
 import { Detail } from "@/ui/detail";
 import { go } from "@/ui/go";
 import { List, Row, SectionTitle } from "@/ui/list";
-import { loadState } from "@/ui/load-state";
 import { Sheet } from "@/ui/sheet";
 import { Bone, CouldNotLoad } from "@/ui/states";
 import { T } from "@/ui/text";
 import { useAuth } from "~/lib/auth";
-import { useCanProduceOverlayQuery, useMatchAdminQuery, useMatchDetailQuery } from "~/lib/hooks/useMatchQueries";
+import { useMatchDetailQuery } from "~/lib/hooks/useMatchQueries";
 import type { Match } from "~/lib/match-types";
 import { overlayPath } from "~/lib/overlay/channel-link";
 
 /** Streaming a match: the link that lays its score over a video, how to add it, and for who may what else the stream shows. */
 export default function StreamPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return <Detail<Match> query={useMatchDetailQuery(id)} what="match" icon={CircleAlert}>{(match) => <Stream match={match} />}</Detail>;
+  // No ball changes what is here, and it lies under the remote for a whole match: not read again after each.
+  return <Detail<Match> query={useMatchDetailQuery(id, { refetchOnChange: false })} what="match" icon={CircleAlert}>{(match) => <Stream match={match} />}</Detail>;
 }
 
 const SHEETS = {
@@ -47,11 +48,7 @@ function Stream({ match }: { match: Match }) {
   const { user, loading } = useAuth();
   const link = `${SITE_URL}${overlayPath(match.id)}`;
   const code = useLinkCode(link);
-  const scorer = useMatchAdminQuery(match.id, user?.id);
-  const streamer = useCanProduceOverlayQuery(match.id, user?.id, scorer.data === false);
-  const asked = scorer.data === false ? streamer : scorer;
-  const may = asked.data === true;
-  const state = user ? loadState(asked) : loading ? "loading" : "ready";
+  const { scores, may, asked, state } = useRuns(match.id);
   const desk = useDesk(match.id);
   const [view, setView] = useState<keyof typeof SHEETS>("phone");
   const [open, setOpen] = useState(false);
@@ -74,7 +71,7 @@ function Stream({ match }: { match: Match }) {
       </List>
       {state === "loading" ? <><Bone height={76} /><Bone height={52} /><Bone height={150} /></>
         : state === "failed" ? <CouldNotLoad what="the rest of this page" error={asked.error} onRetry={() => void asked.refetch()} />
-        : may ? <StreamSettings matchId={match.id} desk={desk} scores={scorer.data === true} onOpen={show} />
+        : may ? <StreamSettings matchId={match.id} desk={desk} scores={scores} onOpen={show} />
         : <T c="muted">How it looks is chosen here too, by who scores the match or runs its graphics.</T>}
       {!user && !loading ? <Button wide look="outline" label="Sign in" onPress={() => go("/sign-in")} /> : null}
       <Sheet open={open} onClose={close} {...SHEETS[view]} tall={view === "people"} footer={view === "phone" || view === "laptop" ? <GiveLink link={link} /> : undefined}>

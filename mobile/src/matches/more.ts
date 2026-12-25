@@ -4,13 +4,14 @@ import { inningsBalls, rankPlayersByImpact } from "~/lib/cricket";
 import type { ClubSide } from "~/lib/firebase/types";
 import { localDateTimeToIso, toLocalDateTimeInput } from "~/lib/local-datetime";
 import type { Match } from "~/lib/match-types";
+import { NO_SHOW } from "~/lib/no-show";
 import { reportTitle } from "~/lib/reports/words";
 import { matchReport } from "../files/app-files";
 import { bpoOf, isLive } from "./match-words";
 import { hasPlayed, REPLACE } from "./replace";
 
 /** What "⋯" on a match's page leads on to: each is a step inside the same sheet. `report`: its scorecard as a file; `flag`: that it should not be here. */
-export const STEPS = ["report", "wrong", "flag", "when", "club", "delete"] as const;
+export const STEPS = ["report", "wrong", "flag", "when", "noShow", "club", "delete"] as const;
 export type Step = (typeof STEPS)[number];
 
 /** A step's name, on its row and above what it shows. */
@@ -20,6 +21,7 @@ export function stepName(step: Step, match: Match): string {
     case "wrong": return "Something wrong?";
     case "flag": return reportTitle("match");
     case "when": return "Day, time, ground or umpires";
+    case "noShow": return NO_SHOW;
     case "club": return match.club_id ? "Change its club" : "Add it to a club";
     case "delete": return "Delete the match";
   }
@@ -46,6 +48,8 @@ export function moreOf(match: Match, { scorer, streamer, organiser, club }: Righ
   const change: MoreItem[] = [];
   if (scorer && !isOver(match)) change.push({ key: "scorers", title: "Scorers", note: "Who may score this match" });
   if (organiser && match.status === "scheduled") change.push(step("when"));
+  // Once it has begun, the scoring page ends it.
+  if (scorer && match.status === "scheduled") change.push(step("noShow"));
   if (club) change.push(step("club"));
   if (organiser) change.push(step("delete"));
   return [read, change].filter((group) => group.length > 0);

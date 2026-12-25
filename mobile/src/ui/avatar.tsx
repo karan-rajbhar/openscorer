@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import { useState } from "react";
+import { createContext, useContext, useId, useLayoutEffect, useState } from "react";
 import { Image as PlainImage, View, type ImageStyle, type ViewStyle } from "react-native";
 import { SITE_URL } from "@/bridge/env";
 import { crestLetters } from "~/lib/crest-letters";
@@ -62,6 +62,10 @@ function Picture({ name, short, url, size, round }: FaceProps) {
   );
 }
 
+/** Told of each photo of a picture that is on its way; what it gives back is called once that is here, or will not come. */
+const Coming = createContext<((photo: string) => () => void) | null>(null);
+export const PhotosComing = Coming.Provider;
+
 /**
  * The same, inside a view that is made a picture itself: `expo-image` keeps
  * its pictures in the graphics memory of an Android phone, and a view with
@@ -69,12 +73,16 @@ function Picture({ name, short, url, size, round }: FaceProps) {
  */
 export function PictureFace({ name, short, url, size, round }: FaceProps) {
   const face = useFace({ url, size, round });
-  const [missing, setMissing] = useState(false);
+  const [photo, setPhoto] = useState<"coming" | "here" | "missing">("coming");
+  const id = useId();
+  const tell = useContext(Coming);
+  const coming = Boolean(url) && photo === "coming";
+  useLayoutEffect(() => (coming ? tell?.(id) : undefined), [coming, tell, id]);
   return (
     <View style={face.box}>
       {face.letters ? <Letters still name={name} short={short} size={size} round={round} /> : null}
-      {url && !missing ? (
-        <PlainImage source={storedPicture(url, size)} fadeDuration={0} resizeMode={round ? "cover" : "contain"} onLoad={face.onLoad} onError={() => setMissing(true)} style={face.image} />
+      {url && photo !== "missing" ? (
+        <PlainImage source={storedPicture(url, size)} fadeDuration={0} resizeMode={round ? "cover" : "contain"} onLoad={() => { setPhoto("here"); face.onLoad?.(); }} onError={() => setPhoto("missing")} style={face.image} />
       ) : null}
     </View>
   );

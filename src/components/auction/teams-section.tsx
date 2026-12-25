@@ -429,9 +429,14 @@ export function TeamsSection({
                   />
                 }
                 title={team.name}
-                // Short enough to stay whole beside the button; the exact
-                // purse is on the board and the auctioneer's screen.
-                subtitle={`${playersText(standing.count)} · ${formatAmount(standing.left, auction.rules, { compact: true })} left`}
+                // Short enough to stay whole beside the button, on two lines
+                // on a small phone; the exact purse is on the board and the
+                // auctioneer's screen.
+                subtitle={
+                  <span className="block whitespace-normal">
+                    {`${playersText(standing.count)} · ${formatAmount(standing.left, auction.rules, { compact: true })} left`}
+                  </span>
+                }
                 trailing={
                   ownersOn && auction.status !== "finished" ? (
                     <Button

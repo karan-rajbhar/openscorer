@@ -4,6 +4,7 @@ import {
   calendarFileName,
   estimatedMinutes,
   foldLine,
+  googleEventLink,
   icsDateTime,
   icsText,
   matchEventLines,
@@ -128,6 +129,24 @@ describe("matchEventLines", () => {
     );
   });
 
+  it("says of one given to a side who got it, and that nobody need come", () => {
+    const lines = matchEventLines(
+      {
+        ...fixture,
+        status: "abandoned",
+        result_description: "Match awarded to Strikers: A side did not turn up",
+        winning_team_id: "t1",
+        team1_snapshot: { id: "t1", name: "Strikers" },
+        team2_snapshot: { id: "t2", name: "Warriors" },
+      },
+      ORIGIN,
+      NOW,
+    )!;
+    expect(lines).toContain("STATUS:CANCELLED");
+    expect(lines.find((l) => l.startsWith("SUMMARY:"))).toMatch(/^SUMMARY:Awarded: /);
+    expect(lines.find((l) => l.startsWith("DESCRIPTION:"))).toContain("Match awarded to Strikers: A side did not turn up");
+  });
+
   it("names the teams when the match has no title", () => {
     const lines = matchEventLines(
       {
@@ -182,5 +201,24 @@ describe("calendarFileName", () => {
       "metropolitan-strikers-2024.ics",
     );
     expect(calendarFileName("***")).toBe("fixtures.ics");
+  });
+});
+
+describe("googleEventLink", () => {
+  it("is the one match as an event: when, where, and its page", () => {
+    const link = new URL(googleEventLink(fixture, ORIGIN)!);
+    // (Only "render" opens a new event on Android: "eventedit" opens the app and stops there.)
+    expect(link.origin + link.pathname).toBe("https://calendar.google.com/calendar/render");
+    expect(Object.fromEntries(link.searchParams)).toEqual({
+      action: "TEMPLATE",
+      text: "Strikers vs Warriors, Final; day 1",
+      dates: "20240810T140000Z/20240810T171000Z",
+      details: `T20 · 20 overs\n${ORIGIN}/matches/m1`,
+      location: "Central Park, Ground 2",
+    });
+  });
+
+  it("is none for a match without a day", () => {
+    expect(googleEventLink({ ...fixture, scheduled_at: null }, ORIGIN)).toBeNull();
   });
 });

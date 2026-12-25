@@ -21,7 +21,6 @@ import {
   BROADCAST_VIEW_OPTIONS,
   broadcastViewAvailable,
 } from "~/components/overlay/broadcast-suite-overlay";
-import { strapAvailable } from "~/components/overlay/lower-third-straps";
 import { ballsPerOverOf, oversText } from "~/components/overlay/overlay-kit";
 import { useStageMatch } from "~/components/overlay/overlay-data";
 import { OverlayPreview } from "~/components/overlay/overlay-preview";
@@ -29,7 +28,6 @@ import {
   OVERLAY_THEMES,
   resolveOverlayTheme,
 } from "~/components/overlay/overlay-themes";
-import { presentationCardUnavailable } from "~/components/overlay/presentation-cards";
 import type {
   ActiveLowerThirdStrap,
   BroadcastViewId,
@@ -53,7 +51,14 @@ import {
   sponsorsFromLines,
   type HoldMode,
 } from "~/lib/overlay-state";
-import { LAYOUTS, NOTICES } from "~/lib/overlay/desk";
+import {
+  CARDS,
+  LAYOUTS,
+  NOTICES,
+  presentationCardUnavailable,
+  STRAPS,
+} from "~/lib/overlay/desk";
+import { strapAvailable } from "~/lib/overlay/strap-text";
 import { getOverlaySnapshots } from "~/app/overlay/snapshot-actions";
 import { cn } from "~/lib/utils";
 import { ChannelPicker } from "~/components/streaming/channel-picker";
@@ -79,56 +84,6 @@ const EVENT_CARDS: Array<{ type: StingType; label: string; key: string }> = [
   { type: "wicket", label: "Wicket", key: "W" },
   { type: "milestone", label: "Fifty / hundred", key: "M" },
   { type: "free_hit", label: "Free hit", key: "F" },
-];
-
-const STRAPS: Array<{
-  type: ActiveLowerThirdStrap["type"];
-  label: string;
-  hint: string;
-  key: string;
-}> = [
-  {
-    type: "batsman",
-    label: "Striker",
-    hint: "Runs, balls, strike rate",
-    key: "B",
-  },
-  { type: "bowler", label: "Bowler", hint: "Wickets, runs, economy", key: "O" },
-  {
-    type: "partnership",
-    label: "Partnership",
-    hint: "The stand so far",
-    key: "P",
-  },
-  { type: "target", label: "Chase", hint: "Runs needed from balls", key: "T" },
-  {
-    type: "last_wicket",
-    label: "Last wicket",
-    hint: "Who went, how, for what",
-    key: "L",
-  },
-  {
-    type: "win_predictor",
-    label: "Win predictor",
-    hint: "An estimate, labelled as one",
-    key: "E",
-  },
-  {
-    type: "commentary",
-    label: "Commentary",
-    hint: "The scorer's note on the last ball",
-    key: "C",
-  },
-  { type: "powerplay", label: "Powerplay", hint: "While it is on", key: "Y" },
-];
-
-const CARDS: Array<{ id: PresentationCardType; label: string }> = [
-  { id: "toss", label: "Toss" },
-  { id: "playing_xi", label: "Playing XI" },
-  { id: "scorecard", label: "Scorecard" },
-  { id: "partnership", label: "Partnership" },
-  { id: "over_summary", label: "This over" },
-  { id: "result", label: "Result" },
 ];
 
 /** The graphics-suite views by what they show. */

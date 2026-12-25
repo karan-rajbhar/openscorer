@@ -148,6 +148,7 @@ export const abandonInput = z.object({
   ),
   winningTeamId: id("Choose the side the match is awarded to").nullish(),
   notes: cleared(text("the notes", 2000)),
+  beforeStart: optional(yesNo("the start")),
 } satisfies Fields<AbandonParams>, NOTHING_SENT);
 
 export const playActionInput: z.ZodType<PlayAction> = z.enum(

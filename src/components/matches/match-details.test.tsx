@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MatchDetails } from "./match-details";
-import { makeMatch } from "~/test/factories";
+import { makeInnings, makeMatch } from "~/test/factories";
 
 describe("MatchDetails", () => {
   it("lists format, overs, venue and toss", () => {
@@ -73,6 +73,15 @@ describe("MatchDetails", () => {
     );
     expect(screen.getByText("Revised target")).toBeInTheDocument();
     expect(screen.queryByText(/DLS/)).toBeNull();
+  });
+
+  it("has the par score of a match that rain ended, not a target nobody chased", () => {
+    const revision = { innings_number: 2, target_runs: 66, overs: 10, by_hand: false, no_more_play: true };
+    const chase = makeInnings({ innings_number: 2, team_id: "t2", total_balls: 56 });
+    render(<MatchDetails match={makeMatch({ status: "completed", dls_revision: revision, innings: [chase] })} />);
+    expect(screen.getByText("Par score (DLS)")).toBeInTheDocument();
+    expect(screen.getByText("65 after 9.2 overs")).toBeInTheDocument();
+    expect(screen.queryByText(/Revised target/)).toBeNull();
   });
 
   it("never shows the database id", () => {

@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { Gavel } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { play } from "@/bridge/haptics";
@@ -36,6 +36,7 @@ import { PlayerSheet } from "./player-sheet";
 import { PlayerUp } from "./player-up";
 import { FoldHead, PlayerRow } from "./pool";
 import { ResultFiles } from "./result-files";
+import { useShareSale } from "./sale-picture";
 import { copiedSaid } from "./sheet-words";
 import { Squads } from "./squads";
 import { useBids } from "./use-bids";
@@ -56,6 +57,7 @@ export function Board({ now }: { now: LiveAuction }) {
   const wishes = mine.length > 0 && status !== "finished";
   const wanted = wishes ? shortlist.players : NOBODY;
   const bids = useBids(now, { list: wanted, up: useTimeUp(now), play });
+  const share = useShareSale(now);
 
   const [folds, setFolds] = useState(() => foldsAtFirst(status));
   const [query, setQuery] = useState("");
@@ -95,7 +97,7 @@ export function Board({ now }: { now: LiveAuction }) {
         />
       );
     }
-    return <View style={{ gap: 10, paddingBottom: 12 }}><Shown part={item.part} now={now} list={wanted} onPlayer={show} /></View>;
+    return <View style={{ gap: 10, paddingBottom: 12 }}><Shown part={item.part} now={now} list={wanted} share={share.button} onPlayer={show} /></View>;
   };
 
   return (
@@ -123,6 +125,7 @@ export function Board({ now }: { now: LiveAuction }) {
         star={wishes && open && free ? { on: wanted.has(open.player.id), toggle: () => shortlist.toggle(open.player.id) } : null}
         footer={bids ? <BidFoot now={now} bids={bids} /> : undefined}
       />
+      {share.sheet}
     </View>
   );
 }
@@ -132,10 +135,12 @@ interface ShownOf {
   now: LiveAuction;
   /** Whom an owner wants. */
   list: ReadonlySet<string>;
+  /** Sends the last sale to their group. */
+  share: ReactNode;
   onPlayer: (player: PoolPlayer | null) => void;
 }
 
-function Shown({ part, now, list, onPlayer }: ShownOf) {
+function Shown({ part, now, list, share, onPlayer }: ShownOf) {
   const scale = useScale();
   const { auction: { rules }, live, sum, status, mine } = now;
   switch (part) {
@@ -155,7 +160,7 @@ function Shown({ part, now, list, onPlayer }: ShownOf) {
     case "yours": return <Yours now={now} />;
     case "run": return <ToRun now={now} />;
     case "sign_in": return <AskOwner />;
-    case "up": return <Up now={now} list={list} onPlayer={onPlayer} />;
+    case "up": return <Up now={now} list={list} share={share} onPlayer={onPlayer} />;
     case "fill": return <Fill now={now} />;
     case "squads": return (
       <>
@@ -247,7 +252,7 @@ function Fill({ now }: { now: LiveAuction }) {
  * Who is up and how it stands, or what became of the last one. As tall as it
  * ever was: players come and go, and nothing below moves under a finger.
  */
-function Up({ now, list, onPlayer }: Omit<ShownOf, "part">) {
+function Up({ now, list, share, onPlayer }: Omit<ShownOf, "part">) {
   const [tall, setTall] = useState(0);
   const { auction, live, sum, mine } = now;
   const lot = live?.lot ?? null;
@@ -266,7 +271,12 @@ function Up({ now, list, onPlayer }: Omit<ShownOf, "part">) {
             <Recent lot={lot} now={now} />
           </Card>
         </>
-      ) : <Ended now={now} said={stands} next={comingSaid(now, list)} onPlayer={onPlayer} />}
+      ) : (
+        <>
+          <Ended now={now} said={stands} next={comingSaid(now, list)} onPlayer={onPlayer} />
+          {share}
+        </>
+      )}
     </View>
   );
 }

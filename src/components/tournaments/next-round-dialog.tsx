@@ -413,12 +413,13 @@ export function NextRoundDialog({
                     {preview.matches.map((m, i) => (
                       <li
                         key={`${m.label}-${i}`}
-                        className="flex items-baseline gap-3 py-2 text-sm"
+                        // On a phone the two names have the line to themselves.
+                        className="py-2 text-sm sm:flex sm:items-baseline sm:gap-3"
                       >
-                        <span className="w-28 shrink-0 text-muted-foreground">
+                        <span className="block text-muted-foreground sm:w-28 sm:shrink-0">
                           {m.label}
                         </span>
-                        <span className="min-w-0 truncate text-foreground">
+                        <span className="min-w-0 text-foreground wrap-anywhere">
                           {m.home} vs {m.away}
                         </span>
                       </li>

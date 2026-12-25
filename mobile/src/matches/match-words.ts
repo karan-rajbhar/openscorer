@@ -30,6 +30,9 @@ export const squadNote = ({ role_in_team: role, jersey_number: shirt }: Pick<Tea
 export const isQuiet = (m: Match, { team, innings }: MatchSide) =>
   isLive(m) ? !innings || innings.is_completed : Boolean(m.winning_team_id) && m.winning_team_id !== team.id;
 
+/** Wide enough for most: a letter of `strong` is 16 high, and about half as wide. */
+export const LETTER = 9.6;
+
 /** How many letters wide a name is on two lines, broken where that is least. */
 export function onTwoLines(name: string): number {
   const words = name.split(" ");

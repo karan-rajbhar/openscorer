@@ -29,7 +29,7 @@ const APP = "../../../mobile";
 for (const file of [
   ...["react-native", "react-native-safe-area-context", "expo-router", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`),
   ...["avatar", "button", "card", "chip", "field", "figures", "go", "keyboard-room", "list", "press", "screen", "sheet", "states", "text", "theme"].map((name) => `@/ui/${name}`),
-  ...["bridge/haptics", "bridge/toast", "data/list-query", "data/tournament", "files/file-list", "scoring/board-motion", "tournaments/send"].map((name) => `@/${name}`),
+  ...["bridge/haptics", "bridge/toast", "data/list-query", "data/tournament", "files/file-list", "matches/score-picture", "scoring/board-motion", "share/picture-view", "tournaments/send"].map((name) => `@/${name}`),
   ...["src/data/tournament", "src/auction/server-clock", "src/matches/line"].map((name) => `${APP}/${name}`),
   "@tanstack/react-query", "~/app/tournaments/auction-actions", "~/app/tournaments/viewer", "~/lib/auth", "~/lib/firebase/client", "~/lib/hooks/useKeepConnectionWarm", "~/lib/hooks/useMatchQueries", "~/lib/hooks/useWakeLock", "~/lib/offline-queue",
 ]) vi.doMock(file, () => parts);

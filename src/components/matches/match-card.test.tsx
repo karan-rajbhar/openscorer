@@ -149,6 +149,31 @@ describe("MatchCard scoring actions", () => {
     ).toBeInTheDocument();
   });
 
+  it("says who a match was awarded to, and of nobody that they are yet to bat", () => {
+    renderCard(
+      <MatchCard
+        match={makeMatch({
+          status: "abandoned",
+          result_type: "win",
+          winning_team_id: "t2",
+          result_description:
+            "Match awarded to Coastal Kings: A side did not turn up",
+        })}
+      />,
+    );
+    const card = screen.getByRole("link");
+    expect(card).toHaveTextContent(
+      "Match awarded to Coastal Kings: A side did not turn up",
+    );
+    expect(card).toHaveAccessibleDescription(
+      "Royal Tigers versus Coastal Kings, awarded. Match awarded to Coastal Kings: A side did not turn up",
+    );
+    expect(card).not.toHaveTextContent(/yet to bat/i);
+    // The side that lost is the quiet one, as after a match that was played.
+    expect(screen.getByText("Royal Tigers")).toHaveClass("text-muted-foreground");
+    expect(screen.getByText("Coastal Kings")).toHaveClass("text-foreground");
+  });
+
   it("shows an upcoming match as a fixture with its start time", () => {
     // Before the start time: an upcoming fixture.
     vi.useFakeTimers({ toFake: ["Date"] });

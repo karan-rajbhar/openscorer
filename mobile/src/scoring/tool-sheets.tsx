@@ -6,22 +6,21 @@ import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { go } from "@/ui/go";
 import { useLockScreenSwitch } from "@/live/use-lock-screen";
-import { oversSaid } from "@/matches/match-words";
 import { REPLACE, replacePath } from "@/matches/replace";
 import { List, Row, SwitchRow } from "@/ui/list";
 import { Sheet } from "@/ui/sheet";
 import { Segmented } from "@/ui/tabs";
 import { T } from "@/ui/text";
-import { callServer } from "~/app/matches/[id]/score/screen/call-server";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { useSave } from "~/app/matches/[id]/score/useSave";
-import { updateDlsTarget } from "~/app/matches/mutations";
 import { inningsOvers } from "~/lib/cricket";
+import { parWords } from "~/lib/end-by-par";
 import { AskDiscard } from "./ask";
 import { Tiles } from "./ball-sheets";
-import { afterRain, rainOf, type Rain } from "./rain";
-import { RainView } from "./rain-view";
+import { sumsReach } from "./rain";
+import type { Stopped } from "./rain-sheet";
 import { endTitle, toolGroups, type Tool } from "./tools";
+import { useAskRows } from "./shot-question";
 import { NO_SIGNAL, OTHER, whyAbandoned } from "./words";
 
 const teamsOf = (s: LoadedScreen) => [
@@ -30,7 +29,7 @@ const teamsOf = (s: LoadedScreen) => [
 ];
 
 /** Everything that is not a ball, in one place and in plain words. */
-export function ToolsSheet({ s, open, onClose, onShare, onScorers }: { s: LoadedScreen; open: boolean; onClose: () => void; onShare: () => void; onScorers: () => void }) {
+export function ToolsSheet({ s, open, onClose, onRain, onShare, onScorers }: { s: LoadedScreen; open: boolean; onClose: () => void; onRain: () => void; onShare: () => void; onScorers: () => void }) {
   const lock = useLockScreenSwitch();
   const { match, isScorer } = s;
   const atCrease = [
@@ -46,7 +45,8 @@ export function ToolsSheet({ s, open, onClose, onShare, onScorers }: { s: Loaded
     penalty: <Row key="penalty" icon={Zap} title="Penalty or bonus runs" onPress={then(() => s.setShowPenaltyBonusDialog(true))} />,
     retire: atCrease.map((b) => <Row key={b.playerId} icon={UserMinus} title={`${b.playerName} retires`} note="Hurt, or out" onPress={then(() => s.setRetireTarget(b))} />),
     end: <Row key="end" testID="tool-end" icon={CircleStop} title={endTitle(match)} note="Declared, or everyone is out" onPress={then(() => s.setShowEndInnings(true))} />,
-    target: <Row key="target" icon={Target} title="Change the target" note="After rain, or by agreement" onPress={then(() => s.setShowReviseTargetDialog(true))} />,
+    rain: <Row key="rain" testID="tool-rain" icon={CloudRain} title="Rain stopped play" note="A new target, or who wins now" onPress={then(onRain)} />,
+    target: <Row key="target" icon={Target} title="Change the target" note="By agreement, or worked out by hand" onPress={then(() => s.setShowReviseTargetDialog(true))} />,
     break: <Row key="break" testID="tool-break" icon={Coffee} title="Lunch, tea or stumps" onPress={then(() => s.setShowPlayBreak(true))} />,
     superOver: <Row key="superOver" testID="tool-super-over" icon={Swords} title="Super over" note="The match ended as a tie" onPress={then(() => s.setConfirmSuperOver(true))} />,
     scorecard: <Row key="scorecard" icon={Table2} title="Scorecard" onPress={then(() => go(`/matches/${s.matchId}?tab=scorecard`))} />,
@@ -60,6 +60,7 @@ export function ToolsSheet({ s, open, onClose, onShare, onScorers }: { s: Loaded
     abandon: <Row key="abandon" testID="tool-abandon" icon={Ban} danger title="Abandon the match" note="Rain, light, or a side did not turn up" onPress={then(() => s.setShowAbandonMatchDialog(true))} />,
     sunlight: <SwitchRow key="sunlight" testID="sunlight" icon={Sun} title="Bright sunlight colours" on={s.sunlightMode} onToggle={s.toggleSunlightMode} />,
     voice: <SwitchRow key="voice" icon={Volume2} title="Say each ball aloud" on={s.voiceAnnouncements} onToggle={s.toggleVoiceAnnouncements} />,
+    askWhere: useAskRows(),
     lockScreen: <SwitchRow key="lockScreen" testID="lock-screen" icon={BellRing} title="Score on the lock screen" note="Tap it to come straight back here" on={lock.on} onToggle={lock.toggle} />,
   };
   return (
@@ -145,57 +146,35 @@ function Penalty({ s }: { s: LoadedScreen }) {
   );
 }
 
-export function TargetSheet({ s }: { s: LoadedScreen }) {
-  return s.showReviseTargetDialog ? <TargetForm s={s} /> : null;
+export function TargetSheet({ s, onRain }: { s: LoadedScreen; onRain: (stopped: Stopped) => void }) {
+  return s.showReviseTargetDialog ? <TargetForm s={s} onRain={onRain} /> : null;
 }
-function TargetForm({ s }: { s: LoadedScreen }) {
+function TargetForm({ s, onRain }: { s: LoadedScreen; onRain: (stopped: Stopped) => void }) {
   const [target, setTarget] = useState(String(s.currentInnings?.target_runs ?? ""));
   const [overs, setOvers] = useState(String(inningsOvers(s.match, s.currentInnings?.innings_number ?? 2) || ""));
-  /** Worked out by DLS, in the same sheet; back goes to the two fields. */
-  const [rain, setRain] = useState<Rain | null>(null);
   const close = () => s.setShowReviseTargetDialog(false);
   const { saving, save } = useSave(`target:${s.matchId}`, close);
-  const button = (id: string, label: string, ready: boolean, send: () => Promise<{ error?: string | null }>) => (
-    <Button
-      testID={id} wide label={s.isOffline ? NO_SIGNAL : label} busy={saving} disabled={s.isOffline || !ready}
-      onPress={() => save(async () => {
-        const { error } = await send();
-        if (error) toast.error(error);
-        return !error;
-      })}
-    />
-  );
-  if (rain) {
-    const now = afterRain(s.match, rain);
-    const set = async () => {
-      const res = await callServer(() => updateDlsTarget(s.matchId, s.currentInnings?.id ?? "", now?.target ?? 0, now?.overs ?? 0));
-      if (!res.error) {
-        toast.success("Target updated");
-        void s.syncFromDb();
-      }
-      return res;
-    };
-    return (
-      <Sheet open onClose={() => setRain(null)} title="The target after rain" footer={button("set-rain-target", now ? `Set ${now.target} in ${oversSaid(String(now.overs))}` : "Fill in the first innings", now !== null, set)}>
-        <RainView match={s.match} rain={rain} onChange={setRain} />
-      </Sheet>
-    );
-  }
+  const send = () => save(async () => {
+    const { error } = await s.handleReviseTargetConfirm({ targetRuns: Number(target), overs: overs ? Number(overs) : null });
+    if (error) toast.error(error);
+    return !error;
+  });
   return (
-    <Sheet open onClose={close} title="Change the target" footer={button("save-target", "Save the target", Number(target) > 0, () => s.handleReviseTargetConfirm({ targetRuns: Number(target), overs: overs ? Number(overs) : null }))}>
+    <Sheet open onClose={close} title="Change the target" footer={<Button testID="save-target" wide label={s.isOffline ? NO_SIGNAL : "Save the target"} busy={saving} disabled={s.isOffline || !(Number(target) > 0)} onPress={send} />}>
       <Field label="Runs to win" value={target} onChangeText={setTarget} keyboardType="number-pad" maxLength={4} />
       <Field label="Overs for the chase" value={overs} onChangeText={setOvers} keyboardType="number-pad" maxLength={3} />
-      <Button testID="after-rain" wide look="outline" icon={CloudRain} label="Work it out after rain (DLS)" onPress={() => setRain(rainOf(s.match, overs))} />
+      {sumsReach(s.match) ? <Button testID="after-rain" wide look="outline" icon={CloudRain} label="Work it out after rain (DLS)" onPress={() => { close(); onRain({ overs }); }} /> : null}
     </Sheet>
   );
 }
 
-const WHY = ["Rain", "Bad light", "Ground not fit", "A side did not turn up", OTHER].map((v) => ({ value: v, label: v }));
+const WEATHER = ["Rain", "Bad light", "Ground not fit"];
+const WHY = [...WEATHER, "A side did not turn up", OTHER].map((v) => ({ value: v, label: v }));
 
-export function AbandonSheet({ s }: { s: LoadedScreen }) {
-  return s.showAbandonMatchDialog ? <Abandon s={s} /> : null;
+export function AbandonSheet({ s, onRain }: { s: LoadedScreen; onRain: (stopped: Stopped) => void }) {
+  return s.showAbandonMatchDialog ? <Abandon s={s} onRain={onRain} /> : null;
 }
-function Abandon({ s }: { s: LoadedScreen }) {
+function Abandon({ s, onRain }: { s: LoadedScreen; onRain: (stopped: Stopped) => void }) {
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [result, setResult] = useState<"no_result" | "win">("no_result");
@@ -203,6 +182,8 @@ function Abandon({ s }: { s: LoadedScreen }) {
   const close = () => s.setShowAbandonMatchDialog(false);
   const { saving, save } = useSave(`abandon:${s.matchId}`, close);
   const other = reason === OTHER;
+  /** When enough was played for a winner: abandoned, the match has none. */
+  const byPar = reason && WEATHER.includes(reason) ? parWords(s.match) : null;
   const why = whyAbandoned(reason, note);
   const missing = !reason ? "Choose why" : !why ? "Say what happened" : result === "win" && !winner ? "Choose the winner" : null;
   const send = () => {
@@ -211,6 +192,7 @@ function Abandon({ s }: { s: LoadedScreen }) {
   return (
     <Sheet open tall onClose={close} title="Abandon the match" note="Scoring stops. What was scored is kept." footer={<Button testID="abandon-match" wide look="danger" label={s.isOffline ? NO_SIGNAL : (missing ?? "Abandon the match")} busy={saving} disabled={s.isOffline || missing !== null} onPress={send} />}>
       <Tiles items={WHY} value={reason} onChange={setReason} />
+      {byPar?.notes.length === 0 ? <List><Row testID="abandon-by-par" icon={CloudRain} title="End it by the par score instead" note={byPar.result} onPress={() => { close(); onRain({ over: true }); }} /></List> : null}
       <Field testID="abandon-note" label={other ? "What happened?" : "Note (optional)"} value={note} onChangeText={setNote} placeholder={other ? "The floodlights went out" : "Stopped after 7.2 overs"} hint="Everybody sees it with the result" maxLength={300} returnKeyType="done" />
       <T v="label" c="muted">Result</T>
       <Segmented label="Result" value={result} onChange={setResult} items={[{ value: "no_result", label: "No result" }, { value: "win", label: "Awarded to a side" }]} />
@@ -226,7 +208,7 @@ export function UnsavedSheet({ s }: { s: LoadedScreen }) {
   const only = s.unsavedItems.length === 1;
   const close = () => { setAsked(null); s.setShowUnsaved(false); };
   return (
-    <Sheet open={s.showUnsaved} tall onClose={close} title="Not saved" note="Look at the score first: some of this may be on it already. Discard that, and send the rest again.">
+    <Sheet open={s.showUnsaved} onClose={close} title="Not saved" note="Look at the score first: some of this may be on it already. Discard that, and send the rest again.">
       <List>
         {s.unsavedItems.map((item) => asked === item.id ? (
           <View key={item.id} style={{ paddingHorizontal: 16, paddingVertical: 12 }}>

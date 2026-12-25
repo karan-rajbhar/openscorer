@@ -939,7 +939,7 @@ async function setSquadRole(
       .maybeSingle(),
     db
       .from("team_players")
-      .select("id")
+      .select("id, role_in_team")
       .eq("team_id", teamId)
       .eq("user_id", userId)
       .maybeSingle(),
@@ -948,7 +948,11 @@ async function setSquadRole(
   if (!entry) return "That player is not in this team's squad";
 
   const patch = leadColumns(team, userId, role);
-  if (Object.keys(patch).length) {
+  const moves = Object.keys(patch).length > 0;
+  // Theirs already: it stays so in the matches that are over (`match-roles.ts`).
+  if (entry.role_in_team === role && !moves) return null;
+  const role_since = new Date().toISOString();
+  if (moves) {
     const { error } = await db.from("teams").update(patch).eq("id", teamId);
     if (error) return error.message;
   }
@@ -956,14 +960,14 @@ async function setSquadRole(
     // The previous holder steps down.
     const { error } = await db
       .from("team_players")
-      .update({ role_in_team: "player" })
+      .update({ role_in_team: "player", role_since })
       .eq("team_id", teamId)
       .eq("role_in_team", role);
     if (error) return error.message;
   }
   const { error } = await db
     .from("team_players")
-    .update({ role_in_team: role })
+    .update({ role_in_team: role, role_since })
     .eq("team_id", teamId)
     .eq("user_id", userId);
   return error?.message ?? null;

@@ -10,13 +10,16 @@ import {
   DialogTrigger,
 } from "~/components/ui/dialog";
 import { Button } from "~/components/ui/button";
+import { useConfirm } from "~/components/ui/confirm-dialog";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { CloudRain, Check } from "lucide-react";
 import { targetAfterStop } from "~/lib/dls";
 import { dlsRevisionFor, oversFromBalls } from "~/lib/cricket";
+import { ASK_END, NOT_ENDED, parWords, type ParWords } from "~/lib/end-by-par";
 import type { Match } from "~/lib/match-types";
-import { updateDlsTarget } from "~/app/matches/mutations";
+import { getPendingCount } from "~/lib/offline-queue";
+import { endMatchByPar, updateDlsTarget } from "~/app/matches/mutations";
 import { toast } from "sonner";
 
 interface DlsCalculatorModalProps {
@@ -43,6 +46,7 @@ export function DlsCalculatorModal({
     else setOwnOpen(next);
   };
   const [isApplying, setIsApplying] = useState(false);
+  const [ask, confirmDialog] = useConfirm();
 
   // Pre-fill values from current match state
   const inn1 = match.innings?.find((i) => i.innings_number === 1);
@@ -106,6 +110,39 @@ export function DlsCalculatorModal({
     }
   };
 
+  // From the score, never from the fields: with another par typed in, none.
+  const words = canEdit ? parWords(match) : null;
+  const ending = words?.par === parScore ? words : null;
+
+  const handleEndMatch = async ({ par, basis, result }: ParWords) => {
+    const sure = await ask({
+      title: ASK_END.title,
+      description: `${result}. ${ASK_END.note}`,
+      confirmLabel: ASK_END.yes,
+      cancelLabel: "Not now",
+    });
+    if (!sure) return;
+    // One of them may change who wins.
+    if (getPendingCount(match.id) > 0) {
+      toast.error(NOT_ENDED.waiting);
+      return;
+    }
+    setIsApplying(true);
+    try {
+      const { error } = await endMatchByPar(match.id, par, basis);
+      if (error) {
+        toast.error(error);
+      } else {
+        toast.success(`Match ended: ${result}`);
+        setOpen(false);
+      }
+    } catch {
+      toast.error(NOT_ENDED.lost);
+    } finally {
+      setIsApplying(false);
+    }
+  };
+
   // DLS calculation only applies to in-progress (live), limited-overs matches
   if (match.status !== "live" || (match.overs_per_innings ?? 0) <= 0) {
     return null;
@@ -127,6 +164,7 @@ export function DlsCalculatorModal({
           )}
         </DialogTrigger>
       )}
+      {confirmDialog}
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>DLS calculator</DialogTitle>
@@ -264,19 +302,44 @@ export function DlsCalculatorModal({
             </p>
           </div>
 
-          {parScore !== null && (
-            <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
-              <div className="min-w-0">
-                <p className="text-xs font-semibold">
-                  Par score if play does not resume
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  The chasing side wins above par and ties on it.
-                </p>
+          {parScore !== null && !earlierRevision && (
+            <div className="space-y-3 rounded-lg border p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold">
+                    Par score if play does not resume
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    The chasing side wins above par and ties on it.
+                  </p>
+                </div>
+                <span className="font-score text-lg font-semibold tabular-nums text-foreground">
+                  {parScore}
+                </span>
               </div>
-              <span className="font-score text-lg font-semibold tabular-nums text-foreground">
-                {parScore}
-              </span>
+              {ending && (
+                <>
+                  <div className="space-y-1 wrap-anywhere">
+                    <p className="text-sm font-semibold">{ending.result}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {ending.why}
+                    </p>
+                    {ending.notes.map((note) => (
+                      <p key={note} className="text-xs text-warning">
+                        {note}
+                      </p>
+                    ))}
+                  </div>
+                  <Button
+                    variant="outline"
+                    className="min-h-11 w-full"
+                    onClick={() => void handleEndMatch(ending)}
+                    disabled={isApplying}
+                  >
+                    {ending.yes}
+                  </Button>
+                </>
+              )}
             </div>
           )}
 

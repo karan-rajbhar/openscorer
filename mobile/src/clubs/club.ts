@@ -167,11 +167,10 @@ export function seasonChoices(seasons: readonly (SeasonSpan & { name: string })[
   return [...seasons.map((s): [string, string] => [s.id, s.name]), ...(loose ? [[NO_SEASON, "Other"] as [string, string]] : [])];
 }
 
-/** "2026" for a new season, or the first year that is not taken. */
+/** "2026" for a new season, or the first year that is in no season's name yet. */
 export function nextSeasonName(seasons: readonly { name: string }[], year: number): string {
-  const taken = new Set(seasons.map((s) => s.name.trim()));
   let next = year;
-  while (taken.has(String(next))) next++;
+  while (seasons.some((s) => s.name.includes(String(next)))) next++;
   return String(next);
 }
 

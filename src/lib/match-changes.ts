@@ -297,7 +297,8 @@ export function dlsChange(
   if (!isTargetRuns(sent.targetRuns)) return { error: TARGET_TOO_LOW };
   const chase = innings.find((i) => i.id === sent.inningsId);
   if (!chase) return { error: "That innings is not part of this match" };
-  const refusal = revisedOversRefusal(match, chase, sent.overs);
+  const refusal =
+    chaseRefusal(match, chase) ?? revisedOversRefusal(match, chase, sent.overs);
   if (refusal) return { error: refusal };
   return {
     match: {
@@ -373,6 +374,8 @@ export interface AbandonParams {
   resultType?: "abandoned" | "no_result" | "win";
   winningTeamId?: string | null;
   notes?: string | null;
+  /** Only if nobody plays yet: a side did not turn up (`~/lib/no-show`). */
+  beforeStart?: boolean;
 }
 
 interface AbandonedMatch {
@@ -455,6 +458,9 @@ export function endEarlyChange(
   // Asked again after its answer was lost: it is done, not refused.
   if (match.status === "abandoned" && endedAs(match, params)) {
     return { done: true };
+  }
+  if (params.beforeStart && match.status === "live") {
+    return { error: "This match has begun" };
   }
   const result = abandonedResult(match as unknown as AbandonedMatch, params);
   if ("error" in result) return result;

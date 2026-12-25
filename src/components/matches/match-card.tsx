@@ -70,7 +70,9 @@ export function matchCardLabel({
   note?: string | null;
 }): string {
   const names = sides.map((s) => s.name).join(" versus ");
+  const live = status === "live" || status === "innings_break";
   const scores = sides
+    .filter((s) => s.innings || live)
     .map((s) => `${s.name} ${s.innings ? spokenScore(s.innings) : "yet to bat"}`)
     .join(", ");
   return [`${names}, ${formatStatus(status).toLowerCase()}`, scores, note]
@@ -160,8 +162,9 @@ function ListedMatch({
     team2_id: match.team2_id ?? match.team2.id,
   });
   const batting = sides.find((s) => s.innings && !s.innings.is_completed);
-  const winnerId =
-    match.status === "completed" ? (match.winning_team_id ?? null) : null;
+  // One that was awarded is "abandoned", and a side won it all the same.
+  const over = match.status === "completed" || match.status === "abandoned";
+  const winnerId = over ? (match.winning_team_id ?? null) : null;
   // Quieter: the losing side once finished, the fielding side while live.
   const dim = (teamId: string) =>
     winnerId ? teamId !== winnerId : !!batting && batting.team.id !== teamId;

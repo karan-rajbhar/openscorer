@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 
+import { COLORS } from "~/lib/canvas";
 import { drawSummary, drawSummaryPortrait } from "./summary-image";
 import type { MatchExportSummary } from "~/lib/match-report";
 
@@ -26,6 +27,7 @@ describe("drawSummary", () => {
         { name: "Rashid Khan", overs: "4.0", runs: 24, wickets: 3, econ: "6.00" },
       ],
       bowlingSide: "Coastal Kings",
+      lost: false,
     },
     team2: {
       name: "Coastal Kings",
@@ -38,12 +40,16 @@ describe("drawSummary", () => {
         { name: "Mohammed Shami", overs: "4.0", runs: 28, wickets: 2, econ: "7.00" },
       ],
       bowlingSide: "Royal Tigers",
+      lost: true,
     },
   };
 
-  /** A canvas on which every letter is 8 wide; `drawn` gets each text and its place. */
-  const canvas = (drawn: { text: string; y: number }[]) =>
-    ({
+  type Drawn = { text: string; x: number; y: number; width: number; color: unknown };
+  /** A canvas on which a letter is 8 wide at the result's 19; `drawn` gets each text, its place, its width and its colour. */
+  const canvas = (drawn: Drawn[]) => {
+    const ctx = {
+      font: "19px",
+      fillStyle: "" as unknown,
       createLinearGradient: vi.fn(() => ({
         addColorStop: vi.fn(),
       })),
@@ -52,8 +58,8 @@ describe("drawSummary", () => {
       })),
       fillRect: vi.fn(),
       strokeRect: vi.fn(),
-      fillText: vi.fn((text: string, _x: number, y: number) => {
-        drawn.push({ text: String(text), y });
+      fillText: vi.fn((text: string, x: number, y: number) => {
+        drawn.push({ text: String(text), x, y, width: ctx.measureText(text).width, color: ctx.fillStyle });
       }),
       beginPath: vi.fn(),
       moveTo: vi.fn(),
@@ -68,21 +74,23 @@ describe("drawSummary", () => {
       drawImage: vi.fn(),
       save: vi.fn(),
       restore: vi.fn(),
-      measureText: vi.fn((text: string) => ({ width: text.length * 8 })),
-      set fillStyle(_: unknown) {},
+      measureText: vi.fn((text: string) => ({
+        width: (text.length * 8 * parseFloat(ctx.font.match(/[\d.]+(?=px)/)![0])) / 19,
+      })),
       set strokeStyle(_: unknown) {},
       set lineWidth(_: unknown) {},
       set lineCap(_: unknown) {},
       set lineJoin(_: unknown) {},
-      set font(_: unknown) {},
       set textAlign(_: unknown) {},
       set textBaseline(_: unknown) {},
       set shadowColor(_: unknown) {},
       set shadowBlur(_: unknown) {},
-    }) as unknown as CanvasRenderingContext2D;
+    };
+    return ctx as unknown as CanvasRenderingContext2D;
+  };
 
   it("drawSummary renders broadcast elements onto the canvas context", () => {
-    const drawn: { text: string; y: number }[] = [];
+    const drawn: Drawn[] = [];
     const mockCtx = canvas(drawn);
     const mockQrImage = {} as HTMLImageElement;
 
@@ -103,6 +111,43 @@ describe("drawSummary", () => {
     expect(mockCtx.drawImage).toHaveBeenCalledWith(mockQrImage, expect.any(Number), expect.any(Number), expect.any(Number), expect.any(Number));
   });
 
+  it.each([["wide", drawSummary], ["tall", drawSummaryPortrait]] as const)(
+    "dims the side that lost, also where both have one name: %s",
+    (_, draw) => {
+      const drawn: Drawn[] = [];
+      const name = "Harbour Town";
+      const { team1, team2 } = mockSummary;
+      draw(canvas(drawn), { ...mockSummary, result: `${name} won by 18 runs`, team1: { ...team1, name }, team2: { ...team2, name } }, null);
+      const colorOf = (text: string) => drawn.find((d) => d.text === text)!.color;
+      expect([colorOf("178/5"), colorOf("160/9")]).toEqual([COLORS.text, COLORS.dim]);
+    },
+  );
+
+  it("tells long names whole on the tall one, in smaller letters", () => {
+    const drawn: Drawn[] = [];
+    const name = "Harbour Town and District Cricket Club Second Eleven";
+    drawSummaryPortrait(canvas(drawn), { ...mockSummary, result: `${name} won by 5 wickets`, team1: { ...mockSummary.team1, name } }, null);
+    const texts = drawn.map((d) => d.text);
+    expect(texts).toContain(`${name} won by 5 wickets`);
+    // In the card of its innings.
+    expect(texts).toContain(name);
+  });
+
+  it("keeps both scores of a side that bats twice out of the other's, and out of its own name", () => {
+    const drawn: Drawn[] = [];
+    const name = "Harbour Town and District Cricket Club";
+    const team1 = { ...mockSummary.team1, name, scoreLine: "450/7d & 180/10 (52.3)" };
+    drawSummaryPortrait(canvas(drawn), { ...mockSummary, team1 }, null);
+    const [mine, theirs] = ["450/7d & 180/10", "160/9"].map((t) => drawn.find((d) => d.text === t)!);
+    expect(mine!.x + mine!.width / 2).toBeLessThan(theirs!.x - theirs!.width / 2);
+    expect(mine!.x - mine!.width / 2).toBeGreaterThan(28);
+    // In the card of its innings the one begins at the left, the other ends at the right.
+    const score = drawn.find((d) => d.text === team1.scoreLine)!;
+    const own = drawn.find((d) => d.y === score.y + 1)!;
+    expect(own.text).toBe(name);
+    expect(own.x + own.width).toBeLessThan(score.x - score.width);
+  });
+
   const NOTE =
     "Match abandoned: Rain / Inclement Weather. Halted at 7.2 overs, no play possible before sunset";
   const ON = "Harbour Town Cricket Club Second Eleven go through";
@@ -116,7 +161,7 @@ describe("drawSummary", () => {
   ] as const)(
     "says who goes through whole, on lines of its own: %s",
     (_, draw, result, playerOfTheMatch, bottom) => {
-      const drawn: { text: string; y: number }[] = [];
+      const drawn: Drawn[] = [];
       const summary = { ...mockSummary, result, playerOfTheMatch, on: ON };
       draw(canvas(drawn), summary, null);
       // From the result down to the edge of its card.

@@ -51,6 +51,24 @@ function fit(ctx: CanvasRenderingContext2D, text: string, max: number) {
 }
 
 /**
+ * `text` on one line within `max`: at `size`, else in smaller letters, down
+ * to two thirds; one that is longer still is shortened. Sets the font.
+ */
+function shrunk(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  max: number,
+  weight: number,
+  size: number,
+  face: string = SANS,
+) {
+  ctx.font = `${weight} ${size}px ${face}`;
+  const by = Math.max(2 / 3, Math.min(1, max / ctx.measureText(text).width));
+  ctx.font = `${weight} ${Math.floor(size * by * 10) / 10}px ${face}`;
+  return fit(ctx, text, max);
+}
+
+/**
  * `text` on one line within `max`, else on two balanced lines (the split
  * that keeps the longer line shortest), the second shortened if need be.
  */
@@ -158,18 +176,16 @@ function heroSide(
   cx: number,
   y: number,
   t: ExportTeamStats,
-  dim: boolean,
   nameMax = 300,
 ) {
   crest(ctx, cx, y + 36, 34, t.shortName);
   ctx.textAlign = "center";
-  ctx.fillStyle = dim ? C.dim : C.text;
-  ctx.font = `600 20px ${SANS}`;
-  ctx.fillText(fit(ctx, t.name, nameMax), cx, y + 82);
+  ctx.fillStyle = t.lost ? C.dim : C.text;
+  ctx.fillText(shrunk(ctx, t.name, nameMax, 600, 20), cx, y + 82);
   const [score = t.scoreLine, overs] = t.scoreLine.split(" (");
-  ctx.fillStyle = dim ? C.dim : C.text;
-  ctx.font = `600 44px ${FIG}`;
-  ctx.fillText(score, cx, y + 110);
+  ctx.fillStyle = t.lost ? C.dim : C.text;
+  // "450/7d & 180/10" is wider than its half.
+  ctx.fillText(shrunk(ctx, score, nameMax, 600, 44, FIG), cx, y + 110);
   if (overs) {
     ctx.fillStyle = C.dim;
     ctx.font = `500 15px ${FIG}`;
@@ -195,12 +211,13 @@ function teamCard(
   card(ctx, x, y, w, h, 20);
   crest(ctx, x + 34, y + 34, 16, t.shortName);
   ctx.fillStyle = C.text;
-  ctx.font = `600 18px ${SANS}`;
-  ctx.fillText(fit(ctx, t.name, w - 220), x + 60, y + 23);
   ctx.textAlign = "right";
   ctx.font = `600 20px ${FIG}`;
   ctx.fillText(t.scoreLine, x + w - 20, y + 22);
+  // The name has what the score leaves.
+  const room = w - 96 - ctx.measureText(t.scoreLine).width;
   ctx.textAlign = "left";
+  ctx.fillText(shrunk(ctx, t.name, room, 600, 18), x + 60, y + 23);
 
   ctx.strokeStyle = C.border;
   ctx.lineWidth = 1;
@@ -307,12 +324,8 @@ function drawHeroCard(
   // Header card: the two sides, the result (or, live, where the match
   // stands) and player of the match. The loser is dimmed once it is over.
   card(ctx, pad, heroY, W - pad * 2, heroH, 26);
-  const winner = s.live ? "" : s.result.toLowerCase();
-  const dim1 = !winner.startsWith(s.team1.name.toLowerCase());
-  const dim2 = !winner.startsWith(s.team2.name.toLowerCase());
-  const bothDim = dim1 && dim2;
-  heroSide(ctx, pad + 210, heroY + 14, s.team1, dim1 && !bothDim);
-  heroSide(ctx, W - pad - 210, heroY + 14, s.team2, dim2 && !bothDim);
+  heroSide(ctx, pad + 210, heroY + 14, s.team1);
+  heroSide(ctx, W - pad - 210, heroY + 14, s.team2);
 
   ctx.textAlign = "center";
   ctx.fillStyle = C.muted;
@@ -467,20 +480,15 @@ export function drawSummaryPortrait(
   ctx.fillText(s.format, f.W - pad - 16, 33);
   ctx.textAlign = "left";
   ctx.fillStyle = C.text;
-  ctx.font = `600 24px ${SANS}`;
-  ctx.fillText(fit(ctx, s.title, f.W - pad * 2), pad, 66);
+  ctx.fillText(shrunk(ctx, s.title, f.W - pad * 2, 600, 24), pad, 66);
 
   // The two sides, the status between their crests, the result under them.
   const heroY = 108;
   const heroH = 256;
   card(ctx, pad, heroY, f.W - pad * 2, heroH, 24);
-  const winner = s.live ? "" : s.result.toLowerCase();
-  const dim1 = !winner.startsWith(s.team1.name.toLowerCase());
-  const dim2 = !winner.startsWith(s.team2.name.toLowerCase());
-  const bothDim = dim1 && dim2;
   const quarter = (f.W - pad * 2) / 4;
-  heroSide(ctx, pad + quarter, heroY + 10, s.team1, dim1 && !bothDim, quarter * 2 - 16);
-  heroSide(ctx, f.W - pad - quarter, heroY + 10, s.team2, dim2 && !bothDim, quarter * 2 - 16);
+  heroSide(ctx, pad + quarter, heroY + 10, s.team1, quarter * 2 - 16);
+  heroSide(ctx, f.W - pad - quarter, heroY + 10, s.team2, quarter * 2 - 16);
   ctx.textAlign = "center";
   ctx.fillStyle = C.muted;
   roundRect(ctx, f.W / 2 - 34, heroY + 34, 68, 26, 13);
@@ -489,14 +497,17 @@ export function drawSummaryPortrait(
   ctx.fillStyle = s.live ? C.wicket : C.dim;
   ctx.fillText(s.live ? "Live" : "Result", f.W / 2, heroY + 40);
   ctx.fillStyle = s.live ? C.text : C.success;
-  ctx.font = `${s.live ? 600 : 700} 19px ${SANS}`;
   // Who goes through is a line more: with the player of the match below it,
   // "Match tied" moves up between the two sides' overs.
   const three = s.on && s.playerOfTheMatch;
   [s.result, s.on].forEach((l, i) => {
     if (!l) return;
     const y = heroY + (three ? 180 : 196) + i * 23;
-    ctx.fillText(fit(ctx, l, f.W - pad * 2 - 40), f.W / 2, y);
+    ctx.fillText(
+      shrunk(ctx, l, f.W - pad * 2 - 40, s.live ? 600 : 700, 19),
+      f.W / 2,
+      y,
+    );
   });
   if (s.playerOfTheMatch) {
     ctx.fillStyle = C.dim;

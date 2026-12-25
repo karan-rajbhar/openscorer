@@ -45,7 +45,7 @@ const copyAuctionSquads = () => asks("squads", () => copy);
 for (const file of [
   ...["react-native", "react-native-safe-area-context", "expo-router", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`),
   ...["avatar", "button", "card", "chip", "choices", "field", "figures", "keyboard-room", "list", "press", "screen", "sheet", "text", "theme"].map((name) => `@/ui/${name}`),
-  "@/bridge/haptics", "@/data/list-query", "@/data/use-other-account", "@/files/file-list", "@/invite/invited", "@/scoring/board-motion", "@tanstack/react-query", "~/lib/auth", "~/lib/firebase/client", "~/lib/hooks/useKeepConnectionWarm", "~/lib/hooks/useWakeLock",
+  "@/bridge/haptics", "@/data/list-query", "@/data/use-other-account", "@/files/file-list", "@/invite/invited", "@/matches/score-picture", "@/scoring/board-motion", "@/share/picture-view", "@tanstack/react-query", "~/lib/auth", "~/lib/firebase/client", "~/lib/hooks/useKeepConnectionWarm", "~/lib/hooks/useWakeLock",
 ]) vi.doMock(file, () => parts);
 /** Who looks at the auction's page: they do not organise it, and run these teams. */
 let runs: { id: string }[] = [];
@@ -356,6 +356,31 @@ describe("a trade between two players of the bidding", () => {
     await p.hear();
     expect(p.says("sheet")).toContain("Tigers would have 5 players. The most is 4");
     expect(p.can("record-trade")).toBe(false);
+  });
+});
+
+describe("the last sale, for whoever follows the auction", () => {
+  const last = { seq: 3, player_id: "p2", name: "Bala Iyer", outcome: "sold" as const, team_id: "tb", price: 3_000, at: "2026-12-16T10:00:00.000Z" };
+  const up = lot({ player_id: "p3", name: "Chetan Shah" });
+
+  it("can be shared, and stays when the next player is up before it is sent", async () => {
+    docs = auctionData({ sales: SALES, last });
+    const p = phone(Board);
+    expect(p.says("ended")).toBe("Bala Iyer went to Tigers for 3,000 pts");
+    p.tap("share-sale");
+    docs = auctionData({ sales: SALES, last, lot: up });
+    await p.hear();
+    expect(p.says("share-sale")).toBeNull();
+    expect(p.says("sheet")).toMatch(/SOLDBala Iyer.*to Tigers.*3,000 pts/);
+    // Put back later, by hand: nobody is told of it any more.
+    docs = auctionData({ sales: SALES.slice(0, 2) });
+    await p.hear();
+    expect(p.says("sheet")).toBeNull();
+  });
+
+  it("is not there to be shared before anybody was sold", () => {
+    docs = auctionData();
+    expect(phone(Board).says("share-sale")).toBeNull();
   });
 });
 

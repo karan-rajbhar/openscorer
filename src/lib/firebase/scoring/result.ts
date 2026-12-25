@@ -68,6 +68,18 @@ export function isDecidingInnings(
   return inningsNumber === lastMainInningsOf(match);
 }
 
+/** Whether rain ended this innings by the par score (`end_by_par`). */
+export function endedByPar(
+  match: Pick<MatchesRow, "dls_revision">,
+  innings: Pick<InningsRow, "innings_number">,
+): boolean {
+  const revision = match.dls_revision;
+  return (
+    revision?.no_more_play === true &&
+    revision.innings_number === innings.innings_number
+  );
+}
+
 /**
  * The target the chase in `inningsNumber` follows from the innings before
  * it (penalty runs included): the other side's total plus one, or in a
@@ -207,9 +219,19 @@ export function advanceAfterInnings(
     completed.target_runs !== null && completed.target_runs !== undefined
       ? completed.target_runs
       : expected;
-  const revised = target !== expected;
+  // (Corrected since, it can have reached the whole target after all.)
+  const byPar = endedByPar(match, completed) && runs < expected;
+  const wonByRuns = (id: string, by: number) => {
+    winner = id;
+    marginType = "runs";
+    margin = by;
+    return `${teamNames[id] ?? "Team"} won by ${by} ${pluralise(by, "run", "runs")}`;
+  };
 
-  if (runs >= target) {
+  if (runs >= target && byPar) {
+    // The chase was not over: as the ICC has it, by the runs they were ahead.
+    description = wonByRuns(completed.team_id, runs - target + 1);
+  } else if (runs >= target) {
     winner = completed.team_id;
     marginType = "wickets";
     // Wickets in hand: the side can lose at most one fewer than it has
@@ -222,20 +244,20 @@ export function advanceAfterInnings(
     margin = Math.max(cap - wickets, 0);
     description = `${teamNames[winner] ?? "Team"} won by ${margin} ${pluralise(margin, "wicket", "wickets")}`;
   } else if (runs < target - 1) {
-    winner = firstTeam;
-    marginType = "runs";
-    margin = target - 1 - runs;
-    description = `${teamNames[winner] ?? "Team"} won by ${margin} ${pluralise(margin, "run", "runs")}`;
+    description = wonByRuns(firstTeam, target - 1 - runs);
   } else {
     resultType = "tie";
     description = "Match tied";
   }
 
-  if (superOver && resultType === "win") {
-    description = `${description} (Super Over)`;
-  } else if (revised && resultType === "win") {
-    description = `${description} (revised target)`;
-  }
+  const note = superOver
+    ? "Super Over"
+    : byPar
+      ? "DLS"
+      : target !== expected
+        ? "revised target"
+        : null;
+  if (note && resultType === "win") description = `${description} (${note})`;
 
   return finish({
     result_type: resultType,

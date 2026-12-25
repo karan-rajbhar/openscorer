@@ -52,7 +52,7 @@ import {
   useCanDeleteMatchQuery,
   useMatchAdminQuery,
 } from "~/lib/hooks/useMatchQueries";
-import { useScoringUIStore } from "~/lib/stores/useScoringUIStore";
+import { heldBall } from "~/lib/held-ball";
 import { usePreferencesStore } from "~/lib/stores/usePreferencesStore";
 import { useWakeLock } from "~/lib/hooks/useWakeLock";
 import { useKeepConnectionWarm } from "~/lib/hooks/useKeepConnectionWarm";
@@ -104,51 +104,29 @@ export function useScoringScreen() {
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showInviteDialog, setShowInviteDialog] = useState(false);
 
-  // UI state managed via Zustand store — granular selectors keep the page
-  // from re-rendering on high-frequency form fields (player-name typing).
-  const tossDialogDismissed = useScoringUIStore((s) => s.tossDialogDismissed);
-  const setTossDialogDismissed = useScoringUIStore(
-    (s) => s.setTossDialogDismissed,
-  );
-  // The store outlives the page: a toss dismissed on another match must not
-  // keep this match's toss closed.
-  useEffect(() => {
-    setTossDialogDismissed(false);
-  }, [matchId, setTossDialogDismissed]);
-  const showSelectBatsmen = useScoringUIStore((s) => s.showBatsmenDialog);
-  const setShowSelectBatsmen = useScoringUIStore((s) => s.setShowSelectBatsmen);
-  const showSelectBowler = useScoringUIStore((s) => s.showBowlerDialog);
-  const setShowSelectBowler = useScoringUIStore((s) => s.setShowSelectBowler);
-  const showWicketDialog = useScoringUIStore((s) => s.showWicketDialog);
-  const setShowWicketDialog = useScoringUIStore((s) => s.setShowWicketDialog);
-  const showAddPlayerDialog = useScoringUIStore((s) => s.showAddPlayerDialog);
-  const setShowAddPlayerDialog = useScoringUIStore(
-    (s) => s.setShowAddPlayerDialog,
-  );
-  const showPotmDialog = useScoringUIStore((s) => s.showPotmDialog);
-  const setShowPotmDialog = useScoringUIStore((s) => s.setShowPotmDialog);
-  const dismissalType = useScoringUIStore((s) => s.dismissalType);
-  const setDismissalType = useScoringUIStore((s) => s.setDismissalType);
-  const fielderId = useScoringUIStore((s) => s.fielderId);
-  const setFielderId = useScoringUIStore((s) => s.setFielderId);
-  const wicketExtraType = useScoringUIStore((s) => s.wicketExtraType);
-  const setWicketExtraType = useScoringUIStore((s) => s.setWicketExtraType);
-  const dismissedPlayerId = useScoringUIStore((s) => s.dismissedPlayerId);
-  const setDismissedPlayerId = useScoringUIStore((s) => s.setDismissedPlayerId);
-  const runsCompletedBeforeRunOut = useScoringUIStore(
-    (s) => s.runsCompletedBeforeRunOut,
-  );
-  const setRunsCompletedBeforeRunOut = useScoringUIStore(
-    (s) => s.setRunsCompletedBeforeRunOut,
-  );
+  // What is open and half filled in belongs to this page: the phone app may
+  // have another match's scoring beneath it.
+  const [tossDialogDismissed, setTossDialogDismissed] = useState(false);
+  const [showSelectBatsmen, setShowSelectBatsmen] = useState(false);
+  const [showSelectBowler, setShowSelectBowler] = useState(false);
+  const [showWicketDialog, setShowWicketDialog] = useState(false);
+  const [showAddPlayerDialog, setShowAddPlayerDialog] = useState(false);
+  const [showPotmDialog, setShowPotmDialog] = useState(false);
+  const [dismissalType, setDismissalType] = useState("bowled");
+  const [fielderId, setFielderId] = useState("");
+  const [wicketExtraType, setWicketExtraType] = useState<string | null>(null);
+  const [dismissedPlayerId, setDismissedPlayerId] = useState<string | null>(null);
+  const [runsCompletedBeforeRunOut, setRunsCompletedBeforeRunOut] = useState(0);
 
   // A resync after a change made elsewhere prompts scorers only.
   const isScorerRef = useRef(false);
   const remoteSyncRef = useRef(false);
   const handleNeedsBowler = useCallback(() => {
+    // The phone app asks where the over's last ball went, and for the bowler after it.
+    if (heldBall(matchId)) return;
     if (!remoteSyncRef.current || isScorerRef.current)
       setShowSelectBowler(true);
-  }, [setShowSelectBowler]);
+  }, [matchId, setShowSelectBowler]);
 
   // At an innings break the openers wait for "Start the chase" on the break
   // card: the scorer checks the total (and undoes a wrong last ball) first.
@@ -850,10 +828,11 @@ export function useScoringScreen() {
     runs: number,
     extra?: { type: string; runs: number; noBallRuns?: NoBallRuns },
     shotZone?: string,
+    /** Where it went is asked once it counts (the phone app). */
+    hold = false,
   ) => {
     if (match?.status === "scheduled") {
       setTossDialogDismissed(false);
-      toast.info("Record the toss to start the match");
       return;
     }
     if (!currentBowlerId || !strikerId || !nonStrikerId) {
@@ -872,13 +851,13 @@ export function useScoringScreen() {
       extra.noBallRuns !== "bat"
         ? { noBallRuns: extra.noBallRuns }
         : {}),
-    });
+    }, { hold });
     if (res?.data) {
       // The innings just ended: the break card comes first (its button
       // opens the next innings' openers).
       if ((res.data as { innings_completed?: boolean }).innings_completed) return;
       if (res.data.over_completed || res.data.needs_bowler) {
-        setShowSelectBowler(true);
+        handleNeedsBowler();
       } else if (res.data.needs_batsman) {
         setShowSelectBatsmen(true);
       }

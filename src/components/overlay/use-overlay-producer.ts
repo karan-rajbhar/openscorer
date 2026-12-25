@@ -38,9 +38,14 @@ function newCommandId(): string {
  * "sending", then "sent" once the server stored it, then "on air" once the
  * overlay state names it (the same document the overlay follows), or
  * "failed" with a reason. The demo match keeps its state on this page.
+ * `pauseWhenHiddenMs`: see {@link useOverlayStateDoc}.
  */
-export function useOverlayProducer(matchId: string, demo = false) {
-  const snap = useOverlayStateDoc(matchId, !demo);
+export function useOverlayProducer(
+  matchId: string,
+  demo = false,
+  pauseWhenHiddenMs: number | null = null,
+) {
+  const snap = useOverlayStateDoc(matchId, !demo, pauseWhenHiddenMs);
   const [demoDoc, setDemoDoc] = useState<OverlayStateDoc | null>(null);
   const doc = demo ? demoDoc : snap.doc;
   const [last, setLast] = useState<CommandRecord | null>(null);

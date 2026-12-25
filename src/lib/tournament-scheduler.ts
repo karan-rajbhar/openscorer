@@ -831,7 +831,7 @@ function matchesFirstRound(
 }
 
 /** A round's name at the head of a title, unless somebody edited it. */
-const ROUND_NAME =
+export const ROUND_NAME =
   /^(Final|Semi-final|Quarter-final|Round of \d+|First round)(?: \d+)?: /;
 
 /**

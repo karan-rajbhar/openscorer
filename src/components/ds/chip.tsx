@@ -77,6 +77,7 @@ const MATCH_STATUS: Record<
   innings_break: { label: "Innings break", tone: "warning" },
   completed: { label: "Result", tone: "neutral" },
   abandoned: { label: "Abandoned", tone: "warning" },
+  awarded: { label: "Awarded", tone: "neutral" },
   cancelled: { label: "Cancelled", tone: "warning" },
 };
 

@@ -9,11 +9,12 @@ import { formatPlayerRole } from "~/lib/cricket";
 import { useAddPlayers } from "./add-players";
 import { FindKeeper, MergePlayers, type Person } from "./merge-player";
 import { ClaimProfile, DropPlayer, nameOf, PlayerMenu } from "./player-views";
+import { SquadPicture } from "./squad-picture";
 import { LeaveClub, MoveClub, TeamMenu } from "./team-menu";
 
 /** What a team's sheet shows. */
 export type TeamView =
-  | { at: "menu" | "add" | "club" | "leave-club" }
+  | { at: "menu" | "picture" | "add" | "club" | "leave-club" }
   | { at: "player" | "drop-player" | "claim"; player: SquadPlayer }
   /** The first is asked about, the others after it. */
   | { at: "answer"; claims: ClaimToAnswer[] }
@@ -34,6 +35,7 @@ function shownOf(view: TeamView, p: ViewProps, add: Pick<Shown, "body" | "footer
   const { team } = p.d;
   switch (view.at) {
     case "menu": return { title: team.name, body: <TeamMenu {...p} /> };
+    case "picture": return { title: "Squad as a picture", note: team.name, body: <SquadPicture {...p} /> };
     case "add": return { title: "Add players", tall: true, ...add };
     case "club": return { title: "Which club?", body: <MoveClub {...p} /> };
     case "leave-club": return { title: `Take ${team.name} out of ${team.club?.name ?? "its club"}?`, note: "Its squad and matches stay as they are. It is no longer among the club's teams, until one of its admins adds it again.", body: <LeaveClub {...p} /> };

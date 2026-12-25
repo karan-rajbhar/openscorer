@@ -13,7 +13,7 @@ import {
 
 type Side = { team: TeamRef; innings?: InningsRef; dim?: boolean };
 
-function TeamScoreRow({ team, innings, dim }: Side) {
+function TeamScoreRow({ team, innings, dim, live }: Side & { live: boolean }) {
   return (
     <div className="flex items-center gap-3">
       <TeamCrest {...team} size="sm" />
@@ -27,9 +27,9 @@ function TeamScoreRow({ team, innings, dim }: Side) {
       </span>{" "}
       {innings ? (
         <InningsScore innings={innings} size="sm" dim={dim} inline />
-      ) : (
+      ) : live ? (
         <span className="text-xs text-muted-foreground">Yet to bat</span>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -125,6 +125,8 @@ export function MatchCard({
   action?: React.ReactNode;
   className?: string;
 }) {
+  // In a match that is over, a side without an innings will not bat any more.
+  const live = status === "live" || status === "innings_break";
   return (
     <CardLink
       href={href}
@@ -137,8 +139,8 @@ export function MatchCard({
         <MatchStatusChip status={status} />
       </div>
       <div className="space-y-3 px-4 py-4">
-        <TeamScoreRow {...first} />
-        <TeamScoreRow {...second} />
+        <TeamScoreRow {...first} live={live} />
+        <TeamScoreRow {...second} live={live} />
       </div>
       {note && (
         <div className="mt-auto border-t border-border px-4 py-3">{note}</div>

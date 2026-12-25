@@ -41,6 +41,7 @@ import {
   type KeypadExtra,
   type NoBallRunsKind,
 } from "~/lib/keypad";
+import { asksWhere } from "~/lib/shot-question";
 
 export type { KeypadExtra, NoBallRunsKind };
 
@@ -178,7 +179,6 @@ export function ScoringPanel({
     },
     [],
   );
-  const noBallByes = selectedExtra === "no_ball" && noBallRuns !== "bat";
   const [selectedZone, setSelectedZone] = useState<string | null>(null);
   const [isWagonWheelModalOpen, setIsWagonWheelModalOpen] = useState(false);
   const [pendingScore, setPendingScore] = useState<{
@@ -209,23 +209,6 @@ export function ScoringPanel({
   const getStagedDeliveryDescription = () =>
     armedPrompt(selectedExtra, noBallRuns, freeHitsOn);
 
-  // A shot has a direction only when the batter scored off the bat: not a
-  // dot ball, and not wides, byes or leg byes (runs off a no-ball count).
-  const shouldPromptWagonWheel = useCallback(
-    (runs: number, extraType: string | null) => {
-      if (!wagonWheelPrompt || wagonWheelMode === "off") return false;
-      const offTheBat =
-        extraType !== "wide" &&
-        extraType !== "bye" &&
-        extraType !== "leg_bye" &&
-        !(extraType === "no_ball" && noBallByes);
-      if (!offTheBat || runs <= 0) return false;
-      if (wagonWheelMode === "boundaries") return runs === 4 || runs === 6;
-      return true;
-    },
-    [wagonWheelPrompt, wagonWheelMode, noBallByes],
-  );
-
   const handleRunClick = useCallback(
     (runs: number) => {
       // Byes and leg byes need at least one run.
@@ -247,7 +230,7 @@ export function ScoringPanel({
         noBallRuns,
       );
 
-      if (shouldPromptWagonWheel(runs, selectedExtra)) {
+      if (asksWhere(wagonWheelPrompt ? wagonWheelMode : "off", effectiveRuns)) {
         setPendingScore({
           runs: effectiveRuns,
           extra,
@@ -263,7 +246,8 @@ export function ScoringPanel({
     },
     [
       selectedExtra,
-      shouldPromptWagonWheel,
+      wagonWheelPrompt,
+      wagonWheelMode,
       selectedZone,
       onScore,
       noBallRuns,
