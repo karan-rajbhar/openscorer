@@ -160,6 +160,12 @@ describe("the toss", () => {
     named(s);
     expect(s.words).toBe("strap:new_batter");
   });
+
+  it("has no card once a ball is bowled, on a page that hears of both at once", () => {
+    const s = stream(pre);
+    s.row({ status: "live", innings_number: 1, total_balls: 1, this_over_balls: "1", last_ball_seq: 1, toss_winner_team_id: DEMO_MATCH_DETAILS.team1_id, toss_decision: "bat", striker_id: "a", striker_name: "A", non_striker_id: "b", non_striker_name: "B", bowler_id: "c", current_bowler_name: "C" });
+    expect(s.words).toBe("");
+  });
 });
 
 describe("the producer's own", () => {

@@ -286,15 +286,14 @@ function goOn(show: ShowMemory, plan: Turn[], input: ShowInput, now: number, joi
 /** Off goes what has had its time, or its reason. */
 function leave(show: ShowMemory, due: Turn | undefined, input: ShowInput, now: number, byHand: boolean) {
   const { third, full } = show;
+  const pre = showPhaseOf(input.state, announcedAt(input) !== null) === "pre";
   // A line that is up finishes, whatever the plan is by then.
   if (third && (byHand || now >= third.until || !hasData(third.put, input))) show.third = null;
   if (full && full.rule !== "toss") show.full = due?.id === full.id ? due : null;
   // The toss's card is no turn. Once the players are out it goes.
-  else if (byHand || (full && now >= full.until) || showPhaseOf(input.state, announcedAt(input) !== null) !== "pre") {
-    show.full = null;
-  }
+  else if (byHand || (full && now >= full.until) || !pre) show.full = null;
   show.cards = show.cards.filter(({ late }) => now < late);
-  show.lines = show.lines.filter(({ late, put }) => now < late && hasData(put, input));
+  show.lines = show.lines.filter(({ rule, late, put }) => now < late && hasData(put, input) && (pre || rule !== "toss"));
 }
 
 /** Who is out goes before everything else. */
