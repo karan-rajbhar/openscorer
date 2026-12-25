@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitsStatus, latestFirst, listedAt, matchGroupsOf } from "./match-groups";
+import { byPitch, fitsStatus, latestFirst, listedAt, matchGroupsOf } from "./match-groups";
 
 describe("matchGroupsOf", () => {
   it("keeps abandoned and cancelled matches, apart from the results", () => {
@@ -66,5 +66,22 @@ describe("the day a match is listed under", () => {
     // Still to come and without a day yet: not under what is long over.
     const toCome = match("scheduled", null, null);
     expect([before, undated, toCome, yesterday].sort(latestFirst)).toEqual([toCome, yesterday, before, undated]);
+  });
+});
+
+describe("matches that begin at the same time", () => {
+  const at = (scheduled_at: string | null, venue: string | null) => ({ scheduled_at, venue });
+
+  it("come by their pitch, and the times as they were", () => {
+    const list = [at("10:00", "Mill Lane, pitch 2"), at("10:00", "Mill Lane, pitch 1"), at("11:00", "Pitch 3"), at("11:00", "Pitch 1"), at("11:00", "Pitch 2"), at(null, "Pitch 2"), at(null, null)];
+    const [two, one, three, first, second, none, nowhere] = list;
+    expect(byPitch(list)).toEqual([one, two, first, second, three, nowhere, none]);
+    // The latest first, as results are listed.
+    expect(byPitch([...list].reverse())).toEqual([nowhere, none, first, second, three, one, two]);
+  });
+
+  it("stay as they were on grounds without a number", () => {
+    const list = [at("10:00", "Mill Lane"), at("10:00", "Alder Park"), at("10:00", null)];
+    expect(byPitch(list)).toEqual(list);
   });
 });

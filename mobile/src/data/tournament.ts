@@ -6,6 +6,7 @@ import { useAuth } from "~/lib/auth";
 import { createClient } from "~/lib/firebase/client";
 import { prefixSearch } from "~/lib/firebase/search";
 import { useUserManagedClubsQuery } from "~/lib/hooks/useMatchQueries";
+import { byPitch } from "~/lib/match-groups";
 import type { Match } from "~/lib/match-types";
 import { hasMissedResult } from "~/lib/table-check";
 import { byEntry, tableMatches, withGroups } from "~/lib/tournament-scheduler";
@@ -130,7 +131,7 @@ const catchUpTable = callAction("tournaments", "catchUpTable") as (id: string) =
 export const tournamentKey = (id: string) => ["matches", "tournament", id] as const;
 
 /** Told each time and not when it is read: a match that is put in later (`putMatch`) comes without its group. */
-const inGroups = (d: TournamentPage | null) => d && { ...d, matches: withGroups(d.matches) };
+const inGroups = (d: TournamentPage | null) => d && { ...d, matches: withGroups(byPitch(d.matches)) };
 
 /** The page in front keeps it fresh (`useKeptFresh`): behind the scoring page it would be read for nobody. */
 export function useTournamentPage(id: string) {

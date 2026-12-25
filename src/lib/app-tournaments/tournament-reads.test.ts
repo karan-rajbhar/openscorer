@@ -92,6 +92,15 @@ describe("what a tournament's page reads", () => {
     expect(table.map((r) => r.team?.name).sort()).toEqual(teams.map((t) => `Team ${t}`).sort());
   });
 
+  it("has the matches of one time by their pitch, as they were planned", async () => {
+    cup("league", ["t1", "t2", "t3", "t4"]);
+    const plan = { every: "once" as const, minutes: 45, pitches: 2 };
+    expect((await generateTournamentFixtures(CUP, "2026-07-20T10:00:00.000Z", "day", plan)).error).toBeUndefined();
+    // Asked for by their time, the database hands them on by their ids.
+    for (const [i, m] of (await ds().query("matches", [])).entries()) await ds().update("matches", String(m.id), { venue: `Pitch ${2 - (i % 2)}` });
+    expect((await open()).matches.map((m) => m.venue)).toEqual(["Pitch 1", "Pitch 2", "Pitch 1", "Pitch 2", "Pitch 1", "Pitch 2"]);
+  });
+
   it("has the name of a side that plays without an entry", async () => {
     await ds().insert("teams", [{ id: "guests", name: "Guests", short_name: "GUE", logo_url: null, created_by: "org", captain_id: "org" }]);
     await ds().update("matches", await byHand("guests", "t1"), won("guests", "t1"));

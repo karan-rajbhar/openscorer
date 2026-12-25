@@ -70,7 +70,7 @@ import { NextRoundDialog } from "~/components/tournaments/next-round-dialog";
 import { TimesDialog } from "~/components/tournaments/times-dialog";
 import { StatGrid, StatTile } from "~/components/ds/stat-tile";
 import { PointsTable } from "~/components/ds/standings";
-import { matchGroupsOf } from "~/lib/match-groups";
+import { byPitch, matchGroupsOf } from "~/lib/match-groups";
 import { hasMissedResult } from "~/lib/table-check";
 import {
   bracketMatches,
@@ -205,7 +205,7 @@ export default async function TournamentLayout({
 
   if (!tournament) notFound();
   await attachMatchTeams(db, matches ?? []);
-  const typedMatches = (matches ?? []) as unknown as MatchRow[];
+  const typedMatches = byPitch((matches ?? []) as unknown as MatchRow[]);
   // Those in the points table: not the final of a league.
   const counted = tableMatches(tournament, typedMatches);
 
