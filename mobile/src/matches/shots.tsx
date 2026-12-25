@@ -44,7 +44,8 @@ export const Shots = memo(function Shots({ match, log }: { match: Match; log: Ba
           </View>
         ))}
       </View>
-      <View accessible accessibilityLabel={`Lines: ${field.kinds.map((k) => k.label).join(", ")}`} style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 6 }}>
+      {/* What the colours are: nothing to who hears the page. */}
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 6 }}>
         {field.kinds.map(({ key, label }) => (
           <View key={key} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <View style={{ width: 14, height: 3, borderRadius: 2, backgroundColor: paint(colors)[key] }} />
