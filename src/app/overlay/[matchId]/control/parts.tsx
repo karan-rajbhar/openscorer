@@ -5,7 +5,9 @@ import { cn } from "~/lib/utils";
 
 /** The look of the control room: dark, whatever the site is, as it stands beside the stream's picture. */
 
-export type Send = ReturnType<typeof useOverlayProducer>["send"];
+type Producer = ReturnType<typeof useOverlayProducer>;
+export type Send = Producer["send"];
+export type Choose = Producer["choose"];
 
 export const BUTTON =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-40";

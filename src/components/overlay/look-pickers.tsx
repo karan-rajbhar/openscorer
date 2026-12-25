@@ -186,9 +186,8 @@ function OwnTwo({ value, onPick }: PickerProps<OwnColours | null>) {
       className="space-y-3 rounded-xl border border-border p-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!both) return;
-        onPick(both, OWN_TWO);
-        setTyped({});
+        // What was typed stays: it may not get there.
+        if (both) onPick(both, OWN_TWO);
       }}
     >
       <p className="text-sm font-medium">{OWN_TWO}</p>

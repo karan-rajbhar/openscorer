@@ -232,6 +232,14 @@ export const lineCommand = (type: LowerThirdStrapType, ms: number | null, words 
   alone: true,
 });
 
+export const TEST_SAYS = "The score is on your stream";
+/** Who streams from the phone in their hand has to open the other app first. */
+export const TEST_SECONDS = 60;
+export const testLine = (): OverlayCommand => {
+  const line = lineCommand("custom", TEST_SECONDS * 1000, TEST_SAYS);
+  return { ...line, strap: { ...line.strap!, badge: "Test" } };
+};
+
 function showCommand({ puts, stays }: Entry, ms?: number | null): OverlayCommand {
   const kind = kindOf(puts[0]);
   const time = stays ? null : ms === undefined ? (kind === "full" ? FULL_MS : LINE_MS) : ms;

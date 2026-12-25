@@ -3,46 +3,42 @@
 /** What is set up before a match and seldom touched in it: what comes by itself, the look, the sponsors, sound, and holding the score. */
 
 import { useId, useState } from "react";
-import { AUTO_RULE_GROUPS, AUTO_RULE_LABELS, type AutoRuleId } from "~/components/overlay/auto-graphics";
+import { AUTO_RULE_GROUPS, type AutoRuleId } from "~/components/overlay/auto-graphics";
 import { ColourPicker, LookPicker, PlacePicker } from "~/components/overlay/look-pickers";
 import { resolveOverlayTheme } from "~/components/overlay/overlay-themes";
 import type { Match } from "~/lib/match-types";
 import {
-  automaticRules,
   autoRulesIn,
-  isAutomatic,
   isReplayRule,
-  manualAutoRules,
+  sceneOf,
   sponsorsFromLines,
   type AutoRule,
   type HoldMode,
   type OverlayScene,
   type OverlayStateDoc,
 } from "~/lib/overlay-state";
-import { BY_ITSELF, REPLAYS_NEED, ruleWords } from "~/lib/overlay/choices";
+import { BY_ITSELF, byThemselves, changeRule, REPLAYS_NEED, ruleWords, switchThem } from "~/lib/overlay/choices";
 import { sponsorsOnStream } from "~/lib/overlay/sponsor-items";
 import { cn } from "~/lib/utils";
-import { ON_AIR, Panel, PICKED, QUIET, SELECTED, TYPED, type Send } from "./parts";
+import { ON_AIR, Panel, PICKED, QUIET, SELECTED, TYPED, type Choose, type Send } from "./parts";
 
 const RULE_SECONDS = [3, 4, 5, 6, 8, 10, 15, 20, 30, 45];
 
 /** `doc` null: nothing was set yet. */
-export function Automatic({ doc, scene, send }: { doc: OverlayStateDoc | null; scene: OverlayScene; send: Send }) {
+export function Automatic({ doc, send, choose }: { doc: OverlayStateDoc | null; send: Send; choose: Choose }) {
   const id = useId();
   const rules = autoRulesIn(doc);
-  const all = isAutomatic(doc);
-  const none = Object.entries(rules).every(([rule, { on }]) => isReplayRule(rule) || !on);
+  const which = byThemselves(doc);
   const [replayScene, setReplayScene] = useState<string | null>(null);
-  const replays = replayScene ?? scene.replayScene;
-  const change = (rule: AutoRuleId, to: Partial<AutoRule>, said: string) =>
-    void send({ type: "SET_AUTO", auto: { ...rules, [rule]: { ...rules[rule]!, ...to } } }, `${AUTO_RULE_LABELS[rule]}: ${said}`);
+  const replays = replayScene ?? sceneOf({}, doc?.scene).replayScene;
+  const change = (rule: AutoRuleId, to: Partial<AutoRule>, said: string) => void choose(changeRule(doc, rule, to), `${ruleWords(rule).title}: ${said}`);
   return (
     <Panel title="Graphics by themselves" hint={BY_ITSELF}>
       <div className="flex flex-wrap gap-2">
-        <button type="button" aria-pressed={all} className={all ? SELECTED : QUIET} onClick={() => void send({ type: "SET_AUTO", auto: automaticRules(rules) }, "Graphics by themselves")}>
+        <button type="button" aria-pressed={which === "all"} className={which === "all" ? SELECTED : QUIET} onClick={() => void choose(switchThem(doc, true), "Graphics by themselves")}>
           All of them
         </button>
-        <button type="button" aria-pressed={none} className={none ? SELECTED : QUIET} onClick={() => void send({ type: "SET_AUTO", auto: manualAutoRules(rules) }, "No graphics by themselves")}>
+        <button type="button" aria-pressed={which === "none"} className={which === "none" ? SELECTED : QUIET} onClick={() => void choose(switchThem(doc, false), "No graphics by themselves")}>
           None, I run them
         </button>
       </div>
@@ -139,22 +135,22 @@ export function Hold({ scene, send }: { scene: OverlayScene; send: Send }) {
 /** The app's own parts, in its dark colours. */
 const DARK = "dark text-foreground";
 
-export function Look({ scene, match, send }: { scene: OverlayScene; match: Match | null; send: Send }) {
+export function Look({ scene, match, choose }: { scene: OverlayScene; match: Match | null; choose: Choose }) {
   const id = useId();
   return (
     <>
       <Panel title="How it looks" hint="The stream changes as soon as you choose.">
         <div className={cn(DARK, "space-y-5")}>
-          <LookPicker value={resolveOverlayTheme(scene.theme)} colours={scene.colours} onPick={(theme, name) => void send({ type: "SET_THEME", theme }, `Look: ${name}`)} />
+          <LookPicker value={resolveOverlayTheme(scene.theme)} colours={scene.colours} onPick={(theme, name) => void choose({ type: "SET_THEME", theme }, `Look: ${name}`)} />
           <div className="space-y-2">
             <h3 className="text-sm font-semibold">Colours</h3>
-            <ColourPicker value={scene.colours} teams={[match?.team1, match?.team2]} onPick={(colours, name) => void send({ type: "SET_COLOURS", colours }, `Colours: ${name}`)} />
+            <ColourPicker value={scene.colours} teams={[match?.team1, match?.team2]} onPick={(colours, name) => void choose({ type: "SET_COLOURS", colours }, `Colours: ${name}`)} />
           </div>
         </div>
       </Panel>
       <Panel title="The score bar">
         <div className={DARK}>
-          <PlacePicker value={scene.layout} onPick={(layout, name) => void send({ type: "SET_LAYOUT", layout }, `Score bar: ${name.toLowerCase()}`)} />
+          <PlacePicker value={scene.layout} onPick={(layout, name) => void choose({ type: "SET_LAYOUT", layout }, `Score bar: ${name.toLowerCase()}`)} />
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
           <label htmlFor={`${id}-lift`} className="text-slate-300">
@@ -163,7 +159,7 @@ export function Look({ scene, match, send }: { scene: OverlayScene; match: Match
           <select
             id={`${id}-lift`}
             value={scene.marginOffsetPx}
-            onChange={(e) => void send({ type: "SET_MARGIN_OFFSET", marginOffsetPx: Number(e.target.value) }, `Score bar: ${e.target.value} px up`)}
+            onChange={(e) => void choose({ type: "SET_MARGIN_OFFSET", marginOffsetPx: Number(e.target.value) }, `Score bar: ${e.target.value} px up`)}
             className={PICKED}
           >
             {[...new Set([0, 16, 32, 48, 64, 96, scene.marginOffsetPx])]
@@ -175,7 +171,7 @@ export function Look({ scene, match, send }: { scene: OverlayScene; match: Match
               ))}
           </select>
         </div>
-        <button type="button" className={`${QUIET} mt-3`} onClick={() => void send({ type: "TOGGLE_BUG", visible: !scene.showBug }, scene.showBug ? "Score bar hidden" : "Score bar shown")}>
+        <button type="button" className={`${QUIET} mt-3`} onClick={() => void choose({ type: "TOGGLE_BUG", visible: !scene.showBug }, scene.showBug ? "Score bar hidden" : "Score bar shown")}>
           {scene.showBug ? "Hide the score bar" : "Show the score bar"}
         </button>
       </Panel>

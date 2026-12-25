@@ -22,9 +22,11 @@ import { ChannelPicker } from "~/components/streaming/channel-picker";
 import { RemoteControlPanel } from "~/components/streaming/remote-control-panel";
 import { useLiveState } from "~/lib/hooks/useLiveState";
 import type { Match } from "~/lib/match-types";
+import { asSent } from "~/lib/overlay/as-sent";
 import { deskOf, LAYOUTS, LINE_MS, onAir, type DeskKey } from "~/lib/overlay/desk";
 import { readTables } from "~/lib/overlay/tables";
 import { useDeskTime } from "~/lib/overlay/use-desk-time";
+import { sceneOf } from "~/lib/overlay-state";
 import { cn } from "~/lib/utils";
 import { DEMO_MATCH_DETAILS, DEMO_MATCH_STATE, DEMO_SNAPSHOTS } from "../demo-data";
 import { ByHand, lineMs, OnAirRow, OwnWords, whatNow, type Stay } from "./by-hand";
@@ -78,7 +80,9 @@ export function ControlClient({
 
   // What is on air: the overlay state (one listener), as the overlay sees it.
   const producer = useOverlayProducer(matchId, isDemo);
-  const { doc, send, last } = producer;
+  const { doc, send, choose, last } = producer;
+  // What is set shows at once, before the stream has it.
+  const chosen = asSent(doc, last, { waiting: producer.waiting });
   const bpo = ballsPerOverOf(pageMatch);
   const layers = useOverlayLayers({
     doc,
@@ -310,16 +314,16 @@ export function ControlClient({
             }}
           />
           <OwnWords scene={scene} stay={stay} send={send} />
-          <Automatic doc={doc} scene={scene} send={send} />
+          <Automatic doc={chosen} send={send} choose={choose} />
           <Hold scene={scene} send={send} />
-          <Look scene={scene} match={pageMatch} send={send} />
+          <Look scene={sceneOf({}, chosen?.scene)} match={pageMatch} choose={choose} />
           <Sponsors scene={scene} send={send} />
           <Sound scene={scene} send={send} />
 
           {isRealMatch && (
             <Panel
-              title="Fixed links and Stream Deck"
-              hint="Optional: a ground's own overlay link, and buttons."
+              title="The ground's link"
+              hint="Set up once in the streaming app. Then each match is put on it here."
             >
               {/* The app's own components, in its dark colours. */}
               <div className="dark space-y-4 text-foreground">

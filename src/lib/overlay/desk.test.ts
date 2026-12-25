@@ -37,6 +37,9 @@ import {
   FULL_MS,
   LINE_MS,
   onAir,
+  TEST_SAYS,
+  TEST_SECONDS,
+  testLine,
   type DeskKey,
   type DeskNow,
 } from "./desk";
@@ -406,4 +409,11 @@ describe("what is up", () => {
 it("keeps to words that fit a key", () => {
   const long = keysOf(hourOf("scorecard")).filter((k: DeskKey) => k.label.length > 21 || k.label.split(" ").some((w) => w.length > 11));
   expect(long.map((k) => k.label)).toEqual([]);
+});
+
+it("a test stays for a minute, long enough to open the other app", () => {
+  const doc = after(null, testLine(), 5_000);
+  expect(TEST_SECONDS).toBe(60);
+  expect(strapOnAir(doc, 5_000 + 59_000)).toMatchObject({ badge: "Test", title: TEST_SAYS });
+  expect(strapOnAir(doc, 5_000 + 60_000)).toBeNull();
 });

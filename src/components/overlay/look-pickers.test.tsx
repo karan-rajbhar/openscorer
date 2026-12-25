@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ALIKE, COLOUR_PAIRS, OWN_TWO, THE_LOOKS } from "~/lib/overlay/choices";
 import { ColourPicker, LookPicker, PlacePicker } from "./look-pickers";
 import { OVERLAY_THEMES } from "./overlay-themes";
@@ -18,6 +18,10 @@ const onPick = vi.fn();
 const LIONS = { id: "lions", name: "Riverside Lions", primary_color: "#7f1d1d", secondary_color: "#facc15" };
 const pressed = () => screen.getAllByRole("button", { pressed: true }).map((b) => b.textContent);
 
+// The parts of every look: read here, however long that takes on a busy computer.
+beforeAll(async () => {
+  await import("./packages/gallery");
+}, 60_000);
 beforeEach(() => {
   onPick.mockReset();
   window.ResizeObserver = Sized as unknown as typeof ResizeObserver;

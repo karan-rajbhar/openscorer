@@ -423,34 +423,38 @@ describe("ControlClient", () => {
     expect(new Set(ids).size).toBe(3);
   });
 
-  it("changes how the stream looks, from the shared lists", () => {
+  it("changes how the stream looks, from the shared lists", async () => {
     renderReal();
+    const sends = (what: object) => waitFor(() => expect(sentPayload()).toMatchObject(what));
     const look = within(
       screen.getByRole("heading", { name: "How it looks" }).closest("section")!,
     );
     for (const { id, label } of OVERLAY_THEMES) {
       fireEvent.click(look.getByRole("button", { name: new RegExp(`^${label}`) }));
-      expect(sentPayload()).toMatchObject({ type: "SET_THEME", theme: id });
+      await sends({ type: "SET_THEME", theme: id });
     }
     fireEvent.click(look.getByRole("button", { name: COLOUR_PAIRS[1]!.name }));
-    expect(sentPayload()).toMatchObject({ type: "SET_COLOURS", colours: COLOUR_PAIRS[1]!.colours });
+    await sends({ type: "SET_COLOURS", colours: COLOUR_PAIRS[1]!.colours });
     fireEvent.click(look.getByRole("button", { name: THE_LOOKS }));
-    expect(sentPayload()).toMatchObject({ type: "SET_COLOURS", colours: null });
+    await sends({ type: "SET_COLOURS", colours: null });
     fireEvent.click(screen.getByRole("button", { name: "Corner" }));
-    expect(sentPayload()).toMatchObject({ type: "SET_LAYOUT", layout: "compact" });
+    await sends({ type: "SET_LAYOUT", layout: "compact" });
   });
 
-  it("switches all that comes by itself, or one thing of it, and says how long", () => {
+  it("switches all that comes by itself, or one thing of it, and says how long", async () => {
     renderReal();
-    fireEvent.click(screen.getByRole("checkbox", { name: /^Between overs/ }));
+    const between = screen.getByRole("checkbox", { name: /^Between overs/ });
+    fireEvent.click(between);
     const { auto } = sentPayload();
     expect(auto.between_overs).toEqual({ on: false, seconds: DEFAULT_AUTO_RULES.between_overs!.seconds });
     // The others as they were: the rules are stored whole.
     expect({ ...auto, between_overs: DEFAULT_AUTO_RULES.between_overs }).toEqual(DEFAULT_AUTO_RULES);
+    // Off at once, and still when the next tap comes before the answer to this one.
+    expect(between).not.toBeChecked();
     fireEvent.change(screen.getByLabelText("Between overs: how long"), { target: { value: "15" } });
-    expect(sentPayload().auto.between_overs).toEqual({ on: true, seconds: 15 });
+    await waitFor(() => expect(sentPayload().auto.between_overs).toEqual({ on: false, seconds: 15 }));
     fireEvent.click(screen.getByRole("button", { name: "None, I run them" }));
-    expect(Object.values(sentPayload().auto as AutoRules).some((r) => r.on)).toBe(false);
+    await waitFor(() => expect(Object.values(sentPayload().auto as AutoRules).some((r) => r.on)).toBe(false));
   });
 
   it("puts up words of one's own, and keeps them when they did not get there", async () => {
