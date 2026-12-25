@@ -95,7 +95,7 @@ const PEARL: Folds = [
 ];
 
 /** The folds of a sheet from its lower left to its upper right. */
-export function pearl(ctx: Ctx, w: number, h: number) {
+export function pearlSilk(ctx: Ctx, w: number, h: number) {
   const line = (a: number): Line => [-40, a * h + h * 0.34, w * 0.2, a * h + h * 0.42, w * 0.3, a * h + h * 0.06, w * 0.52, a * h, w * 0.72, a * h - h * 0.05, w * 0.86, a * h - h * 0.24, w + 160, a * h - h * 0.3];
   silk(ctx, { cloth: clothOf([[0, line(-0.5)], [0.5, line(0.34)], [1, line(1.4)]]), folds: PEARL, colour: "#eef2fa", light: [0, 0, w, 0], steps: 60 });
 }
@@ -114,7 +114,7 @@ function breath(ctx: Ctx, { mid, lean, high }: Cut, y: number, dye: Dye) {
 /** The sheet of a card, `y` px under its top. */
 export function paintSheet(ctx: Ctx, { cut, y, h, mat, dye }: { cut: Cut; y: number; h: number; mat: Material; dye: Dye }) {
   piece(ctx, row(h, cutAt(cut, y)), mat, () => {
-    pearl(ctx, cut.mid + cut.lean / 2, h);
+    pearlSilk(ctx, cut.mid + cut.lean / 2, h);
     breath(ctx, cut, y, dye);
   });
 }
@@ -135,7 +135,7 @@ export interface FootInk {
 export function paintFoot(ctx: Ctx, { cut, y, at, mat, ink, lamp, dye, zone }: FootInk) {
   const end = upright(at - GAP / 2, FOOT);
   if (at > 0) {
-    piece(ctx, row(FOOT, end), mat, () => pearl(ctx, at, FOOT));
+    piece(ctx, row(FOOT, end), mat, () => pearlSilk(ctx, at, FOOT));
   }
   const shape = row(FOOT, cutAt(cut, y), at > 0 ? upright(at + GAP / 2, FOOT) : undefined);
   paintInk(ctx, { shape, ink, lamp });
@@ -145,7 +145,7 @@ export function paintFoot(ctx: Ctx, { cut, y, at, mat, ink, lamp, dye, zone }: F
 /** Only pearl: a card with facts and no figure. */
 export function paintFacts(ctx: Ctx, { cut, y, mat, dye }: { cut: Cut; y: number; mat: Material; dye: Dye }) {
   piece(ctx, row(FOOT, cutAt(cut, y)), mat, () => {
-    pearl(ctx, cut.mid, FOOT);
+    pearlSilk(ctx, cut.mid, FOOT);
     breath(ctx, cut, y, dye);
   });
 }
@@ -221,5 +221,5 @@ export function paintTile(ctx: Ctx, { shape, dye, ink }: TileInk) {
 
 /** A sponsor's plate under those who stand out. */
 export function paintPlace(ctx: Ctx, { cut, y, right, mat }: { cut: Cut; y: number; right: number; mat: Material }) {
-  piece(ctx, { y: 0, h: FOOT, left: cutAt(cut, y, GAP), right: { x: right, round: ROUND }, round: ROUND }, mat, () => pearl(ctx, right, FOOT));
+  piece(ctx, { y: 0, h: FOOT, left: cutAt(cut, y, GAP), right: { x: right, round: ROUND }, round: ROUND }, mat, () => pearlSilk(ctx, right, FOOT));
 }

@@ -3,7 +3,7 @@
 import type { Dye } from "../colours";
 import { outline, piece, rim, shade, shadow, swing, swingAt, trace, veil, type Ctx, type End, type Material, type Shape } from "../paint";
 import { field, paintInk, paintSweep, seam } from "../plate";
-import { drape, pearl, ROUND } from "./card-paint";
+import { drape, pearlSilk, ROUND } from "./card-paint";
 
 /** Where the plate begins. */
 export const LEFT = 150;
@@ -62,7 +62,7 @@ function paintUnder(ctx: Ctx, plan: Plan, { shape, rows, ink, mat, lamp }: { sha
   piece(ctx, shape, mat, () => {
     ctx.save();
     ctx.translate(from - lean, shape.y);
-    pearl(ctx, cuts.end - from + 2 * lean, body);
+    pearlSilk(ctx, cuts.end - from + 2 * lean, body);
     ctx.restore();
     if (cuts.facts) {
       field(ctx, { y: shape.y, h: body, left: cutAt(plan, cuts.photo - 60), right: cutAt(plan, cuts.facts) }, ink, 0.2);

@@ -1,16 +1,17 @@
 "use client";
 
-import { useRef } from "react";
+import { useContext, useRef } from "react";
 import type { FactItem, LookParts, PersonMark, SideNo, TeamMark } from "../../parts";
 import type { SponsorItem } from "../../../types";
 import { useImageFallback } from "../../shared/use-image-fallback";
 import { Painted } from "../canvas";
-import { useAir, type Dye } from "../colours";
+import { useAir } from "../colours";
 import { Medal } from "../medal";
 import { piece, type Ctx, type Material } from "../paint";
 import { paintFrame } from "./figure-paint";
+import { Told } from "./figures";
 import css from "./bits.module.css";
-import { useSqueeze } from "./sheet";
+import { RowContext, useSqueeze } from "./sheet";
 
 /** A side's crest is its medal, everywhere. */
 export const Crest = ({ team, size }: { team: TeamMark; size: number }) => <Medal team={team} size={size} />;
@@ -23,22 +24,40 @@ export const Rule = ({ h = 60, lean = 18 }: { h?: number; lean?: number }) => (
   </svg>
 );
 
-/** Facts beside each other, a seam between two of them: the figure over its word. */
-export function Stats({ items, dark = false, small = false }: { items: readonly FactItem[]; dark?: boolean; small?: boolean }) {
+/** Facts beside each other, a seam between two of them: the figure over its word. `low`: in a lower third, spread over all its width. */
+export function Stats({ items, low = false }: { items: readonly FactItem[]; low?: boolean }) {
   const ref = useRef<HTMLDListElement>(null);
   useSqueeze(ref, items.map((f) => `${f.label} ${f.value} ${f.note ?? ""}`).join("|"));
   return (
-    <dl ref={ref} className={css.stats} data-dark={dark ? "" : undefined} data-small={small ? "" : undefined}>
+    <dl ref={ref} className={css.stats} data-low={low ? "" : undefined}>
       {items.map((f, i) => (
-        <div key={f.label} className={css.stat} data-strong={f.strong ? "" : undefined}>
-          {i > 0 && <Rule h={small ? 44 : 58} lean={small ? 14 : 18} />}
+        <div key={f.label} className={css.stat}>
+          {i > 0 && <Rule h={low ? 50 : 58} />}
           <span className={css.fact}>
             <dt>{f.label}</dt>
             <dd data-words={typeof f.value === "string" && /\p{L}{2}/u.test(f.value) ? "" : undefined}>
-              <b>{f.value}</b>
+              <b>{typeof f.value === "string" ? <Told text={f.value} /> : f.value}</b>
               {f.note && <span>{f.note}</span>}
             </dd>
           </span>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+const ONE: Partial<Record<string, string>> = { Fours: "Four", Sixes: "Six", Maidens: "Maiden" };
+
+/** On ink beside a figure, two over each other: "28 balls", "3 fours", "121.4 strike rate". */
+function Pairs({ label, items, note }: { label?: string | null; items: readonly FactItem[]; note: string | null }) {
+  const [, number, word] = /^([\d.]+) (.+)$/.exec(note ?? "") ?? [];
+  const all = [...(number ? [{ label: word!, value: number }] : []), ...items];
+  return (
+    <dl aria-label={label ?? undefined} className={css.pairs}>
+      {all.map((f) => (
+        <div key={f.label}>
+          <dd>{f.value}</dd>
+          <dt>{(String(f.value) === "1" && ONE[f.label]) || f.label}</dt>
         </div>
       ))}
     </dl>
@@ -81,45 +100,52 @@ export function SponsorMark({ sponsor, width, height, size = 27 }: { sponsor: Sp
   );
 }
 
-function paintBoard(ctx: Ctx, { w, h, mat }: { w: number; h: number; mat: Material; dye: Dye }) {
+function paintBoard(ctx: Ctx, { w, h, mat }: { w: number; h: number; mat: Material }) {
   const lean = Math.min(40, h * 0.24);
   const end = { lean, y: 0, h };
   piece(ctx, { y: 0, h, left: { mid: lean / 2, ...end }, right: { mid: w - lean / 2, ...end }, round: 10 }, mat);
 }
 
-/** On a plate of pearl, both its ends cut. */
+/** On a plate of pearl, both its ends cut. What it throws on the sheet needs a little of its place. */
 export function Sponsor({ sponsor, width, height }: { sponsor: SponsorItem; width: number; height: number }) {
   const air = useAir();
+  const h = height - 14;
   return (
-    <span className={css.board} style={{ width, height }}>
-      <Painted width={width} height={height} pad={26} paint={paintBoard} from={{ w: width, h: height, mat: air.material("pearl"), dye: air.side(null) }} />
-      <SponsorMark sponsor={sponsor} width={width - 110} height={height - 44} size={Math.min(60, Math.max(26, height * 0.26))} />
+    <span className={css.board} style={{ width, height: h, margin: "6px 0 8px" }}>
+      <Painted width={width} height={h} pad={26} paint={paintBoard} from={{ w: width, h, mat: air.material("pearl") }} />
+      <SponsorMark sponsor={sponsor} width={width - 110} height={h - 40} size={Math.min(60, Math.max(26, h * 0.26))} />
     </span>
   );
 }
 
-export const Facts: LookParts["Facts"] = ({ label, items, layout = "row", side = null }) => {
+export const Facts: LookParts["Facts"] = function Facts({ label, items, layout = "row", side = null }) {
+  const third = useContext(RowContext);
   if (layout === "grid") return <Grid items={items} side={side} />;
+  if (third?.ink) return <Pairs label={label} items={items} note={third.note} />;
   return (
-    <div className={css.row}>
+    <div className={css.row} style={{ minWidth: third?.width }}>
       {label && <span className={css.over}>{label}</span>}
-      <Stats items={items} />
+      {label && <Rule h={50} />}
+      <Stats items={items} low={!!third} />
     </div>
   );
 };
 
-/** A card that is about them: large, each in a field of its own. */
+/** A card that is about them: large, three in a row, a seam between two of them. */
 function Grid({ items, side }: { items: readonly FactItem[]; side: SideNo | null }) {
-  const columns = items.length === 4 || items.length === 2 ? 2 : Math.min(3, items.length);
+  const columns = items.length === 4 ? 2 : Math.min(3, items.length);
   return (
-    <dl className={css.grid} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, "--line": side ? `var(--air-side${side}-line)` : "var(--air-text)" } as React.CSSProperties}>
-      {items.map((f) => (
-        <div key={f.label} data-strong={f.strong ? "" : undefined}>
-          <dt>{f.label}</dt>
-          <dd>
-            <b>{f.value}</b>
-            {f.note && <span>{f.note}</span>}
-          </dd>
+    <dl className={css.grid} style={{ gridTemplateColumns: `repeat(${columns}, auto)`, "--line": side ? `var(--air-side${side}-line)` : "var(--air-text)" } as React.CSSProperties}>
+      {items.map((f, i) => (
+        <div key={f.label} className={css.cell} data-strong={f.strong ? "" : undefined} data-under={i >= columns ? "" : undefined}>
+          {i % columns > 0 && <Rule h={104} lean={30} />}
+          <span className={css.fact}>
+            <dt>{f.label}</dt>
+            <dd>
+              <b>{f.value}</b>
+              {f.note && <span>{f.note}</span>}
+            </dd>
+          </span>
         </div>
       ))}
     </dl>
