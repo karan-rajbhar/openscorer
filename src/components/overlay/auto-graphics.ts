@@ -235,6 +235,17 @@ function batterFigures(state: LiveMatchState, id: string | null): string | null 
   return null;
 }
 
+/** Who faces the next ball, as an event card tells of them. */
+export const strikerNow = (state: LiveMatchState): ActiveEventSting["about"] => ({
+  player_id: state.striker_id ?? null,
+  name: state.striker_name,
+  runs: state.striker_runs ?? 0,
+  balls: state.striker_balls ?? 0,
+  wickets: null,
+  fours: state.striker_fours ?? 0,
+  sixes: state.striker_sixes ?? 0,
+});
+
 const MILESTONE_TITLE: Record<number, string> = {
   50: "Fifty",
   100: "Hundred",
@@ -268,6 +279,7 @@ function stingFor(
           type: e.type,
           kind: e.type,
           title: e.type === "four" ? "Four" : "Six",
+          about: e,
           subtitle: name,
           detail: batterFigures(state, e.player_id) ?? undefined,
         },
@@ -280,6 +292,7 @@ function stingFor(
           type: "wicket",
           kind: "wicket",
           title: "Wicket",
+          about: e,
           subtitle: name,
           detail: wicketDetail(state, e) || undefined,
         },
@@ -292,6 +305,7 @@ function stingFor(
           type: "milestone",
           kind: (e.value ?? 0) >= 100 ? "hundred" : "fifty",
           title: MILESTONE_TITLE[e.value ?? 0] ?? `${e.value}`,
+          about: e,
           subtitle: name,
           detail: `${e.runs ?? e.value} (${e.balls ?? 0})`,
         },
@@ -304,6 +318,7 @@ function stingFor(
           type: "milestone",
           kind: e.value === 5 ? "five_for" : "three_for",
           title: e.value === 5 ? "Five wickets" : "Three wickets",
+          about: e,
           subtitle: name,
           detail: `${e.wickets ?? e.value}-${e.runs ?? 0}`,
         },
@@ -316,6 +331,7 @@ function stingFor(
           type: "free_hit",
           kind: "free_hit",
           title: "Free hit",
+          about: strikerNow(state),
           subtitle: "No-ball called",
           detail: "Next delivery is a free hit",
         },
@@ -328,6 +344,7 @@ function stingFor(
           type: "milestone",
           kind: "hat_trick",
           title: "Hat-trick",
+          about: e,
           subtitle: name,
           detail: `${e.wickets ?? 3}-${e.runs ?? 0}`,
         },

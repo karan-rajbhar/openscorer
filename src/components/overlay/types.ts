@@ -2,7 +2,7 @@
  * Type definitions for the live cricket broadcast overlay system.
  */
 
-import type { LiveMatchStateRow } from "~/lib/firebase/types";
+import type { LiveEvent, LiveMatchStateRow } from "~/lib/firebase/types";
 import type { OwnColours } from "./overlay-themes";
 import type { StingKind } from "./packages/types";
 
@@ -64,6 +64,8 @@ export interface ActiveEventSting {
   title: string;
   subtitle?: string;
   detail?: string;
+  /** Who it is about, with what they had done after that ball; none: the words say it all. */
+  about?: Pick<LiveEvent, "player_id" | "name" | "runs" | "balls" | "wickets" | "fours" | "sixes" | "out"> | null;
   accentColor?: string;
   durationMs: number;
 }

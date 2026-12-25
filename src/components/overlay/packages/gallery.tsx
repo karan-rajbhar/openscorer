@@ -20,7 +20,8 @@
 
 import Link from "next/link";
 import type { OwnColours } from "../overlay-themes";
-import { inningsTeamName, lastOutOf, overlayPhaseOf } from "./shared/facts";
+import { strikerNow } from "../auto-graphics";
+import { inningsTeamName, overlayPhaseOf } from "./shared/facts";
 import type {
   ActiveEventSting,
   ActiveLowerThirdStrap,
@@ -82,7 +83,10 @@ const STING: Record<StingKind, Omit<ActiveEventSting, "id" | "durationMs">> = {
 };
 
 /** What a bowler did. */
-const BOWLERS: StingKind[] = ["three_for", "five_for", "hat_trick"];
+/** What a bowler has done by then: wickets, runs, balls. */
+const BOWLED: Partial<Record<StingKind, [number, number, number]>> = { three_for: [3, 24, 21], five_for: [5, 31, 23], hat_trick: [4, 26, 22] };
+/** What a batter has: runs, balls, fours, sixes. */
+const BATTED: Partial<Record<StingKind, [number, number, number, number]>> = { six: [34, 28, 5, 1], fifty: [52, 38, 5, 2], hundred: [103, 61, 9, 5] };
 
 const TICKER_TEXT =
   "Next match: Hillside Comets v Eastgate Owls, Saturday 9.30am at Hillside Recreation Ground";
@@ -206,21 +210,23 @@ export function galleryElementProps<E extends OverlayElementId>(
     sting: () => {
       const kind = (options.kind ?? "four") as StingKind;
       const s = STING[kind] ?? STING.four;
-      const out = lastOutOf(state);
-      const [who, did] =
-        kind === "wicket" && out
-          ? [out.name, `${out.runs} (${out.balls}) · ${out.how}`]
-          : BOWLERS.includes(kind)
-            ? [state.current_bowler_name, kind === "five_for" ? "5-31" : "3-24"]
-            : [state.striker_name, `${state.striker_runs ?? 0} (${state.striker_balls ?? 0})`];
+      const [wickets, conceded, bowled] = BOWLED[kind] ?? [];
+      const [runs, balls, fours, sixes] = BATTED[kind] ?? [];
+      const out = kind === "wicket" ? state.last_wicket : null;
+      const about: ActiveEventSting["about"] = out
+        ? { ...out, wickets: null, fours: 3, sixes: 1, out: { dismissal_type: out.dismissal_type, bowler_name: out.bowler_name, fielder_name: state.last_ball_fielder ?? null } }
+        : wickets
+          ? { player_id: state.bowler_id ?? null, name: state.current_bowler_name, wickets, runs: conceded!, balls: bowled! }
+          : { ...strikerNow(state)!, ...(runs && { runs, balls, fours, sixes }) };
       return {
         ...base,
         kind: s.kind ?? "four",
         sting: {
           id: `gallery-${kind}`,
           durationMs: 600_000,
-          subtitle: who ?? undefined,
-          detail: did,
+          about,
+          subtitle: about.name ?? undefined,
+          detail: wickets ? `${wickets}-${conceded}` : `${about.runs} (${about.balls})`,
           ...s,
         },
       };
