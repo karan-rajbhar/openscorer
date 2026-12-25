@@ -17,9 +17,13 @@ import {
   PeopleHeading,
   SamePlayerQuestion,
 } from "~/components/players/player-choices";
+import { PasteButton, PasteNames } from "~/components/auction/paste-names";
+import { usePastedList } from "~/components/auction/use-pasted-list";
 import { PlayerSearchNote } from "~/components/players/player-search-note";
 import { RecentPlayers } from "~/components/players/recent-players";
 import { TickPlayers } from "~/components/players/tick-players";
+import { Dialog, DialogContent } from "~/components/ui/dialog";
+import { intoTeam } from "~/lib/auction/into-team";
 import { useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { lookUpPlayers } from "~/lib/player-lookup";
@@ -42,6 +46,8 @@ import {
 const SEARCH_MIN = 2;
 /** ... and before anyone else on OpenScorer is looked up (fewer strangers). */
 const SEARCH_OTHERS_MIN = 3;
+/** A full side: nobody more is asked for here. */
+const FULL_SQUAD = 11;
 
 /** Existing players named like `query`, those in the squad too. */
 async function findExisting(
@@ -187,6 +193,21 @@ export function QuickPlayers({
     .filter((p, i, all) => all.findIndex((o) => o.id === p.id) === i)
     .filter((p) => taken.has(p.id))
     .map(({ id, name }): FoundPlayer => ({ id, name, teams: [teamName] }));
+  /** The pasted list lies over the box. */
+  const [pasting, setPasting] = useState(false);
+  const list = usePastedList({
+    into: intoTeam(teamId, (players) => {
+      // It names those too who were in by that name already: the page counts.
+      const fresh = players.filter((p) => !taken.has(p.id));
+      noteMyPlayers(players, teamName);
+      setAdded((prev) => [...prev, ...fresh]);
+      for (const { id } of fresh) onAdded({ id });
+    }),
+    clubId: clubId ?? null,
+    people: inSquad.map(({ id, name }) => ({ id, name })),
+    onBusy: setSaving,
+    onDone: () => setPasting(false),
+  });
   const searchFailed = Boolean(q) && failedQ === q && found.q !== q;
   const sameName = useSameNameCheck(
     q,
@@ -218,6 +239,8 @@ export function QuickPlayers({
 
   // The page adds each new player to `playerCount` (via onAdded).
   const total = playerCount ?? 0;
+  // A list stays until each of its names is decided.
+  if (total >= FULL_SQUAD && !pasting) return null;
 
   if (!open) {
     return (
@@ -430,6 +453,27 @@ export function QuickPlayers({
           </Button>
         )}
       </div>
+      {!q && (
+        <PasteButton
+          className="mt-2"
+          waiting={list.waiting}
+          disabled={Boolean(saving)}
+          onClick={() => {
+            list.ask(null);
+            setPasting(true);
+          }}
+        />
+      )}
+      <Dialog open={pasting} onOpenChange={setPasting}>
+        <DialogContent className="sm:max-w-md">
+          <PasteNames
+            list={list}
+            busy={saving}
+            there={taken}
+            onBack={() => setPasting(false)}
+          />
+        </DialogContent>
+      </Dialog>
       {(tickable.length > 0 || ticked.size > 0) && (
         <div className="mt-2">
           <TickPlayers

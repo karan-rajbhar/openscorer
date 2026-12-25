@@ -11,14 +11,20 @@ import type { MyPlayer } from "~/lib/my-players";
 const addExistingPlayersQuick = vi.fn();
 const addExistingPlayerQuick = vi.fn();
 const createPlayerQuick = vi.fn();
+const createPlayersQuick = vi.fn();
 vi.mock("../../teams/actions", () => ({
   addExistingPlayersQuick: (...a: unknown[]) => addExistingPlayersQuick(...a),
   addExistingPlayerQuick: (...a: unknown[]) => addExistingPlayerQuick(...a),
   createPlayerQuick: (...a: unknown[]) => createPlayerQuick(...a),
+  createPlayersQuick: (...a: unknown[]) => createPlayersQuick(...a),
 }));
 const lookUpPlayers = vi.fn();
 vi.mock("~/lib/player-lookup", () => ({
   lookUpPlayers: (...a: unknown[]) => lookUpPlayers(...a),
+}));
+// What it lets through and when has its own tests (`use-aim.test.tsx`).
+vi.mock("~/components/auction/use-aim", () => ({
+  useAim: () => ({ mayGo: () => "go" }),
 }));
 
 import { QuickPlayers } from "./quick-players";
@@ -309,5 +315,42 @@ describe("QuickPlayers: nobody added twice by accident", () => {
       }),
     ).toBeDisabled();
     expect(createPlayerQuick).not.toHaveBeenCalled();
+  });
+});
+
+describe("QuickPlayers: a side filled from a pasted list", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    lookUpPlayers.mockResolvedValue({ players: [], more: false });
+  });
+
+  it("knows who is in the team, and the match counts each of them once", async () => {
+    createPlayersQuick.mockResolvedValue({
+      data: {
+        added: [
+          { user_id: "b", full_name: "Bala Iyer" },
+          // Put in by somebody else, since their name was looked up.
+          { user_id: "a", full_name: "Amit Kale" },
+        ],
+        held: [],
+      },
+      error: null,
+    });
+    const onAdded = open({ existingIds: ["h", "a"] });
+    fireEvent.click(row(/^Paste a list of names$/));
+    fireEvent.change(screen.getByLabelText("One name on each line"), {
+      target: { value: "Here Already\nBala Iyer\nAmit" },
+    });
+    fireEvent.click(row(/^Check 3 names$/));
+    expect(
+      await screen.findByText("Already in the team: Here Already"),
+    ).toBeInTheDocument();
+    fireEvent.click(row(/^Decide 1 name$/));
+    fireEvent.click(row(/^Leave them out$/));
+    fireEvent.click(row(/^Add 1 player$/));
+    await screen.findByText(/Added: Bala Iyer\. /);
+    expect(onAdded.mock.calls).toEqual([[{ id: "b" }]]);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

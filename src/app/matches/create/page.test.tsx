@@ -48,17 +48,23 @@ vi.mock("../mutations", () => ({ createMatch: vi.fn() }));
 vi.mock("../../teams/actions", () => ({
   createTeamQuick: vi.fn(),
   createPlayerQuick: vi.fn(),
+  createPlayersQuick: vi.fn(),
   addExistingPlayerQuick: vi.fn(),
   addExistingPlayersQuick: vi.fn(),
 }));
 vi.mock("../../tournaments/actions", () => ({ createTournamentTeam: vi.fn() }));
 vi.mock("~/lib/player-lookup", () => ({ lookUpPlayers: vi.fn() }));
+// What it lets through and when has its own tests (`use-aim.test.tsx`).
+vi.mock("~/components/auction/use-aim", () => ({
+  useAim: () => ({ mayGo: () => "go" }),
+}));
 
 import CreateMatchPage from "./page";
 import { createMatch } from "../mutations";
 import {
   addExistingPlayerQuick,
   createPlayerQuick,
+  createPlayersQuick,
   createTeamQuick,
 } from "../../teams/actions";
 import { createTournamentTeam } from "../../tournaments/actions";
@@ -498,6 +504,41 @@ describe("New match form", () => {
       clubMatch();
       expect(answer(/both teams/i)).toBeChecked();
     });
+  });
+
+  it("fills a side from a pasted list, and keeps it until each name is decided", async () => {
+    const names = [
+      ...["Asha Rao", "Bala Iyer", "Chand Mia", "Dev Patel", "Esha Nair", "Farid Ali"],
+      ...["Gopal Das", "Hari Om", "Ivo Penn", "Jai Sen", "Kiran Bose", "Lalit Rane"],
+    ];
+    const like = {
+      name: names[11]!,
+      reason: `${names[11]} is already on OpenScorer: add them by search, or this name on its own if it is someone else`,
+    };
+    vi.mocked(createPlayersQuick).mockResolvedValue({
+      data: {
+        added: names.slice(0, 11).map((name) => ({ user_id: `id-${name}`, full_name: name })),
+        held: [like],
+      },
+      error: null,
+    });
+    const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    render(<CreateMatchPage />);
+    chooseTeam(/opponent/i, "Hawks");
+    press("Add players to Hawks");
+    press("Paste a list of names");
+    fireEvent.change(screen.getByLabelText("One name on each line"), {
+      target: { value: names.join("\n") },
+    });
+    press("Check 12 names");
+    fireEvent.click(await screen.findByRole("button", { name: "Add 12 players" }));
+    // Eleven are in, a whole side. The twelfth is still asked about.
+    fireEvent.click(await screen.findByRole("button", { name: "Decide 1 name" }));
+    press("Leave them out");
+    press("Done");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("11 players")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add players to Hawks" })).toBeNull();
   });
 
   describe("adding players by name", () => {

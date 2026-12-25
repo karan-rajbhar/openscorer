@@ -570,7 +570,11 @@ export default async function TeamDetailsPage({
                         teamId={team.id}
                         teamName={team.name}
                         clubId={team.club_id}
-                        squadIds={players.map((p) => p.user_id)}
+                        squad={players.map((p) => ({
+                          id: p.user_id,
+                          name: p.user?.full_name ?? "",
+                          photo: p.user?.avatar_url,
+                        }))}
                       />
                     )}
                   </div>

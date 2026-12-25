@@ -29,14 +29,14 @@ export interface ViewProps {
   onClose: () => void;
 }
 
-interface Shown { title: string; note?: string | null; tall?: boolean; body: ReactNode; footer?: ReactNode }
+interface Shown { title: string; note?: string | null; tall?: boolean; body: ReactNode; footer?: ReactNode; back?: () => void }
 
-function shownOf(view: TeamView, p: ViewProps, add: Pick<Shown, "body" | "footer">): Shown {
+function shownOf(view: TeamView, p: ViewProps, add: Shown): Shown {
   const { team } = p.d;
   switch (view.at) {
     case "menu": return { title: team.name, body: <TeamMenu {...p} /> };
     case "picture": return { title: "Squad as a picture", note: team.name, body: <SquadPicture {...p} /> };
-    case "add": return { title: "Add players", tall: true, ...add };
+    case "add": return { ...add, tall: true };
     case "club": return { title: "Which club?", body: <MoveClub {...p} /> };
     case "leave-club": return { title: `Take ${team.name} out of ${team.club?.name ?? "its club"}?`, note: "Its squad and matches stay as they are. It is no longer among the club's teams, until one of its admins adds it again.", body: <LeaveClub {...p} /> };
     case "player": return { title: nameOf(view.player), note: formatPlayerRole(view.player.role_in_team), body: <PlayerMenu {...p} player={view.player} /> };
@@ -53,6 +53,6 @@ function shownOf(view: TeamView, p: ViewProps, add: Pick<Shown, "body" | "footer
 /** All that opens over a team's page: one sheet, as a phone will not open a second while the first closes. */
 export function TeamSheet({ open, view, ...p }: ViewProps & { open: boolean; view: TeamView }) {
   const add = useAddPlayers(p.d, open && view.at === "add");
-  const { title, note, tall, body, footer } = shownOf(view, p, add);
-  return <Sheet open={open} onClose={p.onClose} title={title} note={note} tall={tall} footer={footer}>{body}</Sheet>;
+  const { title, note, tall, body, footer, back } = shownOf(view, p, add);
+  return <Sheet open={open} onClose={p.onClose} onBack={back} title={title} note={note} tall={tall} footer={footer}>{body}</Sheet>;
 }

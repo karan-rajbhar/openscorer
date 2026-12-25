@@ -6,10 +6,9 @@ import { useSend } from "@/tournaments/send";
 import { Button } from "@/ui/button";
 import { List } from "@/ui/list";
 import { useColors } from "@/ui/theme";
-import { addAuctionPlayers } from "~/app/tournaments/auction-actions";
+import type { Into } from "~/lib/auction/pasted";
 import type { FoundPlayer } from "~/lib/player-search";
 import type { LiveAuction } from "../use-live-auction";
-import { AT_ONCE } from "./players-words";
 
 /** What the page of players and its sheets share. */
 
@@ -47,10 +46,10 @@ export const requests = requestIds();
 interface Known { id: string; name: string }
 
 /** Players who are on OpenScorer, as many at a time as the server takes. Who is in stays in when a later part fails. */
-export async function addKnown(id: string, players: readonly Known[], went: (players: Known[], skipped: Skipped[]) => void): Promise<{ error: string | null }> {
-  for (let at = 0; at < players.length; at += AT_ONCE.known) {
-    const part = players.slice(at, at + AT_ONCE.known);
-    const { data, error } = await addAuctionPlayers(id, part.map((p) => p.id));
+export async function addKnown(into: Into, players: readonly Known[], went: (players: Known[], skipped: Skipped[]) => void): Promise<{ error: string | null }> {
+  for (let at = 0; at < players.length; at += into.atOnce) {
+    const part = players.slice(at, at + into.atOnce);
+    const { data, error } = await into.known(part.map((p) => p.id));
     if (!data) return { error };
     const why = new Map(data.skipped.map((s) => [s.id, s]));
     // By the name they were chosen by: the server has none for one whose page is gone.

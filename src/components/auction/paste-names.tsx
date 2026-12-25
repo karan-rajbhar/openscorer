@@ -2,7 +2,7 @@
 
 import { UserPlus, X } from "lucide-react";
 import { Avatar } from "~/components/ds/avatar";
-import { Button } from "~/components/ds/button";
+import { Button, type ButtonProps } from "~/components/ds/button";
 import { Chip } from "~/components/ds/chip";
 import { Field, Textarea } from "~/components/ds/field";
 import { ListCard, ListRow, RowTick } from "~/components/ds/list";
@@ -34,7 +34,8 @@ interface Step {
   list: PastedList;
   /** What is on its way in this dialog. */
   busy: string | null;
-  inPool: ReadonlySet<string>;
+  /** Who is there already, by id. */
+  there: ReadonlySet<string>;
   /** Around what a tap does: not for the second tap of a hasty finger. */
   goes: (go: () => void) => () => void;
 }
@@ -45,7 +46,7 @@ function TextStep({
   busy,
   goes,
   onBack,
-}: Omit<Step, "inPool"> & { onBack: () => void }) {
+}: Omit<Step, "there"> & { onBack: () => void }) {
   const count = list.names.length;
   const looks = busy === "look up";
   return (
@@ -103,7 +104,7 @@ function TextStep({
 function WhoStep({
   list,
   asked,
-  inPool,
+  there,
   goes,
 }: Omit<Step, "busy"> & { asked: Pasted }) {
   const icon = "mx-1.5 h-5 w-5 shrink-0";
@@ -125,7 +126,7 @@ function WhoStep({
             leading={<Avatar name={p.name} src={p.photo} size="sm" />}
             title={p.name}
             subtitle={[
-              inPool.has(p.id) ? "In the pool" : null,
+              there.has(p.id) ? `In ${list.place}` : null,
               foundPlayerHint(p),
             ]
               .filter(Boolean)
@@ -163,7 +164,7 @@ function NameRow({
   list,
   busy,
   goes,
-}: Omit<Step, "inPool"> & { line: Pasted }) {
+}: Omit<Step, "there"> & { line: Pasted }) {
   const { name, as } = line;
   const asks = line.like.length > 0 || line.why !== null;
   const comes = as !== "out" && as !== "ask";
@@ -193,22 +194,25 @@ function NameRow({
 }
 
 /** The names, looked up: who comes in, who is left out, who is to decide. */
-function ListStep({ list, busy, inPool, goes }: Step) {
+function ListStep({ list, busy, there, goes }: Step) {
   const { rest, coming, undecided } = list;
   const works = busy === "add list";
-  const full = works ? null : fullSaid(inPool.size, coming);
+  const full =
+    works || list.place === "the team" ? null : fullSaid(there.size, coming);
   const twice = twiceIn(list.text);
   return (
     <>
       <DialogHeader>
         <DialogTitle>Who comes in?</DialogTitle>
         <DialogDescription>
-          {listSaid(rest) || "Everybody on this list is in the pool."}
+          {listSaid(rest) || `Everybody on this list is in ${list.place}.`}
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-3 py-2">
-        {list.inPool.length > 0 && rest.length > 0 && (
-          <p className="text-xs text-muted-foreground">{inSaid(list.inPool)}</p>
+        {list.inside.length > 0 && rest.length > 0 && (
+          <p className="text-xs text-muted-foreground">
+            {inSaid(list.inside, list.place)}
+          </p>
         )}
         {twice.length > 0 && (
           <p className="text-xs text-muted-foreground">{twiceSaid(twice)}</p>
@@ -284,7 +288,7 @@ function ListStep({ list, busy, inPool, goes }: Step) {
 export function PasteNames({
   list,
   busy,
-  inPool,
+  there,
   onBack,
 }: Omit<Step, "goes"> & { onBack: () => void }) {
   const { asked } = list;
@@ -300,7 +304,26 @@ export function PasteNames({
     return <TextStep list={list} busy={busy} goes={goes} onBack={onBack} />;
   }
   if (asked) {
-    return <WhoStep list={list} asked={asked} inPool={inPool} goes={goes} />;
+    return <WhoStep list={list} asked={asked} there={there} goes={goes} />;
   }
-  return <ListStep list={list} busy={busy} inPool={inPool} goes={goes} />;
+  return <ListStep list={list} busy={busy} there={there} goes={goes} />;
+}
+
+/** The way to a list, under a search with nothing typed in it. `waiting`: how many of its names are not in yet. */
+export function PasteButton({
+  waiting,
+  ...props
+}: { waiting: number } & Pick<
+  ButtonProps,
+  "className" | "disabled" | "onClick"
+>) {
+  return (
+    <Button type="button" variant="outline" size="sm" {...props}>
+      {waiting === 0
+        ? "Paste a list of names"
+        : waiting === 1
+          ? "1 pasted name is waiting"
+          : `${waiting} pasted names are waiting`}
+    </Button>
+  );
 }

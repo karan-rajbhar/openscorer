@@ -1,9 +1,12 @@
 import { Check, UserPlus } from "lucide-react-native";
 import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
+import type { Shown } from "@/auction/setup/add-parts";
+import { PasteRow, usePaste } from "@/auction/setup/players-paste";
 import type { TeamPage } from "@/data/team";
 import { useAct } from "@/data/use-act";
 import { toast } from "@/bridge/toast";
+import { useSend } from "@/tournaments/send";
 import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
 import { SearchField } from "@/ui/field";
@@ -11,6 +14,7 @@ import { List, Row } from "@/ui/list";
 import { T } from "@/ui/text";
 import { useColors } from "@/ui/theme";
 import { addExistingPlayersQuick, createPlayerQuick } from "~/app/teams/actions";
+import { intoTeam } from "~/lib/auction/into-team";
 import { useAuth } from "~/lib/auth";
 import { useMyPlayers } from "~/lib/hooks/useMyPlayers";
 import { usePlayerSearch, useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
@@ -24,14 +28,16 @@ const NOBODY: ReadonlyMap<string, FoundPlayer> = new Map();
 
 /**
  * A squad filled in one go: one's regulars and whoever is found by name are
- * ticked and added together, somebody new is made from the name typed. It
- * stays open from one to the next. A hook, as the button stands in the
- * sheet's foot and not with the list.
+ * ticked and added together, somebody new is made from the name typed, and a
+ * list of names is pasted (`usePaste`). It stays open from one to the next. A
+ * hook, as the button stands in the sheet's foot and not with the list.
  */
-export function useAddPlayers({ team, squad }: TeamPage, open: boolean) {
+export function useAddPlayers({ team, squad }: TeamPage, open: boolean): Shown {
   const colors = useColors();
   const { user } = useAuth();
   const { act, busy } = useAct();
+  const sends = useSend();
+  const [pasting, setPasting] = useState(false);
   const [typed, setTyped] = useState("");
   const [ticked, setTicked] = useState(NOBODY);
   const [added, setAdded] = useState<{ id: string; name: string }[]>([]);
@@ -39,7 +45,7 @@ export function useAddPlayers({ team, squad }: TeamPage, open: boolean) {
   if (was !== open) {
     setWas(open);
     // Who is ticked stays: the sheet may have been pulled down by mistake.
-    if (open) { setTyped(""); setAdded([]); }
+    if (open) { setTyped(""); setAdded([]); if (!busy) setPasting(false); }
   }
   /** The same name asked for again, when no answer came, is the same new player. */
   const request = useRef({ name: "", id: "" });
@@ -69,6 +75,13 @@ export function useAddPlayers({ team, squad }: TeamPage, open: boolean) {
     noteMyPlayers(players, team.name);
     setAdded((before) => [...before, ...players]);
   };
+  const paste = usePaste({
+    ...sends, clubId: team.club_id, into: intoTeam(team.id, joined), reads: true,
+    people: [
+      ...squad.flatMap((p): FoundPlayer[] => (p.user ? [{ id: p.user_id, name: p.user.full_name, username: p.user.username, photo: p.user.avatar_url }] : [])),
+      ...added.filter((p) => squad.every((s) => s.user_id !== p.id)),
+    ],
+  }, open, () => setPasting(false));
   const addTicked = () => act(async () => {
     const { data, error } = await addExistingPlayersQuick(team.id, [...ticked.keys()]);
     if (error || !data) return { error: error ?? "The players could not be added" };
@@ -104,6 +117,7 @@ export function useAddPlayers({ team, squad }: TeamPage, open: boolean) {
     <>
       <SearchField value={typed} onChange={setTyped} placeholder="Name or @username" />
       {added.length ? <T v="small" c="success" accessibilityLiveRegion="polite">{`Added: ${added.map((p) => p.name).join(", ")}`}</T> : null}
+      {name ? null : <List><PasteRow waiting={paste.waiting} onPress={() => setPasting(true)} /></List>}
       {others.length || regulars.length ? (
         <>
           <T v="label" c="muted">Your players</T>
@@ -139,5 +153,5 @@ export function useAddPlayers({ team, squad }: TeamPage, open: boolean) {
     </>
   );
   const footer = ticked.size ? <Button testID="add-ticked" wide label={`Add ${ticked.size} ${ticked.size === 1 ? "player" : "players"}`} busy={busy} onPress={() => void addTicked()} /> : undefined;
-  return { body, footer };
+  return pasting ? paste : { title: "Add players", body, footer };
 }

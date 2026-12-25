@@ -75,9 +75,6 @@ interface ClubOption {
   owner_id?: string | null;
 }
 
-/** A full side: below this the form offers to add players inline. */
-const FULL_SQUAD = 11;
-
 function MatchSetupForm({ userId }: { userId: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -592,7 +589,7 @@ function MatchSetupForm({ userId }: { userId: string }) {
                     onCreate={mayCreateTeam ? createTeam : undefined}
                     emptyMessage="You can host matches for teams you created, captain, play for or manage. Create one to continue."
                   />
-                  {team1 && (team1.player_count ?? 0) < FULL_SQUAD && (
+                  {team1 && (
                     <QuickPlayers
                       key={team1.id}
                       teamId={team1.id}
@@ -627,7 +624,7 @@ function MatchSetupForm({ userId }: { userId: string }) {
                     emptyMessage={opponentEmpty}
                     hint={opponentHint}
                   />
-                  {team2 && (team2.player_count ?? 0) < FULL_SQUAD && (
+                  {team2 && (
                     <QuickPlayers
                       key={team2.id}
                       teamId={team2.id}
