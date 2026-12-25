@@ -72,8 +72,9 @@ export function Narrow({
   }, [key, size, least, wide, narrow, hug]);
 
   return (
-    <span ref={box} className={cn("relative block min-w-0 overflow-hidden", className)} style={{ ...style, maxWidth: hug }}>
-      <span className="block overflow-hidden text-ellipsis whitespace-nowrap" style={{ fontSize: fit.size, fontStretch: `${fit.stretch}%` }}>
+    <span ref={box} className={cn("relative block min-w-0 overflow-x-clip", className)} style={{ ...style, maxWidth: hug }}>
+      {/* Cut at its sides only: Tamil and Hindi signs reach over and under a tight line. Measured in whole pixels: it ends in dots only at its smallest, else half a pixel would cost the last letter. */}
+      <span className={cn("block overflow-x-clip whitespace-nowrap", fit.size <= least && "text-ellipsis")} style={{ fontSize: fit.size, fontStretch: `${fit.stretch}%` }}>
         {draw(texts[fit.form] ?? texts[0] ?? "")}
       </span>
       <span ref={probe} aria-hidden="true" className="invisible absolute left-0 top-0 whitespace-nowrap" style={{ fontSize: size }}>

@@ -1,0 +1,64 @@
+.banner {
+  font-family: var(--pkg-font-display);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: 6px 0 14px;
+  padding: 0 34px 0 22px;
+  line-height: 1.25;
+}
+
+/* The medal stands out over the strip, as in the bar. */
+.crest {
+  position: relative;
+  margin: -6px 0 -6px -30px;
+}
+
+.text {
+  flex: 1 1 0;
+  font-weight: 740;
+}
+
+.banner[data-alone] .text {
+  text-align: center;
+}
+
+.end {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-right: -34px;
+  padding: 0 44px 0 34px;
+  white-space: nowrap;
+  color: var(--air-ink-on);
+}
+
+.end b {
+  font-size: 44px;
+  font-weight: 780;
+  font-stretch: 104%;
+}
+
+.end span {
+  font-size: 25px;
+  font-weight: 580;
+  color: var(--air-ink-soft);
+}
+
+.text,
+.end {
+  animation: settles 260ms ease-out 380ms backwards;
+}
+
+@keyframes settles {
+  from {
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+}
+
+.banner[data-still] * {
+  animation: none;
+}

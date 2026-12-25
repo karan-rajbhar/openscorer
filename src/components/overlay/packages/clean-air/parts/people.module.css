@@ -1,0 +1,93 @@
+.people {
+  font-family: var(--pkg-font-display);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  column-gap: 64px;
+  line-height: 1.2;
+  color: var(--air-text);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 0 10px 0 14px;
+  border-bottom: 1.5px solid rgba(11, 18, 51, 0.13);
+  animation: settles 260ms ease-out backwards;
+  animation-delay: calc(340ms + var(--i) * 28ms);
+}
+
+/* A ball in the side's colour, where there is neither a photo nor a number. */
+.ball {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0) 46%), var(--ball);
+  box-shadow: 0 1.5px 2px rgba(3, 8, 24, 0.45);
+}
+
+.face {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px #8c98b0;
+  font-weight: 700;
+}
+
+.no {
+  flex-shrink: 0;
+  min-width: 1.6em;
+  font-weight: 700;
+  text-align: right;
+  color: var(--air-text-3);
+}
+
+.name {
+  display: flex;
+  flex: 1 1 0;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.words {
+  font-weight: 680;
+  word-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.mark {
+  flex-shrink: 0;
+  font-size: max(22px, 0.76em);
+  font-weight: 560;
+  color: var(--air-text-3);
+}
+
+.figure {
+  font-size: 1.16em;
+  font-weight: 780;
+}
+
+.note {
+  min-width: 3em;
+  font-size: max(22px, 0.76em);
+  font-weight: 560;
+  text-align: right;
+  color: var(--air-text-3);
+}
+
+@keyframes settles {
+  from {
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+}
+
+.people[data-still] * {
+  animation: none;
+}
