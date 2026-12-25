@@ -34,6 +34,7 @@ import { removeDevicePush } from "~/lib/push/client";
 import {
   toAuthError,
   type AppUser,
+  type AppUserMetadata,
   type AuthError,
 } from "~/lib/firebase/auth-types";
 
@@ -56,8 +57,12 @@ interface AuthContextType {
    * when the server could not do that.
    */
   signOut: (options?: { everywhere?: boolean }) => Promise<void>;
-  /** The account's name or photo changed on the server: show it here too. */
-  refreshUser: () => Promise<void>;
+  /**
+   * The account's name or photo changed on the server: show it here too.
+   * `saved`, what it is now, shows at once, whether or not the server can be
+   * asked for the rest.
+   */
+  refreshUser: (saved?: AppUserMetadata) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -466,17 +471,28 @@ export function AuthProvider({
     router.refresh();
   }, [router]);
 
-  const refreshUser = useCallback(async () => {
+  const refreshUser = useCallback(async (saved?: AppUserMetadata) => {
     const current = getFirebaseAuth().currentUser;
     if (!current) return;
+    if (saved) {
+      const before = asSeen(current);
+      const user_metadata = { ...before.user_metadata, ...saved };
+      profileRef.current = {
+        user: { ...before, user_metadata },
+        turn: ++turnRef.current,
+      };
+      setUser((shown) =>
+        shown?.id === current.uid ? asSeen(current) : shown,
+      );
+    }
     try {
       await current.reload();
       await askWhoTheyAre(current);
     } catch (err) {
-      // Saved already; the next page load picks it up.
+      // Saved already; the next page load picks up the rest.
       console.error("Refreshing the signed-in user failed:", err);
     }
-  }, [askWhoTheyAre]);
+  }, [askWhoTheyAre, asSeen]);
 
   return (
     <AuthContext.Provider

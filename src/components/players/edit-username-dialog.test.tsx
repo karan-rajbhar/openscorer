@@ -77,6 +77,6 @@ describe("EditUsernameDialog", () => {
     await waitFor(() =>
       expect(replace).toHaveBeenCalledWith("/players/@asha_rao"),
     );
-    expect(refreshUser).toHaveBeenCalledTimes(1);
+    expect(refreshUser.mock.calls).toEqual([[{ username: "asha_rao" }]]);
   });
 });
