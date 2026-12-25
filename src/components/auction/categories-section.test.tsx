@@ -99,6 +99,22 @@ describe("categories on the Auction tab", () => {
     expect(actions.saveAuctionRules).not.toHaveBeenCalled();
   });
 
+  it("says at the price that nobody could bid", () => {
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Add category" }));
+    fireEvent.change(screen.getByLabelText("Category name"), {
+      target: { value: "Marquee" },
+    });
+    const price = screen.getByLabelText(/^Base price/);
+    fireEvent.change(price, { target: { value: "12000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save category" }));
+    expect(price.getAttribute("aria-invalid")).toBe("true");
+    expect(
+      screen.getByText("Nobody could bid: a team has 10,000 pts to spend"),
+    ).toBeTruthy();
+    expect(actions.saveAuctionRules).not.toHaveBeenCalled();
+  });
+
   it("lists each category's players, and takes one out", async () => {
     show({ rules: { categories: [MARQUEE] } });
     const players = screen.getByRole("list", { name: "Players in Marquee" });

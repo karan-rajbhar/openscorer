@@ -350,6 +350,28 @@ describe("the pool", () => {
     expect(pool.players[0]!.category_id).toBeNull();
   });
 
+  it("takes no base price that no team can pay", async () => {
+    await ready();
+    const own = (base_price: number) =>
+      updatePoolPlayer(ds, ORG, T, "p1", { base_price });
+    await expect(own(10_001)).rejects.toThrow(/^Nobody could bid: a team has/);
+    await own(9_000);
+    // Nor a purse that is less than somebody starts at.
+    await expect(saveRules(ds, ORG, T, { purse: 8_000 })).rejects.toThrow(
+      /^Nobody could bid for Player p1: they start at 9,000/,
+    );
+    // Whom a team has already is bid for by nobody.
+    await placePlayer(ds, ORG, T, "p1", "ta", 0);
+    await saveRules(ds, ORG, T, { purse: 8_000 });
+    // From before it was asked: everything else about them still changes.
+    await unplacePlayer(ds, ORG, T, "p1");
+    await saveRules(ds, ORG, T, { purse: 7_000 });
+    await updatePoolPlayer(ds, ORG, T, "p1", {
+      category_id: null,
+      base_price: 9_000,
+    });
+  });
+
   it("leaves the category of a player in a team or on the block", async () => {
     await ready({
       categories: [

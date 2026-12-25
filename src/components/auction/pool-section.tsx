@@ -49,6 +49,7 @@ import {
   unitSuffix,
 } from "~/lib/auction/format";
 import { byFirstName } from "~/lib/auction/pasted";
+import { tooDear } from "~/lib/auction/rules";
 import type { PoolSource } from "~/lib/auction/store";
 import {
   categoryOf,
@@ -450,7 +451,12 @@ function EditPlayerDialog({
     typed ?? (player.base_price === null ? "" : String(player.base_price));
   const [busy, setBusy] = useState(false);
   const own = base.trim() === "" ? null : typedAmount(base);
-  const invalid = base.trim() !== "" && (own === null || own === 0);
+  const wrong =
+    base.trim() !== "" && !own
+      ? auctionMessage("bad_amount")
+      : own !== null && own !== player.base_price
+        ? tooDear(own, rules)
+        : null;
   const usual =
     categoryOf(rules, category === NO_CATEGORY ? null : category)?.base_price ??
     rules.base_price;
@@ -513,7 +519,7 @@ function EditPlayerDialog({
               amountHint(base, rules) ??
               `Empty: ${formatAmount(usual, rules)}, the usual base price`
             }
-            error={invalid ? auctionMessage("bad_amount") : undefined}
+            error={wrong ?? undefined}
           >
             {(control) => (
               <Input
@@ -535,7 +541,11 @@ function EditPlayerDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={() => void save()} loading={busy} disabled={invalid}>
+          <Button
+            onClick={() => void save()}
+            loading={busy}
+            disabled={wrong !== null}
+          >
             Save
           </Button>
         </DialogFooter>

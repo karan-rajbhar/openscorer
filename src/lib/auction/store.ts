@@ -78,6 +78,8 @@ import {
   MAX_OWNERS,
   OWNERS_FULL,
   teamTotals,
+  tooDear,
+  tooPoor,
 } from "./rules";
 import { applyTrade, type TradeInput } from "./trade";
 import {
@@ -318,6 +320,18 @@ export async function saveRules(
     // Players of a category the rules no longer have are in none.
     const known = new Set(rules.categories.map((c) => c.id));
     const pool = await poolIn(t, id);
+    // As `changedRules` asks of the categories, for a price of their own.
+    const sold = new Set(results.sales.map((sale) => sale.player_id));
+    const poor = pool.players.find(
+      ({ id: playerId, base_price: base }) =>
+        base !== null &&
+        tooDear(base, rules) &&
+        !tooDear(base, auction.rules) &&
+        !sold.has(playerId),
+    );
+    if (poor) {
+      throw new AuctionError(tooPoor(poor.name, poor.base_price!, rules));
+    }
     const lost = (p: PoolPlayer) =>
       p.category_id !== null && !known.has(p.category_id);
     if (pool.players.some(lost)) {
@@ -1448,6 +1462,11 @@ export async function updatePoolPlayer(
       ) {
         throw new AuctionError(auctionMessage("bad_amount"));
       }
+      const dear =
+        base !== null &&
+        base !== player.base_price &&
+        tooDear(base, auction.rules);
+      if (dear) throw new AuctionError(dear);
       next.base_price = base;
     }
     putPool(

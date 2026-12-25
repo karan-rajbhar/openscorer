@@ -865,6 +865,19 @@ describe("one player", () => {
     expect([p.says("sheet"), hall.sent]).toEqual([null, []]);
   });
 
+  it("starts at no more than a team has to spend", async () => {
+    const p = await phone();
+    await p.tap("player-Asha Rao");
+    await p.tap("edit-price");
+    await p.type("own-price", "10001");
+    expect(p.says("sheet")).toContain("Nobody could bid: a team has 10,000 pts to spend");
+    await p.tap("save-price");
+    expect(hall.sent).toEqual([]);
+    await p.type("own-price", "10000");
+    await p.tap("save-price");
+    expect(await p.of("asha")).toMatchObject({ base_price: 10_000 });
+  });
+
   it("keeps the category that was tapped in sight, and goes back to the old one when it is refused", async () => {
     const p = await phone({ rules: { categories: [MARQUEE] } });
     await p.tap("player-Asha Rao");
