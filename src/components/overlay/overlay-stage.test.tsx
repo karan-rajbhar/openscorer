@@ -213,6 +213,16 @@ describe("a running text", () => {
 });
 
 describe("the page itself", () => {
+  it("wears the producer's own colours, or the look's", () => {
+    const { then } = stage();
+    const ground = () => document.querySelector<HTMLElement>("[data-package]")!.style.getPropertyValue("--ov-bar");
+    const own = ground();
+    then({ scene: { colours: { primary: "#0f4c81", accent: "#ffb020" } } });
+    expect(ground()).toBe("#0f4c81");
+    then();
+    expect(ground()).toBe(own);
+  });
+
   it("has nothing to press, and nothing at all while there is no score", () => {
     const { then, container } = stage({ card: "playing_xi" });
     expect(screen.queryAllByRole("button")).toHaveLength(0);

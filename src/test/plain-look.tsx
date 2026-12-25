@@ -9,19 +9,23 @@ import {
   type OverlayElementProps,
   type PackageElements,
 } from "~/components/overlay/packages/types";
-import type { ActiveLowerThirdStrap } from "~/components/overlay/types";
+import type {
+  ActiveEventSting,
+  ActiveLowerThirdStrap,
+} from "~/components/overlay/types";
 import type { Innings } from "~/lib/match-types";
 
 type Given = Partial<OverlayElementProps["scoreBug"]> & {
   innings?: Innings;
   strap?: ActiveLowerThirdStrap | null;
+  sting?: ActiveEventSting;
   text?: string;
 };
 
 /** Every part says the score it was given, and the words. */
-function Says({ state, innings, strap, sponsorLine, ticker, text }: Given) {
+function Says({ state, innings, strap, sting, sponsorLine, ticker, text }: Given) {
   const { total_runs, total_wickets } = innings ?? state!;
-  const words = [strap?.title, sponsorLine, ticker, text].filter(Boolean);
+  const words = [strap?.title, sting?.title, sponsorLine, ticker, text].filter(Boolean);
   return <p>{[`${total_runs}/${total_wickets}`, ...words].join(" ")}</p>;
 }
 
@@ -39,7 +43,10 @@ export function withPlainLook() {
   beforeEach(() => {
     OVERLAY_PACKAGES[DEFAULT_OVERLAY_THEME] = {
       id: DEFAULT_OVERLAY_THEME,
-      palette: () => STANDARD_PALETTE,
+      palette: ({ colours }) => ({
+        ...STANDARD_PALETTE,
+        ...(colours && { bar: colours.primary, accent: colours.accent }),
+      }),
       elements: PARTS,
     };
   });
