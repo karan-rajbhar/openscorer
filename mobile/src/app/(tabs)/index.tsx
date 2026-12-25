@@ -70,21 +70,21 @@ export default function Home() {
   }, now);
   const act = actOf(user?.id, scoring, parts.live, mine.matches, now);
   // Beside its text are the page's edges, the round button, its own edges and its icon.
-  const room = (useWindowDimensions().width - 158) / useTextScale();
+  const room = (Math.min(useWindowDimensions().width, COLUMN.maxWidth) - 158) / useTextScale();
   const make = () => go(user ? "/matches/create" : "/sign-in");
   const everybodys = [live, soon, latest].map(loadState);
   const nothing = everybodys.every((s) => s === "ready") && !live.data!.length && !soon.data!.length && !latest.data!.length;
   return (
     <ScrollView ref={page} style={{ flex: 1, backgroundColor: colors.background }} refreshControl={pull} contentContainerStyle={{ paddingTop: inset.top + 12, paddingBottom: inset.bottom + 32, gap: 16 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16 }}>
+      <View style={[COLUMN, { flexDirection: "row", alignItems: "center", gap: 12 }]}>
         <View style={{ flex: 1 }}>
           <T v="small" c="muted">{greeting(now.getHours())}</T>
           <T v="title" numberOfLines={1} maxFontSizeMultiplier={1.15} accessibilityRole="header">{user?.user_metadata.full_name?.split(" ")[0] ?? "Scorer"}</T>
         </View>
         <IconButton icon={Search} label="Search" look="outline" onPress={() => go("/search")} />
       </View>
-      {everybodys[0] === "loading" ? <View style={{ paddingHorizontal: 16 }}><MatchCardBone /></View> : <Live matches={parts.live} />}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, paddingHorizontal: 16 }}>
+      {everybodys[0] === "loading" ? <View style={COLUMN}><MatchCardBone /></View> : <Live matches={parts.live} />}
+      <View style={[COLUMN, { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 }]}>
         {act ? (
           <>
             <Button testID="score-now" wide icon={Radio} label={actWords(act.label, room)} onPress={() => go(act.path)} style={{ flex: 1 }} />
@@ -93,7 +93,7 @@ export default function Home() {
         ) : <Button label="Start a match" icon={Plus} onPress={make} />}
         {!user && !loading && <Button label="Sign in" look="outline" onPress={() => go("/sign-in")} />}
       </View>
-      <View style={{ paddingHorizontal: 16, gap: 16, width: "100%", maxWidth: 720, alignSelf: "center" }}>
+      <View style={[COLUMN, { gap: 16 }]}>
         <NewVersion />
         {who ? <OnHome uid={who.id} asks={asks.data ?? []} alone={!who.teamIds.length} /> : null}
         {who ? <FirstSteps key={`${who.id} ${who.teamIds}`} who={who} /> : null}
@@ -134,6 +134,10 @@ export default function Home() {
   );
 }
 
+/** How wide it all is on a tablet, and where that starts. */
+const COLUMN = { width: "100%", maxWidth: 720, alignSelf: "center", paddingHorizontal: 16 } as const;
+const edgeOf = (width: number) => Math.max(0, (width - COLUMN.maxWidth) / 2) + 16;
+
 /** Room for the cards' shadow, which a sideways list would cut off. */
 const SHADOW = 16;
 
@@ -154,7 +158,7 @@ function Live({ matches }: { matches: Match[] }) {
       snapToInterval={card + 12}
       decelerationRate="fast"
       style={{ flexGrow: 0, marginVertical: -SHADOW }}
-      contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: SHADOW, gap: 12 }}
+      contentContainerStyle={{ paddingHorizontal: edgeOf(width), paddingVertical: SHADOW, gap: 12 }}
     />
   );
 }

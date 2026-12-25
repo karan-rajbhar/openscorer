@@ -18,7 +18,8 @@ export function Tabs<V extends string>({ items, value, onChange }: { items: read
   }, [value]);
   return (
     // A finger needs 48; a scroller cuts off what is touched outside it, so the 3 above and below are inside.
-    <ScrollView ref={scroller} horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={{ marginVertical: -3 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 16, paddingVertical: 3 }}>
+    // As wide as the page under it, on a tablet too.
+    <ScrollView ref={scroller} horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={{ marginVertical: -3, width: "100%", maxWidth: 720, alignSelf: "center" }} contentContainerStyle={{ gap: 6, paddingHorizontal: 16, paddingVertical: 3 }}>
       {items.map((item) => {
         const on = item.value === value;
         return (
