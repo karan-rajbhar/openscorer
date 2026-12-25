@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
 import { canProduceOverlay } from "~/lib/firebase/permissions";
 import { createServerClient } from "~/lib/firebase/server";
+import { NOT_LET_IN } from "~/lib/invited";
 import { getMatch, getLiveMatchState } from "~/app/matches/queries";
 import { DEMO_MATCH_STATE, DEMO_MATCH_DETAILS } from "../demo-data";
 import { ControlClient } from "./control-client";
@@ -112,8 +113,8 @@ export default async function OverlayControlPage({
       <Notice title="Only for this match's scorers and streamers">
         <p className="text-sm text-muted-foreground">
           The match creator, its scorers and streamers, and club or tournament
-          organisers can run its graphics. Anyone can add the overlay to a
-          stream.
+          organisers can run its graphics. {NOT_LET_IN} Anyone can add the
+          overlay to a stream.
         </p>
         <div className="flex gap-2">
           <Button variant="outline" asChild className="flex-1">

@@ -23,6 +23,7 @@ import { Bone, CouldNotLoad } from "@/ui/states";
 import { T } from "@/ui/text";
 import { useAuth } from "~/lib/auth";
 import { useMatchDetailQuery } from "~/lib/hooks/useMatchQueries";
+import { NOT_LET_IN } from "~/lib/invited";
 import type { Match } from "~/lib/match-types";
 import { overlayPath } from "~/lib/overlay/channel-link";
 
@@ -72,7 +73,7 @@ function Stream({ match }: { match: Match }) {
       {state === "loading" ? <><Bone height={76} /><Bone height={52} /><Bone height={150} /></>
         : state === "failed" ? <CouldNotLoad what="the rest of this page" error={asked.error} onRetry={() => void asked.refetch()} />
         : may ? <StreamSettings matchId={match.id} desk={desk} scores={scores} onOpen={show} />
-        : <T c="muted">How it looks is chosen here too, by who scores the match or runs its graphics.</T>}
+        : <T c="muted">{`How it looks is chosen here too, by who scores the match or runs its graphics.${user ? ` ${NOT_LET_IN}` : ""}`}</T>}
       {!user && !loading ? <Button wide look="outline" label="Sign in" onPress={() => go("/sign-in")} /> : null}
       <Sheet open={open} onClose={close} {...SHEETS[view]} tall={view === "people"} footer={view === "phone" || view === "laptop" ? <GiveLink link={link} /> : undefined}>
         {view === "code" ? (code.data ? <><Code rows={code.data} /><T>Open the link there. Then copy its address, and paste it into the streaming app.</T></> : code.isError ? <CouldNotLoad what="the code" error={code.error} onRetry={() => void code.refetch()} /> : <Bone height={280} />)

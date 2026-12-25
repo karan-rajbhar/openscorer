@@ -804,7 +804,8 @@ export function useCanProduceOverlayQuery(
       return Boolean(data);
     },
     enabled: Boolean(matchId && userId && enabled),
-    staleTime: 5 * 60 * 1000,
+    // A no is not kept: whoever was invited meanwhile opens the page again.
+    staleTime: ({ state }) => (state.data === false ? 0 : 5 * 60 * 1000),
   });
 }
 
