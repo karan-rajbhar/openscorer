@@ -693,8 +693,6 @@ async function mark(
   if (!found || found.match.id !== matchId) {
     return { error: "This match cannot be the final" };
   }
-  // Said before: the answer was lost.
-  if (found.marked === isFinal) return { error: null };
 
   const { title, team1_id, team2_id, team1_snapshot, team2_snapshot } =
     found.match;
@@ -727,11 +725,18 @@ async function mark(
           : { stage: null, round: null, title: title.replace(ROUND_NAME, "") },
       )
       .eq("id", matchId);
+  // It goes by both: without a final, what was made since counts again too.
+  const saveTable = () =>
+    db.rpc("recalculate_tournament_standings", {
+      p_tournament_id: tournament.id,
+    });
   // In this order, so that a second try goes on from a first that broke off:
-  // what is marked is told from both.
-  for (const save of isFinal
+  // what is marked is told from both. If it is so already, the first may not
+  // have come to the table.
+  const both = isFinal
     ? [saveTournament, saveMatch]
-    : [saveMatch, saveTournament]) {
+    : [saveMatch, saveTournament];
+  for (const save of [...(found.marked === isFinal ? [] : both), saveTable]) {
     const { error: failed } = await save();
     if (failed) return { error: failed.message };
   }

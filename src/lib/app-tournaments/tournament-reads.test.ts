@@ -145,13 +145,26 @@ describe("a league with a final", () => {
     expect([final.title, stageOf(final)]).toEqual(["Final: Team t2 vs Team t1", "Final"]);
     expect(winnerOf(after)).toEqual({ teamIds: ["t2"], words: "Winners" });
     expect(finalByHand(after.tournament, after.matches)).toMatchObject({ match: { id }, marked: true });
-    // Said twice (its answer was lost): once is enough.
+    // Said twice (its answer was lost): once is enough. The server may have stopped just before the table.
+    await ds().update("tournament_standings", after.table[0]!.id, { matches_played: 3 });
     expect(await markFinal(CUP, id, true)).toEqual({ error: null });
+    expect(await points()).toEqual(["t1 2 4", "t2 2 2", "t3 2 0"]);
 
     expect(await markFinal(CUP, id, false)).toEqual({ error: null });
     expect(await points()).toEqual(["t1 3 4", "t2 3 4", "t3 2 0"]);
     expect((await open()).matches.find((m) => m.id === id)).toMatchObject({ title: "Team t2 vs Team t1", stage: null });
     expect(await ds().getById("tournaments", CUP)).toMatchObject({ knockout_seeds: null, knockout_made_at: null });
+  });
+
+  it("was none after all: what the two played since counts again too", async () => {
+    const id = await finalAddedByHand();
+    await markFinal(CUP, id, true);
+    vi.setSystemTime(new Date(Date.UTC(2026, 6, 11)));
+    await ds().update("matches", await byHand("t1", "t2"), won("t1", "t2"));
+    expect(await points()).toEqual(["t1 2 4", "t2 2 2", "t3 2 0"]);
+    vi.setSystemTime(new Date(Date.UTC(2026, 6, 12)));
+    expect(await markFinal(CUP, id, false)).toEqual({ error: null });
+    expect(await points()).toEqual(["t1 4 6", "t2 4 4", "t3 2 0"]);
   });
 
   it("is no other match, and not one of a cup", async () => {
