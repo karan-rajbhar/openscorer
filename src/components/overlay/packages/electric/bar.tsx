@@ -12,6 +12,7 @@ import { scoreText, type MatchSide } from "../shared/marks";
 import type { OverlayElementProps } from "../types";
 import { A0, B1, Bat, BatShape, EndCrests, Ends, FIGURES, FOOT, Gauge, GLASS, Mark, MID, PLATE, Total, WORDS, x } from "./bar-parts";
 import { el, paint } from "./colour";
+import { Corner } from "./corner";
 import styles from "./electric.module.css";
 import { Facing } from "./facing";
 import { Info, useJust } from "./info-cell";
@@ -60,9 +61,11 @@ export function ScoreBar({ state, match, layout, sponsorLine }: OverlayElementPr
   const bar = useBar({ state, match, sponsorLine });
   const framed = useFrames(match);
   const { left, right, play, facing } = bar;
+  const innings = inningsLabel(state.innings_number, state);
+  if (layout === "compact") return <Corner bar={bar} innings={innings} />;
   return (
     <Letters className={styles.bar} style={{ top: layout === "top" ? 44 : 950 }} aria-label="Score">
-      {play && <InPlay bar={bar} play={play} framed={framed} match={match} innings={inningsLabel(state.innings_number, state)} top={layout === "top"} />}
+      {play && <InPlay bar={bar} play={play} framed={framed} match={match} innings={innings} top={layout === "top"} />}
       {facing && <Facing bar={bar} facing={facing} />}
       <EndCrests left={left} right={right} />
     </Letters>
