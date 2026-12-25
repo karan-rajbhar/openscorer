@@ -17,7 +17,9 @@ import { deleteTeam, whyTeamStays } from "./delete-team";
 const TEAM = "TX";
 const AT = "2026-12-20T10:00:00.000Z";
 /** Players without an account who are in it: these are nowhere else, and each of the others is. */
-const GO = ["solo", "mailed"];
+const GO = ["mailed", "solo"];
+/** All of it. Whom a phone may still offer for the next side is named. */
+const DONE = { stays: null, gone: GO };
 const STAY = ["both", "guest", "recorded", "pooled", "scorer"];
 
 const nobody = (id: string): Doc => ({ id, full_name: `Only ${id}`, username: `only_${id}`, avatar_url: null, is_placeholder: true });
@@ -76,7 +78,7 @@ beforeEach(async () => {
 describe("a team that nothing needs", () => {
   it.each([["who made it", "co"], ["the club's owner", UID], ["another admin of its club", "a2"]])("goes with all that names it, by %s", async (_who, uid) => {
     expect(await whyTeamStays(its.as(uid), TEAM)).toBeNull();
-    expect(await deleteTeam(its.as(uid), TEAM)).toBeNull();
+    expect(await deleteTeam(its.as(uid), TEAM)).toEqual(DONE);
     isGone(its);
   });
 
@@ -92,11 +94,12 @@ describe("a team that nothing needs", () => {
   });
 
   it("is gone once, from two phones at once or tapped again", async () => {
-    expect(await Promise.all([deleteTeam(its.as("co"), TEAM), deleteTeam(its.as("a2"), TEAM)])).toEqual([null, null]);
+    const both = await Promise.all([deleteTeam(its.as("co"), TEAM), deleteTeam(its.as("a2"), TEAM)]);
+    expect(both.map((one) => one.stays)).toEqual([null, null]);
     isGone(its);
     const done = its.all();
     expect(await whyTeamStays(its.as("co"), TEAM)).toBeNull();
-    expect(await deleteTeam(its.as("co"), TEAM)).toBeNull();
+    expect(await deleteTeam(its.as("co"), TEAM)).toEqual({ stays: null, gone: [] });
     expect(its.all()).toEqual(done);
   });
 
@@ -105,7 +108,7 @@ describe("a team that nothing needs", () => {
     await expect(deleteTeam(its.as("co"), TEAM)).rejects.toThrow("UNAVAILABLE");
     expect(line.failed).toBe(1);
     expect(await its.raw.getById("teams", TEAM)).not.toBeNull();
-    expect(await deleteTeam(its.as("co"), TEAM)).toBeNull();
+    expect((await deleteTeam(its.as("co"), TEAM)).stays).toBeNull();
     isGone(its);
   });
 
@@ -113,7 +116,9 @@ describe("a team that nothing needs", () => {
     its.deletePhotos.mockRejectedValueOnce(new Error("storage is down"));
     await expect(deleteTeam(its.as("co"), TEAM)).rejects.toThrow("storage is down");
     expect(await its.raw.getById("teams", TEAM)).not.toBeNull();
-    expect(await deleteTeam(its.as("co"), TEAM)).toBeNull();
+    // Whom the first try took is named all the same.
+    expect(await its.raw.getByIds("users", GO)).toEqual([]);
+    expect(await deleteTeam(its.as("co"), TEAM)).toEqual(DONE);
     isGone(its);
   });
 });
@@ -127,7 +132,7 @@ describe("a team that something needs", () => {
   async function stays(why: string) {
     const there = its.all();
     expect(await whyTeamStays(its.as("co"), TEAM)).toBe(why);
-    expect(await deleteTeam(its.as("co"), TEAM)).toBe(why);
+    expect(await deleteTeam(its.as("co"), TEAM)).toEqual({ stays: why, gone: [] });
     expect(its.all()).toEqual(there);
     expect(its.deletePhotos).not.toHaveBeenCalled();
   }
@@ -163,7 +168,7 @@ describe("a team that something needs", () => {
 
   it("stays when a match with it is made while it is being deleted", async () => {
     its.deletePhotos.mockImplementationOnce(() => its.raw.insert("matches", [match("m1", "scheduled")]).then(() => undefined));
-    expect(await deleteTeam(its.as("co"), TEAM)).toBe("It is in 1 match that has not been played. That has to be deleted first.");
+    expect(await deleteTeam(its.as("co"), TEAM)).toEqual({ stays: "It is in 1 match that has not been played. That has to be deleted first.", gone: GO });
     expect(await its.raw.getById("teams", TEAM)).not.toBeNull();
   });
 });

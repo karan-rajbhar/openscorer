@@ -22,6 +22,7 @@ import {
   PLACEHOLDER_OF_OTHER_TEAM,
 } from "~/lib/firebase/rpc/profiles";
 import { PLAYER_GONE } from "~/lib/firebase/rpc/claim-docs";
+import type { TeamDeletion } from "~/lib/firebase/rpc/delete-team";
 import { friendlyError } from "~/app/matches/errors";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -1286,37 +1287,38 @@ export async function previewDeleteTeam(
 /**
  * Deletes a team that nothing needs, with its squad and its photos
  * (`rpc/delete-team.ts`). In steps: told again, it does what is left to do.
+ * `gone`: the players who went with it (`~/lib/delete-team`).
  */
 export async function deleteTeam(
   teamId: string,
-): Promise<{ error: string | null }> {
+): Promise<{ error: string | null; gone?: string[] }> {
   const db = await createServerClient();
   const {
     data: { user },
   } = await db.auth.getUser();
   if (!user) return { error: "You must be logged in" };
 
-  const { data: stays, error } = await db.rpc<string | null>("delete_team", {
+  const { data, error } = await db.rpc<TeamDeletion>("delete_team", {
     p_team_id: teamId,
   });
   if (error?.message === "not_authorized") return { error: DELETE_TEAM_REFUSED };
-  if (error) {
+  if (error || !data) {
     console.error("deleteTeam failed:", error);
     return {
       error:
         "The server did not get to the end, so this team may be only partly deleted. Delete it again to finish.",
     };
   }
-  if (stays) return { error: stays };
-
-  // Structured, so the deletion is traceable in Cloud Logging.
-  console.info(
-    JSON.stringify({ event: "team_deleted", teamId, uid: user.id }),
-  );
-  revalidatePath("/teams");
-  // Its club, and how many teams that has.
-  revalidatePath("/clubs", "layout");
-  return { error: null };
+  if (!data.stays) {
+    // Structured, so the deletion is traceable in Cloud Logging.
+    console.info(
+      JSON.stringify({ event: "team_deleted", teamId, uid: user.id }),
+    );
+    revalidatePath("/teams");
+    // Its club, and how many teams that has.
+    revalidatePath("/clubs", "layout");
+  }
+  return { error: data.stays, gone: data.gone };
 }
 
 const LOGO_RULES = {

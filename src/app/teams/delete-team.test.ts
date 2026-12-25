@@ -36,7 +36,8 @@ beforeEach(() => {
   ds = new MemoryDataSource({
     clubs: [{ id: "c1", name: "Harbour CC", owner_id: "sec" }],
     teams: [{ id: "t1", name: "Lions", created_by: "maker", captain_id: "cap", club_id: "c1" }],
-    team_players: [{ id: "p1", team_id: "t1", user_id: "cap" }],
+    users: [{ id: "cap", is_placeholder: false }, { id: "solo", is_placeholder: true }],
+    team_players: ["cap", "solo"].map((id) => ({ id: `p-${id}`, team_id: "t1", user_id: id })),
   });
   signIn("maker");
 });
@@ -45,21 +46,21 @@ describe("deleting a team", () => {
   it("takes its photos along, and the lists it was in are read again", async () => {
     expect(await previewDeleteTeam("t1")).toEqual({ stays: null, error: null });
     expect(removeAll).not.toHaveBeenCalled();
-    expect(await deleteTeam("t1")).toEqual({ error: null });
+    expect(await deleteTeam("t1")).toEqual({ error: null, gone: ["solo"] });
     expect(removeAll.mock.calls).toEqual([["team-logos", "t1"]]);
     expect(ds.all("teams")).toEqual([]);
     expect(ds.all("team_players")).toEqual([]);
     expect(vi.mocked(revalidatePath).mock.calls).toEqual([["/teams"], ["/clubs", "layout"]]);
     // The answer was lost, and they tap again.
     expect(await previewDeleteTeam("t1")).toEqual({ stays: null, error: null });
-    expect(await deleteTeam("t1")).toEqual({ error: null });
+    expect(await deleteTeam("t1")).toEqual({ error: null, gone: [] });
   });
 
   it("says why it stays, also to who tells it to go all the same", async () => {
     await ds.insert("matches", [{ id: "m1", status: "completed", team1_id: "t1", team2_id: "t2" }]);
     const why = "It is in 1 match. A team that has played stays.";
     expect(await previewDeleteTeam("t1")).toEqual({ stays: why, error: null });
-    expect(await deleteTeam("t1")).toEqual({ error: why });
+    expect(await deleteTeam("t1")).toEqual({ error: why, gone: [] });
     expect(ds.all("teams")).toHaveLength(1);
   });
 
@@ -80,7 +81,8 @@ describe("deleting a team", () => {
     expect(await deleteTeam("t1")).toEqual(half);
     removeAll.mockRejectedValueOnce(new Error("503 Service Unavailable"));
     expect(await deleteTeam("t1")).toEqual(half);
-    expect(await deleteTeam("t1")).toEqual({ error: null });
+    // Also whom the first try took.
+    expect(await deleteTeam("t1")).toEqual({ error: null, gone: ["solo"] });
     expect(ds.all("teams")).toEqual([]);
   });
 });

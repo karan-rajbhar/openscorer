@@ -6,7 +6,8 @@ import { Button } from "@/ui/button";
 import { loadState } from "@/ui/load-state";
 import { Bone, CouldNotLoad } from "@/ui/states";
 import { T } from "@/ui/text";
-import { deleteTeam, previewDeleteTeam } from "~/app/teams/actions";
+import { previewDeleteTeam } from "~/app/teams/actions";
+import { deleteTeamHere } from "~/lib/delete-team";
 import { afterTeamDeleteHref, deleteTeamNote } from "~/lib/team-way-out";
 import type { ViewProps } from "./team-sheet";
 
@@ -29,7 +30,7 @@ export function DeleteTeam({ d: { team }, onView, onClose }: ViewProps) {
     retry: false,
   });
   const remove = () => void act(async () => {
-    const answer = await deleteTeam(team.id);
+    const answer = await deleteTeamHere(team.id);
     if (answer.error) return answer;
     onClose();
     forgetGone(team.id);

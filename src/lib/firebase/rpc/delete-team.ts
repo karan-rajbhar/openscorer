@@ -84,10 +84,8 @@ async function look({ ds, uid }: Asking, teamId: string): Promise<{ team: Doc | 
 /** Why the team cannot be deleted, before anybody is asked whether to; null: nothing needs it. */
 export const whyTeamStays = async (ctx: Asking, teamId: string): Promise<string | null> => (await look(ctx, teamId)).why;
 
-/** Players without an account who are in its squad and nowhere else: without it nobody would find them again. */
-async function onlyInIt(ds: DataSource, teamId: string): Promise<string[]> {
-  const squad = idsIn(await where(ds, "team_players", "team_id", teamId), "user_id");
-  const named = idsIn((await ds.getByIds("users", squad)).filter((who) => who.is_placeholder === true), "id");
+/** Which of these players without an account are nowhere but in this team: without it nobody would find them again. */
+async function onlyInIt(ds: DataSource, teamId: string, named: string[]): Promise<string[]> {
   if (named.length === 0) return [];
   // A match in play has no records yet, and one can be a guest in it, in neither of its squads.
   const boards = await ds.getByIds(LIVE_STATE_COLLECTION, idsIn(await where(ds, "matches", "status", "live"), "id"));
@@ -113,13 +111,25 @@ async function forgetPlayer(ds: DataSource, id: string): Promise<void> {
   await removeProfile(ds, id);
 }
 
-/** Deletes the team, or says why it stays; null: it is gone. */
-export async function deleteTeam(ctx: TeamDeletionContext, teamId: string): Promise<string | null> {
+export interface TeamDeletion {
+  /** Why it was not deleted; null: it is gone. */
+  stays: string | null;
+  /** The players who went with it. */
+  gone: string[];
+}
+
+/** Deletes the team, or says why it stays. */
+export async function deleteTeam(ctx: TeamDeletionContext, teamId: string): Promise<TeamDeletion> {
   const { ds } = ctx;
   const { team, why } = await look(ctx, teamId);
-  if (!team || why) return why;
+  if (!team || why) return { stays: why, gone: [] };
+  const squad = idsIn(await where(ds, "team_players", "team_id", teamId), "user_id");
+  const profiles = await ds.getByIds("users", squad);
+  const only = await onlyInIt(ds, teamId, idsIn(profiles.filter((who) => who.is_placeholder === true), "id"));
+  // With those a try before this one took: they have no profile any more.
+  const gone = squad.filter((id) => only.includes(id) || !profiles.some((who) => who.id === id));
   await allOf([
-    ...(await onlyInIt(ds, teamId)).map((id) => () => forgetPlayer(ds, id)),
+    ...only.map((id) => () => forgetPlayer(ds, id)),
     () => unfollow(ds, "team", teamId),
     () => ctx.deletePhotos(teamId),
   ]);
@@ -133,8 +143,8 @@ export async function deleteTeam(ctx: TeamDeletionContext, teamId: string): Prom
     t.delete("teams", teamId);
     return null;
   });
-  if (needed) return needed;
+  if (needed) return { stays: needed, gone };
   forgetMetadata(teamId);
   await syncClubTeamCounts(ds, { table: "teams", op: "delete", before: team, after: null });
-  return null;
+  return { stays: null, gone };
 }

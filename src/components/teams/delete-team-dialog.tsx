@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { deleteTeam, previewDeleteTeam } from "~/app/teams/actions";
+import { previewDeleteTeam } from "~/app/teams/actions";
 import { Button } from "~/components/ds/button";
 import { CouldNotLoad } from "~/components/ui/could-not-load";
 import {
@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { LoadingScreen, Skeleton } from "~/components/ui/skeleton";
+import { deleteTeamHere } from "~/lib/delete-team";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { afterTeamDeleteHref, deleteTeamNote } from "~/lib/team-way-out";
 
@@ -47,7 +48,7 @@ export function DeleteTeamDialog({
     setError(null);
     // Busy until its club is there: the team's own page says by then that it is gone.
     startTransition(async () => {
-      const answer = await deleteTeam(team.id).catch(() => ({
+      const answer = await deleteTeamHere(team.id).catch(() => ({
         error: NETWORK_ERROR_MESSAGE,
       }));
       if (answer.error) {
