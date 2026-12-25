@@ -127,6 +127,8 @@ function Head({ form: { cut, whole, at }, side, eyebrow, title, sub, crest, abov
   const stop = (field ?? at(HEAD / 2)) - 40;
   const from = crest ? HUNG + MEDAL / 2 + 30 : PAD.left;
   const room = Math.floor(stop - from - SILK - (beside ? beside + FREE : 40));
+  // With nothing beside the title its silk has half of the head.
+  const zone = Math.max(from + w + SILK, sub || above ? 0 : Math.round((field ?? whole) * 0.52));
   const need = isNeed(above) && beside ? { x: Math.round(stop - beside - 30), mat: air.material("call") } : null;
   return (
     <header className={css.head} style={{ height: HEAD, width: whole }}>
@@ -135,7 +137,7 @@ function Head({ form: { cut, whole, at }, side, eyebrow, title, sub, crest, abov
         height={HEAD}
         pad={30}
         paint={paintHead}
-        from={{ cut, ink: air.material("ink"), lamp: air.lamp, dye, zone: from + w + SILK, need, sponsor: field ? { x: field, mat: air.material("pearl") } : null }}
+        from={{ cut, ink: air.material("ink"), lamp: air.lamp, dye, zone, need, sponsor: field ? { x: field, mat: air.material("pearl") } : null }}
       />
       <div ref={words} className={css.words} style={{ left: from, maxWidth: room, color: dye.on }} data-light={dye.on === "#ffffff" ? undefined : ""}>
         {eyebrow && <Narrow forms={eyebrow} size={22} least={22} wide={96} narrow={75} hug={room} className={css.eyebrow} />}

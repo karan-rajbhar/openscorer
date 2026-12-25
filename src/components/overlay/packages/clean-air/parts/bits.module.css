@@ -153,46 +153,40 @@
 
 .grid {
   display: grid;
-  gap: 0 48px;
-  margin: 0;
-  padding: 18px 0 22px;
-}
-
-.grid > div {
-  display: flex;
-  align-items: baseline;
   justify-content: space-between;
-  gap: 16px;
-  padding: 14px 4px 12px;
-  box-shadow: inset 0 -1.4px 0 rgba(11, 18, 51, 0.18), 0 1px 0 #fff;
-}
-
-.grid dt {
-  font-size: 27px;
-  font-weight: 600;
-  letter-spacing: 0.3px;
-  text-transform: uppercase;
-  color: var(--air-text-2);
-}
-
-.grid dd {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
   margin: 0;
+  padding: 10px 0 18px;
 }
 
-.grid b {
-  font-size: 60px;
-  line-height: 1.1;
-  font-weight: 760;
+.cell {
+  display: flex;
+  align-items: center;
+}
+
+.cell[data-under] {
+  padding-top: 14px;
+}
+
+.cell .fact {
+  padding: 0 0 0 26px;
+}
+
+.cell:first-child .fact {
+  padding-left: 0;
+}
+
+.cell .fact b {
+  font-size: 74px;
+  line-height: 1.05;
   font-stretch: 106%;
+}
+
+.cell[data-strong] b {
   color: var(--line);
 }
 
-.grid dd > span {
-  font-size: 24px;
-  color: var(--air-text-3);
+.cell .fact dt {
+  font-size: 26px;
 }
 
 /* ---- people ---- */
