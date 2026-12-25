@@ -677,8 +677,10 @@ export function overlayPatchOf(
   return Object.keys(patch).length ? patch : null;
 }
 
-/** Two take-offs within this time are about whatever comes by itself. */
+/** Two take-offs within this time are about whatever comes by itself, */
 const REST_MS = 60_000;
+/** but within this it is one: pressed twice, or by two people at once. */
+const ONE_PRESS_MS = 3_000;
 
 /**
  * The stamps a take-off leaves in the state it finds (`before`): the second
@@ -697,8 +699,8 @@ export function takenOff(
     (picture && (scene.card !== "none" || !!scene.view)) ||
     (strap && !!strapOnAir(before, now));
   const { card = 0, view = 0, strap: line = 0 } = before?.cleared ?? {};
-  const last = Math.max(picture ? Math.max(card, view) : 0, strap ? line : 0);
-  return !own && now - last < REST_MS ? { ...cleared, rest: now } : cleared;
+  const since = now - Math.max(picture ? Math.max(card, view) : 0, strap ? line : 0);
+  return !own && since >= ONE_PRESS_MS && since < REST_MS ? { ...cleared, rest: now } : cleared;
 }
 
 /**
