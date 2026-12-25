@@ -228,6 +228,7 @@ const SCORECARD_VIEWS = new Set<string>([
   "29",
   "40",
   "41",
+  "48",
   "45",
 ]);
 const SCORECARD_CARDS = new Set<string>([

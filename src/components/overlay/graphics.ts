@@ -86,6 +86,7 @@ export const VIEWS: ReadonlyArray<{
   { id: "21", label: "Runs per over", size: "full" },
   { id: "22", label: "Worm", size: "full" },
   { id: "41", label: "Run rates", size: "full" },
+  { id: "48", label: "Both sides at this stage", size: "full" },
   { id: "42", label: "Win predictor card", size: "full" },
   { id: "20", label: "Points table", size: "full" },
   { id: "43", label: "Leaderboard", size: "full" },
@@ -178,6 +179,9 @@ export function viewAvailable(
       return chartAvailable("worm", state);
     case "41":
       return chartAvailable("run_rate", state);
+    case "48":
+      // The side batting second has faced a ball: as many of the first are set beside it.
+      return innings > 2 || (innings === 2 && (state.total_balls ?? 0) > 0);
     case "23":
       return presentationCardAvailable("partnership", state, match);
     case "29":
@@ -299,6 +303,8 @@ export function viewGraphic(
       return put("worm", base);
     case "41":
       return put("runRates", base);
+    case "48":
+      return put("comparison", base);
     case "23":
       return put("partnership", { ...base, variant: "split", strap: null });
     case "29":

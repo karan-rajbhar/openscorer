@@ -10,11 +10,20 @@ vi.mock("~/lib/firebase/realtime", () => ({
     new Promise((resolve) => reads.set(`${table}/${id}`, resolve)),
 }));
 
-import { clearOverlayDocCache, useDocWhenShown } from "./overlay-data";
+import { DESK } from "~/lib/overlay/desk";
+import { clearOverlayDocCache, showsScorecard, useDocWhenShown } from "./overlay-data";
 
 afterEach(() => {
   reads.clear();
   clearOverlayDocCache();
+});
+
+describe("the scorecard as it is now", () => {
+  it("is read for every chart that is up", () => {
+    const charts = DESK.find((g) => g.id === "charts")!.parts.flatMap((p) => p.entries.map((e) => e.puts[0].split(":")[1]));
+    expect(charts).toContain("48");
+    expect(charts.filter((view) => !showsScorecard(view, null))).toEqual([]);
+  });
 });
 
 describe("useDocWhenShown", () => {

@@ -136,6 +136,7 @@ export const DESK: { id: string; title: string; parts: Part[] }[] = [
     { id: "runs_per_over", label: "Runs per over", puts: ["view:21"], why: FIRST_OVER },
     { id: "worm", label: "Worm", puts: ["view:22"], why: FIRST_OVER },
     { id: "run_rates", label: "Run rates", puts: ["view:41"], why: FIRST_OVER },
+    { id: "comparison", label: "At this stage", puts: ["view:48"], why: "Once the 2nd innings starts" },
     { id: "wagon_wheel", label: "Wagon wheel", puts: ["view:40"], why: "Nobody on strike has runs yet", who: (live) => live.striker_name },
   ]),
   group("match", "The match", [

@@ -300,6 +300,7 @@ describe("why something cannot be shown now", () => {
       ["Runs per over", "Once an over is bowled"],
       ["Worm", "Once an over is bowled"],
       ["Run rates", "Once an over is bowled"],
+      ["At this stage", "Once the 2nd innings starts"],
       ["Wagon wheel", "Nobody on strike has runs yet"],
       ["Toss", "No toss yet"],
       ["Both teams", "No players are picked yet"],
@@ -327,6 +328,14 @@ describe("why something cannot be shown now", () => {
     ]);
     // Four, six, wicket and a free hit play over any picture.
     expect(keysOf({ ...start, live: null }).filter((k) => !k.why).map((k) => k.name)).toEqual(["Four", "Six", "Wicket", "Free hit"]);
+  });
+
+  it("is none for both sides at one stage from the chase's first ball on, after the match too", () => {
+    const why = (live: LiveMatchState) => key("comparison", { ...start, live }).why;
+    expect(HOURS.map((h) => why(h.live))).toEqual(["Once the 2nd innings starts", "Once the 2nd innings starts", "Once the 2nd innings starts", null, null]);
+    expect(why({ ...DEMO_MATCH_STATE, total_balls: 0 })).toBe("Once the 2nd innings starts");
+    // A super over comes after both.
+    expect(why({ ...DEMO_MATCH_STATE, innings_number: 3, total_balls: 0 })).toBeNull();
   });
 
   it("is said of a tournament's tables only once they are known to be empty", () => {
