@@ -15,7 +15,8 @@
  * bottom, top, compact; lower thirds keep clear of it), `colours`
  * (the producer's own two, `0f4c81-ffb020`), `turn` (0, 1, 2 …: what the
  * strip under the score says) and `bg=day|night`. Without `element`, an
- * index of links.
+ * index of links. `element=look`: the picture a look is chosen by
+ * ({@link LookFrame}).
  */
 
 import Link from "next/link";
@@ -30,7 +31,7 @@ import type {
 import { OverlayElement } from "./element";
 import { GALLERY_DATA, GALLERY_STATES, galleryMatch, type GalleryData, type GalleryState } from "./gallery-data";
 import { PACKAGE_MANIFEST } from "./manifest";
-import { OverlayPackageScope } from "./registry";
+import { OverlayPackageScope, resolveOverlayPackage } from "./registry";
 import { InfoTurnContext } from "./shared/info";
 import {
   OVERLAY_ELEMENTS,
@@ -325,6 +326,37 @@ function Backdrop({ night }: { night: boolean }) {
   );
 }
 
+/** Whatever comes in with a motion stands where that ends. */
+const STILL = `[data-still] *,[data-still] *::before,[data-still] *::after{animation-delay:0s!important;animation-duration:0s!important;animation-iteration-count:1!important}`;
+
+/**
+ * A look as a picture to choose it by: its score bar and one card, drawn from
+ * the demo match with the parts that go on air, still. 1920x1080, wherever a
+ * box of that size is (`look-picture.tsx` makes it small).
+ */
+export function LookFrame({ look, colours = null }: { look: string; colours?: OwnColours | null }) {
+  const { scoreBug: Bar, scorecard: Card } = resolveOverlayPackage(look).elements;
+  const bar = galleryElementProps("scoreBug", { state: "live" });
+  const card = galleryElementProps("scorecard", { state: "live", variant: "batting" });
+  return (
+    <div data-still="" className="fixed inset-0 overflow-hidden">
+      <style href="overlay-still" precedence="default">
+        {STILL}
+      </style>
+      <Backdrop night={false} />
+      <OverlayPackageScope theme={look} colours={colours} state={bar.state}>
+        <InfoTurnContext.Provider value={0}>
+          {/* On air a card has the picture to itself: here it makes room for the bar. */}
+          <div className="fixed inset-0 origin-top" style={{ transform: "scale(0.8)" }}>
+            <Card {...card} />
+          </div>
+          <Bar {...bar} sponsorLine={null} />
+        </InfoTurnContext.Provider>
+      </OverlayPackageScope>
+    </div>
+  );
+}
+
 function GalleryIndex() {
   return (
     <main className="min-h-screen bg-white p-8 font-sans text-[#11132c]">
@@ -395,6 +427,13 @@ export function OverlayGallery({
   gone,
   bg,
 }: OverlayGalleryProps) {
+  if (element === "look") {
+    return (
+      <div className="fixed" style={{ width: 1920, height: 1080, transform: "scale(1)" }}>
+        <LookFrame look={packageId} colours={galleryColoursOf(colours)} />
+      </div>
+    );
+  }
   if (!element || !(OVERLAY_ELEMENTS as readonly string[]).includes(element)) {
     return <GalleryIndex />;
   }
