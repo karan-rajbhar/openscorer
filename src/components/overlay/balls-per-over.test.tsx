@@ -39,19 +39,20 @@ describe("a match with five balls an over", () => {
       subtitle: "1-12 off 2 overs",
     });
     const event: LiveEvent = {
-      type: "new_bowler",
+      type: "over_end",
       player_id: "x",
       name: "A Bowler",
       value: null,
-      runs: 12,
-      balls: 10,
-      wickets: 1,
-      number: null,
+      runs: 6,
+      balls: null,
+      wickets: 0,
+      number: 4,
+      bowling: { runs: 12, balls: 10, wickets: 1 },
     };
     const prev: LiveMatchState = { ...DEMO_MATCH_STATE, events: [] };
     const next: LiveMatchState = { ...prev, bowler_id: "x", events: [event] };
     const auto = autoGraphics(prev, next, null, 5).find((i) => i.kind === "strap");
-    expect(auto?.kind === "strap" && auto.strap.subtitle).toBe("1-12 off 2 overs");
+    expect(auto?.kind === "strap" && auto.strap.subtitle).toBe("A Bowler 1-12 off 2 overs");
   });
 
   it("counts the win predictor's balls left in them", () => {
@@ -74,7 +75,7 @@ describe.each(PACKAGE_MANIFEST.map((p) => p.id))("five balls an over on %s", (lo
     const given = { state: bowling, match: FIVE };
     for (const variant of ["strap", "figures"]) {
       const { words } = drawElement(look, "bowlerLowerThird", { variant }, given);
-      expect(words, variant).toMatch(/2\.0/);
+      expect(words, variant).toMatch(/\b2(\.0)? overs/);
       expect(words, variant).toMatch(/6\.00/);
     }
     // Neither 1.4 overs nor 7.20 an over.

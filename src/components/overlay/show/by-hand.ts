@@ -15,6 +15,7 @@ import {
   type ClearableLayer,
 } from "~/lib/overlay-state";
 import { VIEWS, viewAvailable } from "../graphics";
+import { STING_MS } from "../stings";
 import type { Put, ShowInput, Turn } from "./types";
 
 /** What waited longer for its place is left out: the match has gone on. */
@@ -97,6 +98,8 @@ function takenByHand(input: ShowInput, third: boolean): Taken[] {
     out.push({ from: doc.strap!.at, until: strapEndsAt(doc) ?? Infinity });
   }
   if (announced !== null) out.push({ from: announced, until: third ? Infinity : announced + NOTICE_MS });
+  // Their event card ends a turn, too, and one that was due then comes after it.
+  if (doc.cue) out.push({ from: doc.cue.at, until: doc.cue.at + STING_MS[doc.cue.kind] });
   return out;
 }
 
