@@ -114,6 +114,63 @@ describe("AddPlayerDialog", () => {
     expect(screen.queryByRole("button", { name: /Rahul Patil/ })).toBeNull();
   });
 
+  it("names who could not be added, and why, for as long as it is open", async () => {
+    const mine = (id: string, name: string): MyPlayer => ({
+      id,
+      name,
+      username: null,
+      teams: 5,
+      latest: ["Sunday A"],
+    });
+    regulars = [mine("r", "Rahul Patil"), mine("s", "Sagar More"), mine("t", "Tara Bose")];
+    const reason = "Only an admin of one of their teams can add them";
+    addExistingPlayersQuick.mockResolvedValue({
+      data: {
+        added: [{ user_id: "r", full_name: "Rahul Patil" }],
+        refused: [
+          { user_id: "s", reason },
+          { user_id: "t", reason },
+        ],
+      },
+      error: null,
+    });
+    vi.mocked(toast.error).mockClear();
+    const press = (name: string | RegExp) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    render(<AddPlayerDialog teamId="t1" teamName="Lions" />);
+    press("Add player");
+    for (const { name } of regulars) press(new RegExp(name));
+    press("Add 3 players to Lions");
+    await screen.findByText("Added: Rahul Patil.");
+    const said = `Not added: Sagar More, Tara Bose. ${reason}`;
+    expect(screen.getByRole("alert")).toHaveTextContent(said);
+    // Not by a toast: that is gone before anybody misses one of many.
+    expect(toast.error).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Search players"), { target: { value: "Dev" } });
+    expect(screen.getByRole("alert")).toHaveTextContent(said);
+    press("Done");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    press("Add player");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("names them in a toast when it was closed by then", async () => {
+    regulars = [{ id: "s", name: "Sagar More", username: null, teams: 5, latest: ["Sunday A"] }];
+    let answer!: (done: object) => void;
+    addExistingPlayersQuick.mockReturnValue(new Promise((r) => (answer = r)));
+    vi.mocked(toast.error).mockClear();
+    render(<AddPlayerDialog teamId="t1" teamName="Lions" />);
+    fireEvent.click(screen.getByRole("button", { name: "Add player" }));
+    fireEvent.click(screen.getByRole("button", { name: /Sagar More/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add 1 player to Lions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    answer({ data: { added: [], refused: [{ user_id: "s", reason: "They cannot be added" }] }, error: null });
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Not added: Sagar More. They cannot be added"),
+    );
+  });
+
   it("adds exactly one player when a registered player is picked", async () => {
     lookUpPlayers.mockResolvedValue({
       players: [{ id: "u9", name: "Rahul Sharma", username: "rahul" }],

@@ -269,7 +269,7 @@ The pages are `app/clubs` and `app/teams`; their parts `mobile/src/clubs` and `m
 - **The lists** (`clubs/directory.tsx`): one's own on top, then all by name, page by page. A search asks the database, so "Nothing found" is true. `?q=` fills it in.
 - **A new club** needs a name. `createClub` takes no year and no links: those are saved right after.
 - **A club's wide picture** goes through the same sheet as a crest, but nothing is cut off it (`wholePicture`): the site shows its middle in another shape than the app.
-- **Adding players** (`teams/add-players.tsx`): who is there already is ticked and added together. Somebody new carries a request id, so that asking again after a lost answer makes one player, not two. A list of names is pasted here, and for a side of a new match, as it is for an auction: the same sheet (`usePaste`), told where it goes (`intoTeam`).
+- **Adding players** (`teams/add-players.tsx`): who is there already is ticked and added together. Somebody new carries a request id, so that asking again after a lost answer makes one player, not two. A list of names is pasted here, and for a side of a new match, as it is for an auction: the same sheet (`usePaste`), told where it goes (`intoTeam`). Who could not be added stands there with the reason for as long as the sheet is open (`useLeftOut`): a toast is gone before anybody misses one of many.
 
 On the website only: a team's colour that is none of the twelve (one typed there keeps its place in the app). A season is made current only in the app.
 

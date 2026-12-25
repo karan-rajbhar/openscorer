@@ -219,6 +219,19 @@ export const inSaid = (
 export const twiceSaid = (names: readonly string[]): string =>
   `Twice in your list, and added once: ${someOf(names, 8)}. If they are two people, add the other one by name.`;
 
+/** Who was left out and why, those with the same reason together. */
+export function outSaid(
+  skipped: readonly { name: string; reason: string }[],
+): string[] {
+  const names = new Map<string, string[]>();
+  for (const { name, reason } of skipped) {
+    names.set(reason, [...(names.get(reason) ?? []), name]);
+  }
+  return [...names].map(
+    ([reason, those]) => `Not added: ${those.join(", ")}. ${reason}`,
+  );
+}
+
 /** A later part of many did not go through. Without a `rest` only the last answer got lost, or whoever is left is not to come. */
 export const partSaid = (done: number, of: number, rest: number): string =>
   rest
