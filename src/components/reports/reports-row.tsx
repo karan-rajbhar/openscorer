@@ -1,14 +1,19 @@
 "use client";
 
 import { Flag } from "lucide-react";
+import { useSyncExternalStore } from "react";
 import { ListCard, ListRow } from "~/components/ds/list";
 import { waitingLine } from "~/lib/reports/shown";
 import { useReportsWaiting } from "~/lib/reports/use-reading";
 
+const noSubscribe = () => () => {};
+
 /** On More: the way to the reports for who reads them, with how many wait. Nothing for everybody else. */
 export function ReportsRow() {
   const { waiting } = useReportsWaiting();
-  if (waiting === null) return null;
+  // What the device remembers is not known while the server renders.
+  const inBrowser = useSyncExternalStore(noSubscribe, () => true, () => false);
+  if (!inBrowser || waiting === null) return null;
   return (
     <ListCard>
       <ListRow

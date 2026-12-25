@@ -1,4 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -32,6 +34,7 @@ vi.mock("~/lib/firebase/server", async () => {
 
 import { ReportsRow } from "~/components/reports/reports-row";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
+import { keepWaiting } from "~/lib/reports/on-device";
 import { addLine, addReport, reportId } from "~/lib/reports/store";
 import { NAME_REMOVED, YOUR_OWN } from "~/lib/reports/words";
 import { getQueryClient, QueryProvider } from "~/providers/query-provider";
@@ -156,5 +159,20 @@ describe("the row that leads there", () => {
     const { container } = row();
     await waitFor(() => expect(localStorage.getItem("openscorer-reports")).toContain('"waiting":null'));
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("is drawn by the browser as by the server, though the device remembers how many wait", async () => {
+    const page = <QueryProvider><ReportsRow /></QueryProvider>;
+    const el = document.createElement("div");
+    el.innerHTML = renderToString(page);
+    getQueryClient().clear();
+    keepWaiting("mod", 3);
+    document.body.append(el);
+    const onRecoverableError = vi.fn();
+    const root = await act(async () => hydrateRoot(el, page, { onRecoverableError }));
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(within(el).getByRole("link")).toHaveTextContent("3");
+    act(() => root.unmount());
+    el.remove();
   });
 });
