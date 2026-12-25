@@ -296,7 +296,9 @@ function MatchSetupForm({
     !team1Id &&
     !team2Id &&
     createdTeams.length === 0 &&
-    // Known by now whether they organise it.
+    // Known by now which clubs they run, and whether the tournament is theirs.
+    wizardData &&
+    !wizardData.error &&
     (!tournamentId || selectedTournament) &&
     onlyTeamOf({ teams, userId, clubAdminIds, clubId, isTournamentOrganizer });
   if (only) setTeam1Id(only);

@@ -30,15 +30,19 @@ const wizard = {
   clubAdminIds: [],
   error: null,
 };
+/** False: what is the user's own is still being read. */
+let wizardThere = true;
+/** What a tournament or a club chosen adds. */
+let scope: object | undefined;
 vi.mock("~/lib/hooks/useMatchQueries", () => ({
   useMatchWizardDataQuery: () => ({
-    data: wizard,
-    isLoading: false,
+    data: wizardThere ? wizard : undefined,
+    isLoading: !wizardThere,
     error: null,
     refetch: vi.fn(),
   }),
   useTournamentRegistrationsQuery: () => ({ data: undefined }),
-  useMatchWizardScopeQuery: () => ({ data: undefined }),
+  useMatchWizardScopeQuery: () => ({ data: scope }),
   useMatchBeforeQuery: (id: string) => (id ? before : { data: undefined }),
   useClubRecordsQuery: (clubId: string, ids: string[]) => ({
     data: clubId && ids.length ? ids.some((id) => knownToClub.has(id)) : undefined,
@@ -98,6 +102,8 @@ describe("New match form", () => {
     wizard.clubs = [];
     wizard.clubAdminIds = [];
     wizard.teams = [...TEAMS];
+    wizardThere = true;
+    scope = undefined;
     before = {};
     scorersOf.mockReset().mockReturnValue({ isLoading: false });
     knownToClub = new Set();
@@ -239,6 +245,24 @@ describe("New match form", () => {
     rerender(<CreateMatchPage />);
     expect(screen.getByRole("button", { name: /first team/i })).not.toHaveTextContent("Lions");
     expect(startButton()).toHaveAccessibleDescription("Choose the first team");
+  });
+
+  it("takes no team of the club for their only one before it knows what else they run", () => {
+    search = new URLSearchParams({ clubId: "c1" });
+    const teams = [
+      { ...TEAMS[0]!, club_id: "c1" },
+      { ...TEAMS[3]!, club_id: "c1" },
+    ];
+    // The club's teams come in one reading, their own in two.
+    scope = { teams, tournaments: [], clubs: [{ id: "c1", name: "Riverside" }] };
+    wizardThere = false;
+    const { rerender } = render(<CreateMatchPage />);
+    wizard.teams = teams;
+    wizard.clubAdminIds = ["c1"] as never;
+    wizardThere = true;
+    rerender(<CreateMatchPage />);
+    expect(screen.getByRole("button", { name: /your team/i })).not.toHaveTextContent("Lions");
+    expect(startButton()).toHaveAccessibleDescription("Choose your team");
   });
 
   it("leaves both sides empty for who has no team and makes the opponent first", async () => {
