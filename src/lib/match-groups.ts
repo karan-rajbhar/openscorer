@@ -51,6 +51,11 @@ export function listedAt({
   return ahead && fitsStatus(status, "completed") ? ended : planned;
 }
 
-/** The order of a list of results. */
+/**
+ * The order of a list, the latest first. One without a day comes before all
+ * while it is still to be played, and after all once it is over.
+ */
 export const latestFirst = (a: Listed, b: Listed): number =>
-  (listedAt(b) ?? "").localeCompare(listedAt(a) ?? "");
+  place(b).localeCompare(place(a));
+const place = (m: Listed) =>
+  listedAt(m) ?? (fitsStatus(m.status, "completed") ? "" : "9999");

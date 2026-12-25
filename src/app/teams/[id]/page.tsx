@@ -258,7 +258,7 @@ export default async function TeamDetailsPage({
   // hundreds of matches costs a few dozen reads.
   const matchLimit = latestCount(resolvedSearchParams?.matches);
   const columns = `
-      id, title, match_format, overs_per_innings, innings_per_side, days, current_day, play_break, status, venue, scheduled_at,
+      id, title, match_format, overs_per_innings, innings_per_side, days, current_day, play_break, status, venue, scheduled_at, actual_end_time,
       result_type, win_margin, win_margin_type, result_description, winning_team_id, through,
       tournament_id,
       tournament:tournaments(id, name),

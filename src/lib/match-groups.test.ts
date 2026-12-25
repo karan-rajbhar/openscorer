@@ -63,5 +63,8 @@ describe("the day a match is listed under", () => {
     const undated = match("completed", null, null);
     const awarded = match("abandoned", AHEAD);
     expect([undated, before, yesterday, awarded].sort(latestFirst)).toEqual([awarded, yesterday, before, undated]);
+    // Still to come and without a day yet: not under what is long over.
+    const toCome = match("scheduled", null, null);
+    expect([before, undated, toCome, yesterday].sort(latestFirst)).toEqual([toCome, yesterday, before, undated]);
   });
 });
