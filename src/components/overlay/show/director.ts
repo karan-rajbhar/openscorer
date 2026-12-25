@@ -93,6 +93,8 @@ export interface ShowMemory {
   full: Turn | null;
   /** The last turn of the show that went up: it does not come back. */
   turn: string | null;
+  /** The turn whose time it is, and since when this page knows it: late, after a while without a signal. */
+  due: { id: string; since: number } | null;
 }
 
 export interface ShowOnAir {
@@ -124,7 +126,7 @@ export const NOTHING_ON_AIR: ShowOnAir = { sting: null, strap: null, card: "none
 export function runShow(before: ShowMemory | null, input: ShowInput, now: number): ShowStep {
   const { state, doc } = input;
   const show: ShowMemory = {
-    ...(before ?? { ...nothing(), clear: -Infinity, played: null, turn: null }),
+    ...(before ?? { ...nothing(), clear: -Infinity, played: null, turn: null, due: null }),
     state,
     planned: !!state.updated_at && input.snapshots !== undefined,
     cleared: doc?.cleared ?? {},
@@ -270,6 +272,7 @@ const handAt = ({ clear }: ShowMemory, input: ShowInput, now: number) => byHandA
 function goOn(show: ShowMemory, plan: Turn[], input: ShowInput, now: number, join: boolean) {
   if (!show.sting || now >= show.sting.until) endCard(show, now);
   const due = plan.find((turn) => turn.from <= now && now < turn.until);
+  if (due?.id !== show.due?.id) show.due = due ? { id: due.id, since: now } : null;
   const hand = handAt(show, input, now);
   const byHand = !!hand.full || !!hand.third;
 
@@ -283,7 +286,7 @@ function goOn(show: ShowMemory, plan: Turn[], input: ShowInput, now: number, joi
   if (show.sting) return;
   if (!byHand) putUpLine(show, now);
   if (due && due.id !== show.turn && !show.third && !show.full) {
-    const intime = now - due.from <= LATE_MS && due.until - now >= WORTH_MS;
+    const intime = now - show.due!.since <= LATE_MS && due.until - now >= WORTH_MS;
     if (!intime && !join) return;
     show.turn = due.id;
     show[isThird(due.put) ? "third" : "full"] = { ...due, who: placesOf(due.put, input.state)?.[0] };
