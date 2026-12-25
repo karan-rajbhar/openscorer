@@ -60,7 +60,7 @@ import {
   type PredictionBase,
 } from "~/lib/scoring-prediction";
 import { isPageHidden, onPageVisibility } from "~/lib/page-visibility";
-import { HAND_OVER_MS, isSentWhenClosed, ownQueue, ownerOf, sentElsewhere } from "~/lib/queue-owner";
+import { HAND_OVER_MS, isSentWhenClosed, ownQueue, ownerOf, sentElsewhere, tellOwner } from "~/lib/queue-owner";
 import { reportClientError } from "~/lib/report-error";
 import { deliveryLabel } from "~/lib/cricket";
 import {
@@ -599,14 +599,28 @@ export function useScoring(
   // the phone app was sending may have been refused just now.
   useEffect(() => {
     void sentElsewhere(matchId)?.then(refreshQueueState);
-    const close = ownQueue(matchId, sendHere, () => setUncovered((times) => times + 1));
+    // As the page before left it: what is saved from now on is added to it.
+    savedRef.current = getSavedUnread(matchId);
+    const close = ownQueue(
+      matchId,
+      sendHere,
+      () => {
+        // And as the page over this one left it.
+        savedRef.current = getSavedUnread(matchId);
+        setUncovered((times) => times + 1);
+      },
+      (action) => {
+        // Once, though it may hear of it from its own flush as well.
+        if (!appliedRef.current.has(action.queueId)) noteSaved(action);
+      },
+    );
     // Held back by the page under this one: nobody sees its question now.
     letGo(matchId);
     return () => {
       letGo(matchId);
       close();
     };
-  }, [matchId, refreshQueueState, sendHere]);
+  }, [matchId, refreshQueueState, sendHere, noteSaved]);
   /**
    * The queued actions cannot be shown yet: the screen waits for the server
    * ("innings_end": a delivery that ended the innings, after which the next
@@ -1481,9 +1495,10 @@ export function useScoring(
         res = await flushPendingActions(matchId, postReplayBatch, {
           onApplied: (action) => {
             left += 1;
-            if (!closedRef.current) return noteSaved(action);
-            // For the page that opens next, or has already (it may have
-            // heard of it too).
+            // To the page that is open now, if this one has closed: it counts
+            // it too, or its next ball is refused as if another phone had
+            // scored. Or kept for the one that opens next.
+            if (tellOwner(matchId, action)) return;
             const unread = getSavedUnread(matchId);
             if (unread.some((a) => a.queueId === action.queueId)) return;
             setSavedUnread(matchId, [...unread, action]);
@@ -1658,7 +1673,6 @@ export function useScoring(
       readSquads,
       notConfirmed,
       setSaved,
-      noteSaved,
       clearUndone,
       renderShown,
     ],

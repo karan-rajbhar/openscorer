@@ -6,7 +6,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sendWaiting, type Phone } from "../../../../../mobile/src/sending/send-waiting";
 import { getConfirmedState, rememberScorer } from "~/lib/offline-match-cache";
-import { enqueueAction, getPendingActions, getSavedUnread } from "~/lib/offline-queue";
+import { enqueueAction, getPendingActions, getSavedUnread, setSavedUnread, type QueuedAction } from "~/lib/offline-queue";
 import { onQueueFree, ownerOf } from "~/lib/queue-owner";
 import type { ReplayBatch } from "~/lib/scoring-replay/protocol";
 import { getScoringState, getTeamPlayers } from "../../queries";
@@ -411,6 +411,37 @@ describe("useScoring: opened while it is not known whether a ball was saved", ()
     }
     expect(shown(result)).toEqual([1, 0]);
     expect(getSavedUnread(M)).toEqual([]);
+  });
+
+  // Closed again before the score is read, it is all there is of them.
+  it("hears of one while it waits, and keeps what was saved and not read before", async () => {
+    await closedWhileSending();
+    setSavedUnread(M, [{ queueId: "a0", type: "setBowler" } as QueuedAction]);
+    renderHook(() => useScoring(M));
+    await wait(1_000);
+    holdReads();
+    await act(async () => answer());
+    await wait(10);
+    expect(getSavedUnread(M).map((a) => a.queueId)).toEqual(["a0", "a1"]);
+  });
+
+  // The answer came before the page underneath had started again.
+  it("hears of one as the page over it closes, and keeps what that one knew", async () => {
+    const under = renderHook(() => useScoring(M));
+    await waitFor(() => expect(under.result.current.loading).toBe(false));
+    const over = renderHook(() => useScoring(M));
+    await waitFor(() => expect(over.result.current.loading).toBe(false));
+    ball("a1");
+    void ownerOf(M)!();
+    await waitFor(() => expect(requests).toHaveLength(1));
+    setSavedUnread(M, [{ queueId: "a0", type: "setBowler" } as QueuedAction]);
+    holdReads();
+    await act(async () => {
+      over.unmount();
+      answer();
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(getSavedUnread(M).map((a) => a.queueId)).toEqual(["a0", "a1"]);
   });
 
   it("hears of a ball sent by the page before it, and reads until it has it", async () => {

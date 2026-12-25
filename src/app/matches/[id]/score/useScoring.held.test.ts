@@ -30,6 +30,7 @@ vi.mock("../../queries", async (real) => {
     <A extends unknown[], R>(read: (...a: A) => Promise<R>) =>
     async (...a: A) => {
       if (net.down) throw new TypeError("Failed to fetch");
+      await net.reading();
       return read(...a);
     };
   return {
@@ -60,8 +61,8 @@ import { useScoring } from "./useScoring";
 const M = "1523c4af-11e9-40bb-90f3-c8bf28db670d";
 type Screen = { current: ReturnType<typeof useScoring> };
 let side: Stage2Side;
-/** `lose`: so many requests from now on never get there. `gate`: they are looked at once it says so. */
-const good = { down: false, lose: 0, gate: async () => {} };
+/** `lose`: so many requests from now on never get there. `gate`: they are looked at once it says so; `reading`: the same for what is read. */
+const good = { down: false, lose: 0, gate: async () => {}, reading: async () => {} };
 const net = { ...good };
 /** Every request: what was in it, a ball by its runs and its place. */
 let sent: string[][];
@@ -631,5 +632,40 @@ describe("the page closed, or another one over it, with a ball held back", () =>
     await settled();
     expect(onServer()).toEqual(["4"]);
     expect(total(again)).toBe(4);
+  });
+});
+
+describe("on a slow line, the page closed with a ball on its way", () => {
+  const takes = (ms: number) => () => new Promise<void>((done) => setTimeout(done, ms));
+  /** In steps: the phone's own storage takes its time too. */
+  const pass = async (ms: number) => {
+    for (let i = 0; i < 20; i += 1) await wait(ms / 20);
+  };
+
+  // It read the score without that ball, and never heard that it was saved:
+  // the next one was refused as if another phone had scored.
+  it("and opened again at once, takes the next one, unless another phone has scored it", async () => {
+    const r = await ready();
+    stopTheClock();
+    net.gate = takes(5_000);
+    net.reading = takes(800);
+    await tap(r, 2);
+    cleanup();
+    const { result: again } = renderHook(() => useScoring(M));
+    await pass(6_000);
+    expect(total(again)).toBe(2);
+    await tap(again, 1);
+    await pass(20_000);
+    expect(notSaved()).toEqual([]);
+    expect(onServer()).toEqual(["2", "1"]);
+    expect(total(again)).toBe(3);
+
+    const payload = { bowlerId: "b1", batsmanId: "a2", nonStrikerId: "a1", event: { runsScored: 4 } };
+    await replayActions(server.client as ServerClient, M, [{ id: "by-the-other-scorer", type: "recordBall", payload }]);
+    await tap(again, 4, { hold: false });
+    await pass(20_000);
+    expect(notSaved()).toEqual(["4"]);
+    expect(onServer()).toEqual(["2", "1", "4"]);
+    expect(total(again)).toBe(7);
   });
 });

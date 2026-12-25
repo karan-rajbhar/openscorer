@@ -37,7 +37,7 @@ A scoring page sends its own queue while it is open. With it closed, `mobile/src
 
 The rules, tested in `src/lib/app-sending`:
 
-- An open scoring page is the only one to send its match (`src/lib/queue-owner.ts`). In the background it is asked to. A page that opens during a send waits for the reply, 4 seconds at most, before it reads the match. Opened twice, only the upper page sends: the one underneath shows what was scored there as soon as it closes, and reads the match once.
+- An open scoring page is the only one to send its match (`src/lib/queue-owner.ts`). In the background it is asked to. A page that opens during a send waits for the reply, 4 seconds at most, before it reads the match. A reply that comes to a page closed meanwhile is passed on to the open one (`tellOwner`), or its next ball would be refused as if another phone had scored. Opened twice, only the upper page sends: the one underneath shows what was scored there as soon as it closes, and reads the match once.
 - Only the person who scored a match sends its balls, and only once the sign-in is known.
 - A round ends at the second time without a reply. Everything stays, in order.
 - A read of the match names the last actions it holds (`applied` in `getScoringState`). What is still queued of those only missed its reply and leaves the queue, so no ball counts twice. A read from before a ball was saved is not shown; it is read again.
