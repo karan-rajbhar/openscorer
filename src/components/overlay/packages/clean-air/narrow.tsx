@@ -49,7 +49,8 @@ export function Narrow({
           if (line.offsetWidth <= room) return { form, size, stretch };
         }
         ruler.style.fontStretch = `${narrow}%`;
-        const smaller = Math.floor((size * room * 2) / line.offsetWidth) / 2;
+        // They do not shrink quite evenly.
+        const smaller = Math.floor((size * room * 0.99 * 2) / line.offsetWidth) / 2;
         if (smaller >= least) return { form, size: smaller, stretch: narrow };
       }
       return { form: all.length - 1, size: least, stretch: narrow };

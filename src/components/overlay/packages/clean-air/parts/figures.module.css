@@ -1,0 +1,16 @@
+.figures {
+  display: block;
+  height: 1.25em;
+  overflow: visible;
+  fill: currentColor;
+  text-anchor: middle;
+}
+
+.name {
+  text-transform: uppercase;
+}
+
+.quiet {
+  font-weight: 480;
+  text-transform: none;
+}

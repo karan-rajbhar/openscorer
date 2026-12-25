@@ -92,6 +92,18 @@ function stripOf(side: SideColours, ink: Ground): Pick<SideInk, "silk" | "on"> {
   return [inkOf(side), inkOf({ main: side.trim, trim: side.main })].find(seen) ?? { silk: ink.face[1], on: ink.on };
 }
 
+/** Both sides as lines on pearl: dark enough for letters too, and none to be taken for the other. */
+function linesOf(sides: readonly [SideColours, SideColours], strips: readonly Pick<SideInk, "silk">[]): [string, string] {
+  const inked = (hex: string) => {
+    let line = hex;
+    for (let i = 1; contrast(line, "#e6ebf5") < 4.6 && i < 40; i++) line = shade(hex, -0.015 * i);
+    return line;
+  };
+  const first = inked(strips[0]!.silk);
+  const wishes = [strips[1]!.silk, sides[1].main, sides[1].trim, OWN[1].main, OWN[0].main].map(inked);
+  return [first, wishes.find((c) => !alike(c, first)) ?? wishes[0]!];
+}
+
 /** Quieter letters on `ground`, as quiet as they may be. */
 function softer(on: string, face: readonly string[], most = 0.3): string {
   for (let part = most; part > 0.05; part -= 0.04) {
@@ -126,6 +138,8 @@ export function vars({ state, colours }: PaletteContext): Record<string, string>
   const gold = colours ? groundOf(colours.accent) : GOLD;
   const chosen = sideColours(state, OWN);
   const sides = chosen.map(inkOf) as [SideInk, SideInk];
+  const strips = [stripOf(chosen[0], ink), stripOf(chosen[1], ink)] as const;
+  const lines = linesOf(chosen, strips);
   // Beside a side in yellow or orange gold no longer says "now": another light does.
   const call = [gold, ...(colours ? [] : [SKY]), SNOW].find((g) => ![...sides.map((s) => s.silk), ink.face[1]].some((c) => near(c, g.face[1]))) ?? gold;
   // A ball is dark on pearl, whatever the panels are.
@@ -147,8 +161,10 @@ export function vars({ state, colours }: PaletteContext): Record<string, string>
     "--air-text-2": letters(0.36, 0.06, "#323d62"),
     "--air-text-3": letters(0.45, 0.05, "#4a5474"),
     ...sideVars(0, { silk: ink.face[0], trim: gold.face[1], live: ink.face[0], on: ink.on }, { silk: ink.face[1], on: ink.on }),
-    ...sideVars(1, sides[0], stripOf(chosen[0], ink)),
-    ...sideVars(2, sides[1], stripOf(chosen[1], ink)),
+    ...sideVars(1, sides[0], strips[0]),
+    ...sideVars(2, sides[1], strips[1]),
+    "--air-side1-line": lines[0],
+    "--air-side2-line": lines[1],
   };
 }
 
