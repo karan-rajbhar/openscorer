@@ -7,6 +7,7 @@ import type {
   MatchChangeReply,
   MatchChangeRequest,
 } from "~/lib/firebase/rpc/match-changes";
+import { refreshLiveState } from "~/lib/firebase/live-sync";
 import { createServerClient, type ServerClient } from "~/lib/firebase/server";
 import { isClubAdminOf } from "~/lib/firebase/permissions";
 import { mayOrganise } from "~/lib/firebase/who-may";
@@ -15,23 +16,30 @@ import type { TeamSnapshot } from "~/lib/firebase/types";
 import { inTurn } from "~/lib/made-once";
 import { invalidateMatchCache } from "~/lib/match-cache";
 import { NOTHING_TO_CHOOSE } from "~/lib/match-changes";
+import { withTimes, type TimetablePlan } from "~/lib/timetable";
 import {
   bracketMatches,
   byEntry,
+  finalByHand,
   groupsOfMatches,
   planNextRound,
+  ROUND_NAME,
   usualThrough,
   type BracketMatch,
+  type LeagueOf,
   type NextRound,
   type TableMark,
   type TournamentMatch,
 } from "~/lib/tournament-scheduler";
 import type { TournamentRulesSource } from "~/app/matches/create/match-setup";
-import { fixtureRulesOf, isTournamentOver } from "./rules";
+import { checked, timetablePlanInput } from "~/app/matches/input";
+import { fixtureRulesOf, isBracketFormat, isTournamentOver } from "./rules";
 
 /**
  * "Create next round" for knockout and mixed tournaments: the groups, the
  * first knockout round (with byes), then each next round from the results.
+ * And after a league, its final or a round before that: the first of its
+ * table play on.
  * Matches are created only between known teams (no "winner of" slots), so
  * the organiser runs this again after each round. Reads: the tournament, its
  * confirmed registrations, its matches and its points table (what the
@@ -65,17 +73,25 @@ export interface NextRoundPreview {
   kind: NextRound["kind"];
   /** "Group stage", "Semi-final". */
   label: string | null;
-  matches: { label: string; home: string; away: string }[];
+  /** `teams`: their ids, with which the page works out the timetable. */
+  matches: {
+    label: string;
+    home: string;
+    away: string;
+    teams: [string, string];
+    round: number;
+  }[];
   byes: string[];
   /** Also those that are answered: that can be changed until the next round is made. */
   undecided: UndecidedMatch[];
-  /** Why nothing can be created yet, who won, or what was deleted. */
+  /** Why nothing can be created yet, who won, what was deleted, or what is still to be played. */
   message: string | null;
-  /** Inputs this step needs (mixed tournaments). */
+  /** Inputs this step needs (mixed tournaments; after a league, how many play on). */
   needsGroupCount: boolean;
   needsQualifiers: boolean;
-  /** How many of each group go on, as chosen or as it was before. */
+  /** How many of each group, or of the league, go on, as chosen or as it was before. */
   qualifiersPerGroup: number;
+  /** Those the organisers have not put out: a round can be made of so many. */
   teamCount: number;
 }
 
@@ -85,7 +101,7 @@ const UUID_RE =
 interface Loaded {
   db: ServerClient;
   userId: string;
-  tournament: Record<string, unknown> & { id: string };
+  tournament: Record<string, unknown> & LeagueOf & { id: string };
   seeds: string[];
   teams: Map<string, TeamSnapshot>;
   matches: BracketMatch[];
@@ -150,6 +166,19 @@ async function open(
   };
 }
 
+/**
+ * Does `work` when it is the request's turn, with the tournament as it is by
+ * then: the one before it may have begun its knockout.
+ */
+const inItsTurn = <T>(
+  { db, tournament: { id } }: Opened,
+  work: (its: Opened) => Promise<T>,
+): Promise<T | { data: null; error: string | null }> =>
+  inTurn(db, `matches-${id}`, async () => {
+    const { data: its, error } = await open(id);
+    return its ? work(its) : { data: null, error };
+  });
+
 async function load({
   db,
   userId,
@@ -191,6 +220,7 @@ async function load({
       .at(-1) ?? null;
   const matches = bracketMatches(
     all.map((m) => ({ ...m, innings: m.innings_summary })) as TournamentMatch[],
+    tournament,
   );
   return {
     data: {
@@ -236,8 +266,11 @@ function nameOf(loaded: Loaded, teamId: string): string {
  */
 function askedIn(loaded: Loaded, match: BracketMatch): string | null {
   // Of the groups' only those that were planned: one made by hand that its
-  // group lacked can be the knockout's.
-  const planned = match.stage === "group" && match.round !== null;
+  // group lacked can be the knockout's. A league's own never are.
+  const planned =
+    match.stage === "group" &&
+    (match.round !== null ||
+      !isBracketFormat(loaded.tournament.tournament_format));
   if (match.winnerId || planned) return null;
   const matches = loaded.matches.map((m) =>
     m === match ? { ...m, through: undefined } : m,
@@ -278,6 +311,12 @@ function undecidedOf(loaded: Loaded): UndecidedMatch[] {
     );
 }
 
+/** What to know before a round is made ahead of a league's last matches. */
+const toCome = (matches: number): string | null =>
+  matches > 0
+    ? `${matches} ${matches === 1 ? "match is" : "matches are"} still to play, so the table can change.`
+    : null;
+
 function previewOf(
   loaded: Loaded,
   options: NextRoundOptions,
@@ -286,6 +325,7 @@ function previewOf(
   const format = loaded.tournament.tournament_format;
   const groupStage = loaded.matches.some((m) => m.stage === "group");
   const knockout = loaded.matches.some((m) => m.stage === "knockout");
+  const out = loaded.table.filter((t) => t.qualification_status === "eliminated");
   const base: NextRoundPreview = {
     kind: next.kind,
     label: null,
@@ -296,7 +336,7 @@ function previewOf(
     needsGroupCount: format === "mixed" && !groupStage,
     // Not when one of its matches was made by hand, and the others are missing.
     needsQualifiers:
-      format === "mixed" &&
+      format !== "knockout" &&
       groupStage &&
       !knockout &&
       (next.kind !== "knockout" || !!next.seeds),
@@ -306,7 +346,7 @@ function previewOf(
         groupsOfMatches(loaded.matches).length,
         loaded.tournament.knockout_seeds as string[] | null,
       ),
-    teamCount: loaded.seeds.length,
+    teamCount: loaded.seeds.filter((t) => !out.some((o) => o.team_id === t)).length,
   };
   switch (next.kind) {
     case "groups":
@@ -317,6 +357,8 @@ function previewOf(
           label: `Group ${f.group}`,
           home: nameOf(loaded, f.homeTeamId),
           away: nameOf(loaded, f.awayTeamId),
+          teams: [f.homeTeamId, f.awayTeamId],
+          round: f.round,
         })),
       };
     case "knockout":
@@ -327,9 +369,11 @@ function previewOf(
           label: f.label,
           home: nameOf(loaded, f.homeTeamId),
           away: nameOf(loaded, f.awayTeamId),
+          teams: [f.homeTeamId, f.awayTeamId],
+          round: f.round,
         })),
         byes: next.byes.map((t) => nameOf(loaded, t)),
-        message: next.again ?? null,
+        message: next.again ?? toCome(next.left ?? 0),
       };
     case "waiting":
       return {
@@ -412,20 +456,24 @@ function commonFields(loaded: Loaded) {
 }
 
 /**
- * Creates the next round's matches, from `firstMatchAt` (see `firstDay`):
+ * Creates the next round's matches, from `firstMatchAt` (see `firstDay`), as
+ * `plan` has them follow each other. Without one (an app that does not ask):
  * group rounds a day apart, a knockout round's matches together.
  */
 export async function createNextRound(
   tournamentId: string,
   options: NextRoundOptions = {},
   firstMatchAt?: string,
+  plan?: TimetablePlan,
 ): Promise<{ data: { count: number; label: string } | null; error: string | null }> {
   try {
     const { data: its, error } = await open(tournamentId);
     if (!its) return { data: null, error };
+    const asked = plan && checked(timetablePlanInput, plan);
+    if (asked && "error" in asked) return { data: null, error: asked.error };
     // As a league's matches (`generateTournamentFixtures`).
-    return await inTurn(its.db, `matches-${tournamentId}`, () =>
-      makeRound(its, options, firstMatchAt),
+    return await inItsTurn(its, (now) =>
+      makeRound(now, options, firstMatchAt, asked?.value),
     );
   } catch (err) {
     console.error("createNextRound failed:", err);
@@ -458,6 +506,7 @@ async function makeRound(
   its: Opened,
   options: NextRoundOptions,
   firstMatchAt: string | undefined,
+  timetable: TimetablePlan | undefined,
 ): Promise<{ data: { count: number; label: string } | null; error: string | null }> {
   const { data: loaded, error } = await load(its);
   if (!loaded) return { data: null, error };
@@ -470,7 +519,7 @@ async function makeRound(
     return { data: null, error: "Pick the first match's day and time" };
   }
   const common = commonFields(loaded);
-  const rows =
+  const all =
     next.kind === "groups"
       ? next.fixtures.map((f) => {
           const home = nameOf(loaded, f.homeTeamId);
@@ -504,6 +553,10 @@ async function makeRound(
             group_name: null,
           };
         });
+  const rounds = all.map((m) => m.round);
+  const rows = timetable
+    ? withTimes<(typeof all)[number]>(all, rounds, new Date(day0), timetable)
+    : all;
   const refusal =
     (await allowanceRefusal(loaded.db, "fixture", rows.length)) ??
     (await keepSeeds(loaded, next));
@@ -534,9 +587,7 @@ export async function putThrough(
     const { data: its, error } = await open(tournamentId);
     if (!its) return { error };
     // As that round is made (`createNextRound`): never with the other side.
-    return await inTurn(its.db, `matches-${tournamentId}`, () =>
-      choose(its, matchId, teamIds),
-    );
+    return await inItsTurn(its, (now) => choose(now, matchId, teamIds));
   } catch (err) {
     console.error("putThrough failed:", err);
     return { error: "Could not save your choice. Try again" };
@@ -602,4 +653,96 @@ function madeSince(
   if (teamIds.join() === on.join()) return null;
   const what = next.title?.startsWith("Final: ") ? "The final" : "The next match";
   return `${what} is made with ${nameOf(loaded, on[0]!)}. Delete it first.`;
+}
+
+/**
+ * The organisers say that a match of a league, made with New match, is its
+ * final (`finalByHand`): the table leaves it out from then on, and the
+ * tournament has its winner. Or they take that back. Also once the tournament
+ * is over, as its table is still there to be seen.
+ */
+export async function markFinal(
+  tournamentId: string,
+  matchId: string,
+  isFinal: boolean,
+): Promise<{ error: string | null }> {
+  try {
+    const { data: its, error } = await open(tournamentId);
+    if (!its) return { error };
+    return await inItsTurn(its, (now) => mark(now, matchId, isFinal));
+  } catch (err) {
+    console.error("markFinal failed:", err);
+    return { error: "Could not save that. Try again" };
+  }
+}
+
+/** What `markFinal` does when it is its turn. */
+async function mark(
+  { db, tournament }: Opened,
+  matchId: string,
+  isFinal: boolean,
+): Promise<{ error: string | null }> {
+  const { data: rows, error } = await db
+    .from("matches")
+    .select(
+      "id, title, stage, team1_id, team2_id, team1_snapshot, team2_snapshot, result_type, scheduled_at, created_at",
+    )
+    .eq("tournament_id", tournament.id);
+  if (error) return { error: error.message };
+  const found = finalByHand(tournament, rows ?? []);
+  if (!found || found.match.id !== matchId) {
+    return { error: "This match cannot be the final" };
+  }
+
+  const { title, team1_id, team2_id, team1_snapshot, team2_snapshot } =
+    found.match;
+  const saveTournament = () =>
+    db
+      .from("tournaments")
+      .update(
+        isFinal
+          ? {
+              knockout_seeds: [team1_id, team2_id],
+              knockout_made_at: new Date().toISOString(),
+            }
+          : { knockout_seeds: null, knockout_made_at: null },
+      )
+      .eq("id", tournament.id);
+  // A round is read from the title (`ROUND_NAME`).
+  const named = /final/i.test(title)
+    ? `${team1_snapshot?.name} vs ${team2_snapshot?.name}`
+    : title;
+  const saveMatch = () =>
+    db
+      .from("matches")
+      .update(
+        isFinal
+          ? {
+              stage: "knockout",
+              round: 1,
+              title: ROUND_NAME.test(title) ? title : `Final: ${named}`,
+            }
+          : { stage: null, round: null, title: title.replace(ROUND_NAME, "") },
+      )
+      .eq("id", matchId);
+  // It goes by both: without a final, what was made since counts again too.
+  const saveTable = () =>
+    db.rpc("recalculate_tournament_standings", {
+      p_tournament_id: tournament.id,
+    });
+  // In this order, so that a second try goes on from a first that broke off:
+  // what is marked is told from both. If it is so already, the first may not
+  // have come to the table.
+  const both = isFinal
+    ? [saveTournament, saveMatch]
+    : [saveMatch, saveTournament];
+  for (const save of [...(found.marked === isFinal ? [] : both), saveTable]) {
+    const { error: failed } = await save();
+    if (failed) return { error: failed.message };
+  }
+  await refreshLiveState(db, matchId);
+  invalidateMatchCache(matchId);
+  revalidatePath(`/matches/${matchId}`);
+  revalidatePath(`/tournaments/${tournament.id}`);
+  return { error: null };
 }

@@ -90,7 +90,7 @@ FOLLOW LIVE
 
 TEAMS, CLUBS AND TOURNAMENTS
 - Squads, a player's runs and wickets over the years, a club's records
-- Groups, points table with net run rate, semi-finals and final
+- Leagues, groups and knockouts: points table with net run rate, semi-finals and final
 - Player auctions with a purse for each team, bids called in the hall or made from the owners' phones, and a big screen for everybody
 
 YOURS

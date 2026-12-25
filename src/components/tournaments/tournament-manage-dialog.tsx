@@ -42,7 +42,7 @@ import {
   formatForOvers,
   TEST_DAYS_DEFAULT,
 } from "~/app/matches/create/match-setup";
-import { tournamentStage } from "~/app/tournaments/rules";
+import { FORMAT_NOTES, tournamentStage } from "~/app/tournaments/rules";
 
 const STATUSES = [
   { value: "upcoming", label: "Upcoming" },
@@ -307,7 +307,10 @@ export function TournamentManageDialog({
                     value={tournamentFormat}
                     onValueChange={setTournamentFormat}
                   >
-                    <SelectTrigger id="tourn-format">
+                    <SelectTrigger
+                      id="tourn-format"
+                      aria-describedby="tourn-format-note"
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -317,6 +320,12 @@ export function TournamentManageDialog({
                       <SelectItem value="round_robin">Double round robin</SelectItem>
                     </SelectContent>
                   </Select>
+                  <p
+                    id="tourn-format-note"
+                    className="text-xs text-muted-foreground"
+                  >
+                    {FORMAT_NOTES[tournamentFormat as keyof typeof FORMAT_NOTES]}
+                  </p>
                 </div>
 
                 <div className="space-y-1.5">

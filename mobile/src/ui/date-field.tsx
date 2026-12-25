@@ -1,13 +1,13 @@
-import { DateTimePicker } from "@expo/ui/community/datetime-picker";
 import { CalendarDays, Clock, X, type LucideIcon } from "lucide-react-native";
 import { useState } from "react";
 import { Keyboard, Platform, View } from "react-native";
 import { cardDate } from "~/lib/dates";
 import { IconButton } from "./button";
+import { PickerWindow } from "./picker-window";
 import { Press } from "./press";
 import { useReadOut } from "./read-out";
 import { T } from "./text";
-import { radius, TOUCH, useColors, useIsDark } from "./theme";
+import { radius, TOUCH, useColors } from "./theme";
 
 interface DateFieldProps {
   label: string;
@@ -58,7 +58,6 @@ function Picked({ label, text, empty, icon: Icon, mode, at, first, onPick, onCle
   label: string; text: string | null; empty: string; icon: LucideIcon; mode: "date" | "time"; at: Date; first?: Date; onPick: (value: Date) => void; onClear?: () => void; error?: string | null;
 }) {
   const colors = useColors();
-  const dark = useIsDark();
   const [open, setOpen] = useState(false);
   useReadOut(error);
   const show = () => {
@@ -84,26 +83,7 @@ function Picked({ label, text, empty, icon: Icon, mode, at, first, onPick, onCle
         </Press>
         {onClear ? <IconButton icon={X} label={`Clear ${label.toLowerCase()}`} onPress={() => { setOpen(false); onClear(); }} /> : null}
       </View>
-      {/* Android: its own window, there as long as this is. iPhone: under the field. */}
-      {open ? (
-        <DateTimePicker
-          mode={mode}
-          value={at}
-          minimumDate={first}
-          display={Platform.OS === "android" ? "default" : mode === "date" ? "inline" : "spinner"}
-          is24Hour
-          accentColor={colors.brand}
-          // Android's takes no room here, and must not leave a gap for it.
-          style={Platform.OS === "android" ? { position: "absolute" } : undefined}
-          themeVariant={dark ? "dark" : "light"}
-          onDismiss={() => setOpen(false)}
-          onValueChange={(_, picked) => {
-            // An iPhone's wheels are turned more than once.
-            if (Platform.OS === "android" || mode === "date") setOpen(false);
-            onPick(picked);
-          }}
-        />
-      ) : null}
+      {open ? <PickerWindow mode={mode} at={at} first={first} onPick={onPick} onClose={() => setOpen(false)} /> : null}
       {error ? <T v="small" c="danger" accessibilityLiveRegion="polite">{error}</T> : null}
     </View>
   );

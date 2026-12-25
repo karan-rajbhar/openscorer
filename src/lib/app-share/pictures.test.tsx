@@ -60,7 +60,7 @@ vi.doMock(`${APP}/node_modules/expo-sharing`, () => ({ shareAsync: async () => {
 for (const name of ["matches/match-card", "teams/add-players", "teams/delete-team", "teams/merge-player", "teams/player-views"]) vi.doMock(`${APP}/src/${name}`, () => parts);
 vi.doMock("~/lib/hooks/useMatchQueries", () => ({ useUserManagedClubsQuery: () => ({}) }));
 vi.doMock("@/ui/sheet", () => ({ Sheet, useSheetUp: () => useContext(Up) }));
-for (const name of ["claims/answer", "data/use-act", "files/file-list", "links/calendar", "reports/report-view", "ui/button", "ui/go", "ui/list"]) vi.doMock(`@/${name}`, () => parts);
+for (const name of ["claims/answer", "data/use-act", "files/file-list", "links/calendar", "reports/report-view", "ui/button", "ui/go", "ui/list", "ui/tabs"]) vi.doMock(`@/${name}`, () => parts);
 for (const name of ["~/app/clubs/club-teams", "~/app/teams/actions", "~/lib/auth"]) vi.doMock(name, () => parts);
 for (const name of ["bridge/env", "data/under-way", "files/app-files", "matches/match-words", "matches/score-picture", "share/picture-view", "share/send-picture", "ui/avatar", "ui/text", "ui/theme"]) vi.doMock(`@/${name}`, () => vi.importActual(`${APP}/src/${name}`));
 
@@ -70,6 +70,8 @@ const { useShareSale } = await load<{ useShareSale: (now: object) => { button: R
 const { ResultFiles } = await load<{ ResultFiles: ComponentType<Page> }>("auction/result-files");
 interface TeamView { at: string }
 const { TeamSheet } = await load<{ TeamSheet: ComponentType<{ d: object; viewer: object; open: boolean; view: TeamView; onView: (view: TeamView) => void; onClose: () => void }> }>("teams/team-sheet");
+
+const { SendTimesView } = await load<{ SendTimesView: ComponentType<{ d: object; onClose: () => void }> }>("tournaments/send-times");
 
 const [PHOTO, LOGO] = ["https://pictures.test/asha.webp", "https://pictures.test/lions.webp"];
 const LONG = { player: "Venkatanarasimharajuvaripeta Subramaniam Krishnaswamy", team: "Thiruvananthapuram Riverside Thunderbolts Second Eleven", cup: "The Grand Harvest Festival Invitational Twenty20 Cup of the Lower Valley" };
@@ -105,6 +107,13 @@ function Team({ name = "Lions", club = null, squad }: { name?: string; club?: ob
   return <TeamSheet {...sheet} d={{ team, squad }} viewer={{ manages: false, claims: {} }} onView={(view) => setSheet({ open: true, view })} onClose={() => setSheet({ ...sheet, open: false })} />;
 }
 const SQUAD = "Squad as a picture";
+
+/** The times of a cup's matches, a match an hour, long from now. */
+function Times({ name = "Mill Cup", team = "Lions", matches = [{}] }: { name?: string; team?: string; matches?: object[] }) {
+  const side = (id: string, sideName: string) => ({ id, name: sideName, short_name: null, logo_url: null });
+  const all = matches.map((more, i) => ({ id: `m${i}`, status: "scheduled", scheduled_at: new Date(2099, 11, 26, 22 + i).toISOString(), venue: "Mill Lane", team1: side("ta", team), team2: side("tb", "Tigers"), ...more }));
+  return <SendTimesView d={{ tournament: { id: "t1", name }, matches: all }} onClose={() => undefined} />;
+}
 
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 function open(what: ReactNode, by?: string) {
@@ -244,10 +253,29 @@ describe("a team's squad", () => {
   });
 });
 
+describe("the times of a tournament's matches", () => {
+  const NIGHT = [{ venue: "Mill Lane, pitch 1" }, { venue: "Mill Lane, pitch 2" }, { venue: "Mill Lane, pitch 1", stage: "knockout", title: "Final: Lions vs Tigers" }];
+
+  it("are on the picture day by day, with the pitch of each", async () => {
+    open(<Times matches={NIGHT} />).tap("share-picture");
+    await pass(200);
+    expect(phone.shots[0]!.says).toBe("Mill CupMill LaneSat 26 Dec 209922:00Pitch 1LILionsTITigers23:00Pitch 2LILionsTITigersAfter midnight00:00Final, pitch 1LILionsTITigersopenscorer.in");
+  });
+
+  it("go in words too", async () => {
+    const page = open(<Times matches={NIGHT} />);
+    expect(page.getByTestId("share-link").textContent).toBe("Share as text");
+    page.tap("share-link");
+    await pass(100);
+    expect(phone.said).toEqual([expect.stringMatching(/^Mill Cup\nMill Lane\n\nSat 26 Dec 2099\n22:00 Lions v Tigers \(pitch 1\)\n[^]+\nAfter midnight\n00:00 Final: Lions v Tigers \(pitch 1\)\n\nhttp.+\/tournaments\/t1\?tab=fixtures$/)]);
+  });
+});
+
 describe("on a dark phone with the largest letters", () => {
   const PICTURES: [string, () => { page: ReturnType<typeof open>; names: string[] }][] = [
     ["a sale", () => ({ page: open(<Sales now={{ ...auction({ teams: [team("ta", LONG.team)], last: { ...last, name: LONG.player, price: 1_000_000_000 } }, LONG.cup) }} />, "share-sale"), names: [LONG.player, `to ${LONG.team}`, LONG.cup] })],
     ["all squads", () => ({ page: open(<ResultFiles now={eight()} />, "squads-picture"), names: [LONG.player, LONG.team, LONG.cup] })],
+    ["the times", () => ({ page: open(<Times name={LONG.cup} team={LONG.team} matches={[{}, { venue: LONG.cup }]} />), names: [LONG.cup, LONG.team] })],
     ["a team's squad", () => ({ page: open(<Team name={LONG.team} club={{ id: "c1", name: LONG.cup }} squad={squad(15, LONG.player)} />, SQUAD), names: [LONG.player, "Captain · No. 7", LONG.team, LONG.cup] })],
   ];
 
