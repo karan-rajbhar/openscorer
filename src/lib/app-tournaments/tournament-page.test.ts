@@ -132,6 +132,31 @@ describe("what waits for the organiser", () => {
     expect(todos(cup({ entries: four, matches: [match("a", "b")] }))).toEqual([]);
   });
 
+  it("asks what comes once the last match of a league is played", () => {
+    const league = (matches: CupMatch[], tournament: Partial<TournamentPage["tournament"]> = {}, entries = four.slice(0, 3)) => cup({ entries, table: [row("a", 4, 2), row("b", 2, 2), row("c", 0, 2)], matches, tournament });
+    const played = [won("a", "b"), won("a", "c"), won("b", "c")];
+    expect(todosOf(league(played), NOW)).toEqual([{ key: "round", title: "The league is over", note: "Make a final, or let the table decide" }]);
+    expect(roundTitle(league(played))).toBe("The league is over");
+    // One is still to be played, or nobody has made it yet: only who asks for it.
+    for (const some of [[match("a", "b"), ...played.slice(1)], played.slice(1)]) {
+      expect([todos(league(some)), roundTitle(league(some))]).toEqual([[], "Final or semi-finals"]);
+    }
+    expect(todos(league(played, { end_date: "2026-07-19" }))).toEqual(["round", "close"]);
+    expect(todos(league(played, { status: "completed" }))).toEqual([]);
+    // Two teams play as often as they like: nobody can tell which was the last.
+    expect(todos(league([won("a", "b")], {}, four.slice(0, 2)))).toEqual([]);
+
+    const begun = { knockout_seeds: ["a", "b"], knockout_made_at: "2026-07-18T10:00:00.000Z" };
+    const final = (more: Partial<CupMatch> = {}) => league([...played, match("a", "b", { id: "final", stage: "knockout", round: 1, title: "Final: a vs b", ...more })], begun);
+    expect([todos(final()), roundTitle(final())]).toEqual([[], "Next round"]);
+    const wet = final({ status: "abandoned", result_type: "abandoned", winning_team_id: null });
+    expect([todosOf(wet, NOW)[0]?.title, roundTitle(wet)]).toEqual(["Who gets the cup?", "The final"]);
+    const over = final({ status: "completed", result_type: "win", winning_team_id: "b" });
+    expect([todosOf(over, NOW), winnerOf(over)]).toEqual([[{ key: "close", title: "Close the tournament", note: "The final is over" }], { teamIds: ["b"], words: "Winners" }]);
+    // Closed without anybody saying who has it: it is not whoever led the league.
+    expect(winnerOf({ ...wet, tournament: { ...wet.tournament, status: "completed" } })).toBeNull();
+  });
+
   it("asks for a round of a knockout when the one before is played", () => {
     const knockout = (matches: CupMatch[]) => cup({ entries: four, matches, tournament: { tournament_format: "knockout" } });
     const semi = { stage: "knockout", round: 1 };

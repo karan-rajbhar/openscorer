@@ -8,6 +8,7 @@ import { isBracketFormat, meetingsOf } from "~/app/tournaments/rules";
 import type { PutThrough } from "./firebase/types";
 import { resultsOf } from "./table-check";
 import {
+  inTableOrder,
   nrrFigures,
   type NrrFigure,
   type NrrInnings,
@@ -153,7 +154,8 @@ export function remainingMatchesByTeam(
 // left plays the worst. When the number of teams is not a power of two the
 // first round has byes: the top seeds go straight to the second round, the
 // rest play down to a power of two. "Mixed" plays round-robin groups first,
-// then the top teams of each group go into the knockout.
+// then the top teams of each group go into the knockout. A league can go on
+// in the same way, with a final or semi-finals: it is one group.
 //
 // No match is created with undecided teams: the organiser creates each next
 // round once the previous one has results (`planNextRound`).
@@ -407,11 +409,32 @@ export function finalByHand<M extends CountedMatch>(
   return match ? { match, marked: false } : null;
 }
 
-/** The matches as the planner takes them. */
+/** The one group that a league is. */
+const LEAGUE = "League";
+
+/** A league's own matches as those of one group, the rest of no group. */
+function inOneGroup(
+  tournament: LeagueOf,
+  matches: readonly TournamentMatch[],
+): TournamentMatch[] {
+  const own = new Set(tableMatches(tournament, matches));
+  return matches.map((m) =>
+    own.has(m)
+      ? { ...m, stage: "group", group_name: LEAGUE }
+      : { ...m, stage: m.stage === "knockout" ? m.stage : null },
+  );
+}
+
+/** The matches as the planner takes them. `tournament`: whose they are, to plan what comes after a league. */
 export function bracketMatches(
   matches: readonly TournamentMatch[],
+  tournament?: LeagueOf,
 ): BracketMatch[] {
-  return withGroups(matches).map((m) => ({
+  const placed =
+    tournament && !isBracketFormat(tournament.tournament_format)
+      ? inOneGroup(tournament, matches)
+      : withGroups(matches);
+  return placed.map((m) => ({
     id: m.id,
     title: m.title ?? null,
     stage: m.stage === "group" || m.stage === "knockout" ? m.stage : null,
@@ -652,6 +675,8 @@ export type NextRound =
       seeds?: string[];
       /** "Semi-final 2 was deleted", while others of the round are there. */
       again?: string;
+      /** The matches of the league before it that are still to come: only with its first round. */
+      left?: number;
     }
   /** The current round has matches still to finish. */
   | { kind: "waiting"; matchIds: string[] }
@@ -674,7 +699,7 @@ export interface PlanInput {
   knockoutMadeAt?: string | null;
   /** Mixed: groups to create (default 2). */
   groupCount?: number;
-  /** Mixed: teams from each group into the knockout (default {@link usualThrough}). */
+  /** Teams from each group, or from the league, into the knockout (default {@link usualThrough}). */
   qualifiersPerGroup?: number;
 }
 
@@ -932,6 +957,7 @@ function guessOf(
     format === "knockout"
       ? [seeds]
       : [its.filter((m) => m.round !== null), its].flatMap((played) => {
+          if (played.length === 0) return [];
           const groups = groupsOfMatches(played);
           const standings = groupStandings(groups, played);
           const smallest = Math.min(...groups.map((g) => g.teamIds.length));
@@ -973,8 +999,13 @@ function carryOn(input: PlanInput): NextRound | null {
     !input.matches.some(
       (o) => pairOf(o) === pairOf(m) && madeAt(o) < madeAt(m),
     );
+  // A league's own match is only ever the league's (`tableMatches`).
+  const inGroups = input.format === "mixed";
   const byHand = input.matches
-    .filter((m) => m.stage === null || (m.stage === "group" && !isFirst(m)))
+    .filter(
+      (m) =>
+        m.stage === null || (inGroups && m.stage === "group" && !isFirst(m)),
+    )
     .filter((m) => begun && madeAt(m) > begun)
     .sort((a, b) => (madeAt(a) < madeAt(b) ? 1 : -1));
   const next = nextKnockoutRound(entrants, knockout, byHand);
@@ -997,7 +1028,54 @@ export function usualThrough(
   return before > 0 && Number.isInteger(before) ? before : 2;
 }
 
-/** What "Create next round" creates for a knockout or mixed tournament. */
+/** How many can play on after a league, the usual ones first. */
+export const PLAY_ON = [2, 4, 3, 5, 6, 7, 8] as const;
+
+/** What it comes to when so many of a league play on. */
+export function playOnWords(n: number): string {
+  if (n === 2) return "The first two play the final";
+  // The first waits there for one of them.
+  if (n === 3) return "The second and third play for a place in the final";
+  const many = ["four", "five", "six", "seven", "eight"][n - 4] ?? n;
+  return `The first ${many} ${n === 4 ? "play semi-finals" : n === 8 ? "play quarter-finals" : "go on"}`;
+}
+
+/**
+ * What comes after a league: the first of its table, in the order everybody
+ * sees it, play on. Not all of its matches need to be played (`left`).
+ */
+function afterLeague(input: PlanInput, seeds: string[]): NextRound {
+  const its = input.matches.filter((m) => m.stage === "group");
+  if (its.length === 0) {
+    return { kind: "invalid", reason: "Make the league's matches first" };
+  }
+  const most = seeds.length;
+  const through =
+    input.qualifiersPerGroup ?? usualThrough(1, input.knockoutSeeds);
+  if (most > 1 && (through < 2 || through > most)) {
+    const choice = most > 2 ? `2 to ${most}` : "2";
+    return { kind: "invalid", reason: `Choose ${choice} teams` };
+  }
+  const group = { name: LEAGUE, teamIds: seeds };
+  const table = inTableOrder(
+    (groupStandings([group], its, input.table).get(LEAGUE) ?? []).map(
+      (row) => ({
+        ...row,
+        team_id: row.teamId,
+        net_run_rate: Math.round(row.netRunRate * 100) / 100,
+      }),
+    ),
+  );
+  const next = nextKnockoutRound(idsOf([throughFrom(table, through)]));
+  if (next.kind !== "knockout") return next;
+  const made = its.map((m) => ({ team1_id: m.team1Id, team2_id: m.team2Id }));
+  const toCome = its.filter((m) => m.status === "scheduled" || m.status === "live");
+  // Nobody will make one now for a team that is out.
+  const left = toCome.length + missingFixtures(seeds, made).length;
+  return { ...next, left };
+}
+
+/** What "Create next round" creates for a knockout, a mixed tournament, or after a league. */
 export function planNextRound(input: PlanInput): NextRound {
   const groupMatches = input.matches.filter((m) => m.stage === "group");
   const going = carryOn(input);
@@ -1008,12 +1086,7 @@ export function planNextRound(input: PlanInput): NextRound {
   );
   const seeds = input.seeds.filter((t) => !out.has(t));
   if (input.format === "knockout") return going ?? nextKnockoutRound(seeds);
-  if (input.format !== "mixed") {
-    return {
-      kind: "invalid",
-      reason: "Rounds are created for knockout and mixed tournaments only",
-    };
-  }
+  if (input.format !== "mixed") return going ?? afterLeague(input, seeds);
   if (groupMatches.length === 0) {
     const groupCount = input.groupCount ?? 2;
     if (groupCount < 2 || groupCount > MAX_GROUPS) {

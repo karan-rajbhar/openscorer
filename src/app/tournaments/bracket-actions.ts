@@ -30,11 +30,13 @@ import {
   type TournamentMatch,
 } from "~/lib/tournament-scheduler";
 import type { TournamentRulesSource } from "~/app/matches/create/match-setup";
-import { fixtureRulesOf, isTournamentOver } from "./rules";
+import { fixtureRulesOf, isBracketFormat, isTournamentOver } from "./rules";
 
 /**
  * "Create next round" for knockout and mixed tournaments: the groups, the
  * first knockout round (with byes), then each next round from the results.
+ * And after a league, its final or a round before that: the first of its
+ * table play on.
  * Matches are created only between known teams (no "winner of" slots), so
  * the organiser runs this again after each round. Reads: the tournament, its
  * confirmed registrations, its matches and its points table (what the
@@ -72,13 +74,14 @@ export interface NextRoundPreview {
   byes: string[];
   /** Also those that are answered: that can be changed until the next round is made. */
   undecided: UndecidedMatch[];
-  /** Why nothing can be created yet, who won, or what was deleted. */
+  /** Why nothing can be created yet, who won, what was deleted, or what is still to be played. */
   message: string | null;
-  /** Inputs this step needs (mixed tournaments). */
+  /** Inputs this step needs (mixed tournaments; after a league, how many play on). */
   needsGroupCount: boolean;
   needsQualifiers: boolean;
-  /** How many of each group go on, as chosen or as it was before. */
+  /** How many of each group, or of the league, go on, as chosen or as it was before. */
   qualifiersPerGroup: number;
+  /** Those the organisers have not put out: a round can be made of so many. */
   teamCount: number;
 }
 
@@ -194,6 +197,7 @@ async function load({
       .at(-1) ?? null;
   const matches = bracketMatches(
     all.map((m) => ({ ...m, innings: m.innings_summary })) as TournamentMatch[],
+    tournament,
   );
   return {
     data: {
@@ -239,8 +243,11 @@ function nameOf(loaded: Loaded, teamId: string): string {
  */
 function askedIn(loaded: Loaded, match: BracketMatch): string | null {
   // Of the groups' only those that were planned: one made by hand that its
-  // group lacked can be the knockout's.
-  const planned = match.stage === "group" && match.round !== null;
+  // group lacked can be the knockout's. A league's own never are.
+  const planned =
+    match.stage === "group" &&
+    (match.round !== null ||
+      !isBracketFormat(loaded.tournament.tournament_format as string | null));
   if (match.winnerId || planned) return null;
   const matches = loaded.matches.map((m) =>
     m === match ? { ...m, through: undefined } : m,
@@ -281,6 +288,12 @@ function undecidedOf(loaded: Loaded): UndecidedMatch[] {
     );
 }
 
+/** What to know before a round is made ahead of a league's last matches. */
+const toCome = (matches: number): string | null =>
+  matches > 0
+    ? `${matches} ${matches === 1 ? "match is" : "matches are"} still to play, so the table can change.`
+    : null;
+
 function previewOf(
   loaded: Loaded,
   options: NextRoundOptions,
@@ -289,6 +302,7 @@ function previewOf(
   const format = loaded.tournament.tournament_format;
   const groupStage = loaded.matches.some((m) => m.stage === "group");
   const knockout = loaded.matches.some((m) => m.stage === "knockout");
+  const out = loaded.table.filter((t) => t.qualification_status === "eliminated");
   const base: NextRoundPreview = {
     kind: next.kind,
     label: null,
@@ -299,7 +313,7 @@ function previewOf(
     needsGroupCount: format === "mixed" && !groupStage,
     // Not when one of its matches was made by hand, and the others are missing.
     needsQualifiers:
-      format === "mixed" &&
+      format !== "knockout" &&
       groupStage &&
       !knockout &&
       (next.kind !== "knockout" || !!next.seeds),
@@ -309,7 +323,7 @@ function previewOf(
         groupsOfMatches(loaded.matches).length,
         loaded.tournament.knockout_seeds as string[] | null,
       ),
-    teamCount: loaded.seeds.length,
+    teamCount: loaded.seeds.filter((t) => !out.some((o) => o.team_id === t)).length,
   };
   switch (next.kind) {
     case "groups":
@@ -332,7 +346,7 @@ function previewOf(
           away: nameOf(loaded, f.awayTeamId),
         })),
         byes: next.byes.map((t) => nameOf(loaded, t)),
-        message: next.again ?? null,
+        message: next.again ?? toCome(next.left ?? 0),
       };
     case "waiting":
       return {

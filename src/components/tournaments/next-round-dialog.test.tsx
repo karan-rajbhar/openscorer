@@ -359,4 +359,35 @@ describe("NextRoundDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create 1 match" }));
     await waitFor(() => expect(createNextRound).toHaveBeenCalledWith("r1", { groupCount: 2, qualifiersPerGroup: 1 }, expect.any(String)));
   });
+
+  it("asks after a league who plays on, in whole sentences", async () => {
+    Element.prototype.scrollIntoView ??= vi.fn();
+    Element.prototype.hasPointerCapture ??= vi.fn(() => false);
+    const toCome = "3 matches are still to play, so the table can change.";
+    vi.mocked(previewNextRound).mockResolvedValueOnce({
+      data: { ...knockoutPreview, needsQualifiers: true, teamCount: 5, label: "Final", matches: [{ label: "Final", home: "Strikers", away: "Titans" }], message: toCome },
+      error: null,
+    });
+    render(<NextRoundDialog tournamentId="r1" league title="Final or semi-finals" />);
+    fireEvent.click(screen.getByRole("button", { name: "Final or semi-finals" }));
+    expect(await screen.findByText("Strikers vs Titans")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Final or semi-finals" })).toBeInTheDocument();
+    expect(screen.getByText(toCome)).toBeInTheDocument();
+    // Its order is the table's, not the one the teams came in.
+    expect(screen.queryByText(/order teams were confirmed/)).toBeNull();
+    const who = screen.getByLabelText("Who plays on");
+    expect(who).toHaveTextContent("The first two play the final");
+    fireEvent.click(who);
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
+      "The first two play the final",
+      "The second and third play for a place in the final",
+      "The first four play semi-finals",
+      "The first five go on",
+    ]);
+    vi.mocked(previewNextRound).mockResolvedValueOnce({ data: { ...knockoutPreview, needsQualifiers: true, teamCount: 5, qualifiersPerGroup: 4 }, error: null });
+    fireEvent.click(screen.getByRole("option", { name: "The first four play semi-finals" }));
+    expect(await screen.findByText("Warriors vs Thunder")).toBeInTheDocument();
+    expect(previewNextRound).toHaveBeenLastCalledWith("r1", { groupCount: 2, qualifiersPerGroup: 4 });
+    expect(screen.getByLabelText("Who plays on")).toHaveTextContent("The first four play semi-finals");
+  });
 });

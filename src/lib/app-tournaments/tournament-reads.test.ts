@@ -177,6 +177,83 @@ describe("a league with a final", () => {
     expect(await named("Final: Tigers and Lions")).toBe("Final: Tigers and Lions");
   });
 
+  /** Everyone against everyone: who came first wins. */
+  async function played(teams: string[]) {
+    cup("league", teams);
+    expect((await generateTournamentFixtures(CUP)).error).toBeUndefined();
+    for (const m of await ds().query("matches", [])) {
+      const [home, away] = [String(m.team1_id), String(m.team2_id)].sort();
+      await ds().update("matches", String(m.id), won(home!, away!));
+    }
+    await recalculateTournamentStandings(ds(), CUP);
+  }
+  const pairsOf = (round: ReturnType<typeof nextRoundOf>) => (round?.kind === "knockout" ? round.fixtures.map((f) => `Team ${f.homeTeamId} v Team ${f.awayTeamId}`) : round?.kind);
+  const site = async (qualifiersPerGroup?: number) => (await previewNextRound(CUP, { qualifiersPerGroup })).data!;
+  const sitePairs = async (n?: number) => (await site(n)).matches.map((m) => `${m.home} v ${m.away}`);
+  const knockout = async () => (await ds().query("matches", [])).filter((m) => m.stage === "knockout").sort((a, b) => String(a.title).localeCompare(String(b.title)));
+
+  it("goes on with the first two or the first four of the table that everybody sees", async () => {
+    await played(["t1", "t2", "t3", "t4", "t5"]);
+    expect(pairsOf(nextRoundOf(await open()))).toEqual(["Team t1 v Team t2"]);
+    expect(await sitePairs()).toEqual(["Team t1 v Team t2"]);
+    expect(await site()).toMatchObject({ label: "Final", message: null, needsQualifiers: true });
+    expect(await sitePairs(4)).toEqual(["Team t1 v Team t4", "Team t2 v Team t3"]);
+    expect(await site(3)).toMatchObject({ matches: [{ home: "Team t2", away: "Team t3" }], byes: ["Team t1"] });
+    // What the organisers set in the table is so in both.
+    await overridePointsTableEntry(CUP, "t2", 0, "Went home", "eliminated");
+    expect(pairsOf(nextRoundOf(await open()))).toEqual(["Team t1 v Team t3"]);
+    // Four of the five can still play on.
+    expect(await site()).toMatchObject({ matches: [{ home: "Team t1", away: "Team t3" }], teamCount: 4 });
+  });
+
+  it("is played to its end: semi-finals, one that nobody won, one deleted, the final and the cup", async () => {
+    await played(["t1", "t2", "t3", "t4", "t5"]);
+    const table = (await open()).table;
+    expect((await createNextRound(CUP, { qualifiersPerGroup: 4 }, "2026-08-01T10:00:00.000Z")).data).toEqual({ count: 2, label: "Semi-final" });
+    expect(await ds().getById("tournaments", CUP)).toMatchObject({ knockout_seeds: ["t1", "t2", "t3", "t4"] });
+    const [first, second] = await knockout();
+    expect([first!.title, second!.title]).toEqual(["Semi-final 1: Team t1 vs Team t4", "Semi-final 2: Team t2 vs Team t3"]);
+    expect(await site()).toMatchObject({ kind: "waiting", needsQualifiers: false });
+
+    await ds().delete("matches", String(second!.id));
+    expect(todosOf(await open()).map((t) => t.note)).toContain("Semi-final 2 was deleted");
+    expect((await createNextRound(CUP, {}, "2026-08-01T10:00:00.000Z")).data).toEqual({ count: 1, label: "Semi-final" });
+
+    await ds().update("matches", String(first!.id), won("t4", "t1"));
+    const again = (await knockout()).find((m) => m.id !== first!.id)!;
+    await ds().update("matches", String(again.id), { status: "abandoned", result_type: "abandoned", winning_team_id: null });
+    expect(todosOf(await open()).map((t) => t.title)).toContain("Who goes through?");
+    expect(await putThrough(CUP, String(again.id), ["t3"])).toEqual({ error: null });
+    expect((await createNextRound(CUP, {}, "2026-08-02T10:00:00.000Z")).data).toEqual({ count: 1, label: "Final" });
+
+    const final = (await knockout())[0]!;
+    expect(final).toMatchObject({ title: "Final: Team t3 vs Team t4", round: 2 });
+    await ds().update("matches", String(final.id), won("t4", "t3"));
+    await recalculateTournamentStandings(ds(), CUP);
+    const over = await open();
+    expect(winnerOf(over)).toEqual({ teamIds: ["t4"], words: "Winners" });
+    expect(todosOf(over).map((t) => [t.key, t.note])).toEqual([["close", "The final is over"]]);
+    // It stands as the league left it.
+    const figures = (rows: typeof table) => rows.map((r) => [r.team_id, r.matches_played, r.points, r.net_run_rate]);
+    expect(figures(over.table)).toEqual(figures(table));
+  });
+
+  it("is made early when its organiser says so, and stays as it was made", async () => {
+    await played(["t1", "t2", "t3"]);
+    const last = String((await between("t2", "t3"))[0]!.id);
+    await ds().update("matches", last, { status: "scheduled", result_type: null, winning_team_id: null, innings_summary: [] });
+    expect(await site()).toMatchObject({ message: "1 match is still to play, so the table can change.", matches: [{ home: "Team t1", away: "Team t2" }] });
+    expect(todosOf(await open())).toEqual([]);
+    expect((await createNextRound(CUP)).data).toEqual({ count: 1, label: "Final" });
+    await ds().update("matches", last, won("t3", "t2", 90));
+    expect(await site()).toMatchObject({ kind: "waiting", message: "1 match of the current round still to finish." });
+    // The final is deleted: then the table as it is now tells.
+    await ds().delete("matches", String((await knockout())[0]!.id));
+    await recalculateTournamentStandings(ds(), CUP);
+    expect(await sitePairs()).toEqual(["Team t1 v Team t3"]);
+    expect(pairsOf(nextRoundOf(await open()))).toEqual(["Team t1 v Team t3"]);
+  });
+
   it("still has all its matches made after a final that was made early", async () => {
     cup("league", ["t1", "t2", "t3"]);
     await ds().insert("matches", [{ ...FINAL, status: "scheduled" }]);

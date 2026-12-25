@@ -114,12 +114,35 @@ describe("bracket actions", () => {
     expect((await createNextRound(KNOCKOUT)).error).toBe("You must be logged in");
   });
 
-  it("explains why a league gets no rounds", async () => {
-    const league = await previewNextRound("850e8400-e29b-41d4-a716-446655440001", {});
+  it("offers a league its final, and says that its table can still change", async () => {
+    const LEAGUE = "850e8400-e29b-41d4-a716-446655440001";
+    const league = await previewNextRound(LEAGUE, {});
     expect(league.error).toBe("Only tournament organisers can create rounds");
     state.userId = "550e8400-e29b-41d4-a716-446655440001";
-    const res = await previewNextRound("850e8400-e29b-41d4-a716-446655440001");
-    expect(res.data).toMatchObject({ kind: "invalid" });
+    const res = await previewNextRound(LEAGUE);
+    expect(res.data).toMatchObject({
+      kind: "knockout",
+      label: "Final",
+      matches: [{ label: "Final" }],
+      needsGroupCount: false,
+      needsQualifiers: true,
+      qualifiersPerGroup: 2,
+      // Of its four teams one is out.
+      teamCount: 3,
+      // One is live, one is scheduled, and two of the three have no match yet.
+      message: "3 matches are still to play, so the table can change.",
+    });
+    expect((await previewNextRound(LEAGUE, { qualifiersPerGroup: 5 })).data).toMatchObject({
+      kind: "invalid",
+      needsQualifiers: true,
+      message: "Choose 2 to 3 teams",
+    });
+    for (const m of (await ds.query("matches", [{ field: "tournament_id", op: "==", value: LEAGUE }]))) await ds.delete("matches", m.id);
+    expect((await previewNextRound(LEAGUE)).data).toMatchObject({
+      kind: "invalid",
+      needsQualifiers: false,
+      message: "Make the league's matches first",
+    });
   });
 });
 

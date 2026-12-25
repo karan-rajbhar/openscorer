@@ -129,4 +129,63 @@ describe("a league's final on the site", () => {
     // Nor is the table worked out again for what it leaves out.
     expect(table.mock.calls.filter(([from]) => from === "tournament_standings")).toHaveLength(1);
   });
+
+  const toPlay = { status: "scheduled", result_type: null, winning_team_id: null, actual_end_time: null };
+  const isOver = () => screen.queryByText(/^The league is over\./);
+
+  it("can be made before the last match, which it says", async () => {
+    await league([...LEAGUE.slice(0, 2), { ...LEAGUE[2]!, ...toPlay }]);
+    await open("fixtures", null);
+    expect(screen.queryByRole("button", { name: "Final or semi-finals" })).toBeNull();
+    await open("fixtures");
+    expect(isOver()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Final or semi-finals" }));
+    expect(await screen.findByText("1 match is still to play, so the table can change.")).toBeInTheDocument();
+    // A league without a match has the others to make first.
+    await league([]);
+    await open("fixtures");
+    expect(screen.queryByRole("button", { name: "Final or semi-finals" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Generate fixtures" })).toBeInTheDocument();
+  });
+
+  it("is asked for after the last match, played and won, and the table stays as it ended", async () => {
+    await league(LEAGUE);
+    await open("standings", null);
+    expect(isOver()).toBeNull();
+    await open();
+    expect(isOver()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Final or semi-finals" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("Harbour Kites vs Mill Owls")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create 1 match" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Final: 1 match created"));
+    const final = ds().all("matches").find((m) => m.stage === "knockout")!;
+    expect(final).toMatchObject({ title: "Final: Harbour Kites vs Mill Owls", team1_id: "kites", team2_id: "owls" });
+
+    await open("fixtures");
+    expect(isOver()).toBeNull();
+    expect(screen.getByRole("button", { name: "Create next round" })).toBeInTheDocument();
+    await open("standings", null);
+    expect(screen.queryByText("Winners")).toBeNull();
+
+    await ds().update("matches", String(final.id), { status: "completed", result_type: "win", winning_team_id: "owls", actual_end_time: new Date().toISOString() });
+    await recalculateTournamentStandings(ds(), ID);
+    await open("standings", null);
+    expect(screen.getByRole("link", { name: /Mill Owls\s*Winners/ })).toHaveAttribute("href", `/teams/owls?tournamentId=${ID}`);
+    expect(table()).toEqual(["Harbour Kites 2 4", "Mill Owls 2 2", "Red Foxes 2 0"]);
+  });
+
+  it("is not wanted where the table decides: the tournament is closed", async () => {
+    // Its last day has passed too: one thing is asked, not two.
+    await league(LEAGUE, { end_date: "2026-07-05" });
+    await open();
+    expect(isOver()).toBeInTheDocument();
+    expect(screen.queryByText(/has passed/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close the tournament" }));
+    await waitFor(() => expect(ds().all("tournaments")[0]).toMatchObject({ status: "completed" }));
+    await open();
+    expect(isOver()).toBeNull();
+    await open("fixtures");
+    expect(screen.queryByRole("button", { name: "Final or semi-finals" })).toBeNull();
+  });
 });

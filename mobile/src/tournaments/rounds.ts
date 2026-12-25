@@ -19,11 +19,11 @@ export function byStage(matches: CupMatch[]): { stage: string | null; matches: C
   return [...stages].map(([stage, listed]) => ({ stage, matches: listed }));
 }
 
-/** Null in a league: it has no rounds. */
+/** What comes after a league too: its final, or a round before that. Null until it has a match. */
 export function nextRoundOf({ tournament, entries, matches, table }: TournamentPage): NextRound | null {
-  if (!isBracketFormat(tournament.tournament_format)) return null;
+  if (!isBracketFormat(tournament.tournament_format) && !matches.length) return null;
   const seeds = entries.filter((e) => e.status === "confirmed").map((e) => e.team_id);
-  return planNextRound({ format: tournament.tournament_format, seeds, matches: bracketMatches(matches), table, knockoutSeeds: tournament.knockout_seeds, knockoutMadeAt: tournament.knockout_made_at });
+  return planNextRound({ format: tournament.tournament_format, seeds, matches: bracketMatches(matches, tournament), table, knockoutSeeds: tournament.knockout_seeds, knockoutMadeAt: tournament.knockout_made_at });
 }
 
 /** Every pair of teams without a match of the league yet, as the server will make them: how many, over how many rounds. */

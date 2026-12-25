@@ -70,9 +70,12 @@ import { PointsTable } from "~/components/ds/standings";
 import { matchGroupsOf } from "~/lib/match-groups";
 import { hasMissedResult } from "~/lib/table-check";
 import {
+  bracketMatches,
   finalByHand,
+  planNextRound,
   remainingMatchesByTeam,
   tableMatches,
+  type TournamentMatch,
 } from "~/lib/tournament-scheduler";
 import { inTableOrder, POINTS_RULE_NOTE } from "~/lib/tournament-standings";
 import {
@@ -312,6 +315,33 @@ export default async function TournamentLayout({
           tableMatches(tournament, typedMatches),
           over ? Infinity : meetingsOf(tournament.tournament_format),
         );
+
+  // A league can go on with a final: then its winner is not simply the first
+  // of the table, which stays as the league left it.
+  const league = !isBracketFormat(tournament.tournament_format);
+  const afterLeague =
+    league && typedMatches.length > 0
+      ? planNextRound({
+          format: tournament.tournament_format,
+          seeds: confirmedRegistrations.map((r) => r.team_id),
+          matches: bracketMatches(
+            typedMatches as unknown as TournamentMatch[],
+            tournament,
+          ),
+          table: standingRows ?? [],
+          knockoutSeeds: tournament.knockout_seeds,
+          knockoutMadeAt: tournament.knockout_made_at,
+        })
+      : null;
+  const winners =
+    afterLeague?.kind === "complete" ? afterLeague.championIds : [];
+  // Of two teams nobody can tell which match is the last.
+  const leagueOver =
+    isTournamentAdmin &&
+    !over &&
+    confirmedRegistrations.length > 2 &&
+    afterLeague?.kind === "knockout" &&
+    afterLeague.left === 0;
   const teamsForCalculator = (standings ?? []).map((s) => {
     const teamObj = s.team as { name: string } | null;
     return {
@@ -381,6 +411,19 @@ export default async function TournamentLayout({
         Schedule match
       </Link>
     </Button>
+  );
+  const nextRound = (
+    <NextRoundDialog
+      tournamentId={tournament.id}
+      league={league}
+      title={
+        league && !typedMatches.some((m) => m.stage === "knockout")
+          ? "Final or semi-finals"
+          : undefined
+      }
+      startDate={tournament.start_date}
+      latestScheduledAt={typedMatches.at(-1)?.scheduled_at}
+    />
   );
   const sponsors = isTournamentAdmin && (
     <SponsorLogosDialog scope="tournament" scopeId={tournament.id} />
@@ -628,15 +671,53 @@ export default async function TournamentLayout({
 
         {/* Under the tabs, not over them: in the header it pushed them off
             a small phone's first screen. */}
-        {isTournamentAdmin && ended && (
+        {leagueOver ? (
           <TournamentEndedNotice
             tournamentId={tournament.id}
-            endDate={shortDate(tournament.end_date)}
-          />
+            words="The league is over. The first of the table can play a final or semi-finals. Or the table decides: then close the tournament."
+            label="Close the tournament"
+          >
+            {nextRound}
+          </TournamentEndedNotice>
+        ) : (
+          isTournamentAdmin &&
+          ended && (
+            <TournamentEndedNotice
+              tournamentId={tournament.id}
+              words={`Its end date, ${shortDate(tournament.end_date)}, has passed. Mark it completed to close it, or change its dates in Manage.`}
+              label="Mark completed"
+            />
+          )
         )}
 
         {/* TAB 1: POINTS TABLE */}
         <TabsContent value="standings" className="mt-4 space-y-4 sm:mt-6">
+          {winners.length > 0 && (
+            <ListCard>
+              {winners.map((teamId) => {
+                const team = standingTeams.get(teamId);
+                return (
+                  <ListRow
+                    key={teamId}
+                    href={`/teams/${teamId}?tournamentId=${tournament.id}`}
+                    leading={
+                      <TeamCrest
+                        name={team?.name ?? "Team"}
+                        shortName={team?.short_name}
+                        logoUrl={team?.logo_url}
+                        size="sm"
+                      />
+                    }
+                    title={team?.name ?? "Team"}
+                    subtitle={winners.length > 1 ? "Joint winners" : "Winners"}
+                    trailing={
+                      <Trophy className="h-5 w-5 text-link" aria-hidden="true" />
+                    }
+                  />
+                );
+              })}
+            </ListCard>
+          )}
           {/* Nothing to work out or share before the first result. */}
           {teamsForCalculator.some((t) => t.matchesPlayed > 0) && (
             <div className="flex flex-wrap items-center justify-end gap-2">
@@ -747,35 +828,24 @@ export default async function TournamentLayout({
             <div
               className={cn(
                 "flex flex-wrap items-center justify-end gap-2",
-                typedMatches.length > 0 &&
-                  !isBracketFormat(tournament.tournament_format) &&
-                  "md:hidden",
+                leagueOver && "md:hidden",
               )}
             >
-              {typedMatches.length === 0 &&
-                !isBracketFormat(tournament.tournament_format) && (
+              {typedMatches.length === 0 && league && (
                 <GenerateFixturesButton
                   tournamentId={tournament.id}
                   startDate={tournament.start_date}
                 />
               )}
-              {isBracketFormat(tournament.tournament_format) && (
-                <NextRoundDialog
-                  tournamentId={tournament.id}
-                  startDate={tournament.start_date}
-                  latestScheduledAt={typedMatches.at(-1)?.scheduled_at}
-                />
-              )}
+              {/* Where the league is over, the notice above has it. */}
+              {(!league || typedMatches.length > 0) && !leagueOver && nextRound}
               <Button
                 asChild
                 size="sm"
                 // One main action: all the fixtures at once, while there are
                 // none and the format has them.
                 variant={
-                  typedMatches.length === 0 &&
-                  !isBracketFormat(tournament.tournament_format)
-                    ? "outline"
-                    : "default"
+                  typedMatches.length === 0 && league ? "outline" : "default"
                 }
                 className="gap-1.5 md:hidden"
               >
