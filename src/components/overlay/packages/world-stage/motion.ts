@@ -19,4 +19,4 @@ const close: ElementMotion = {
   },
 };
 
-export const motion: Partial<Record<OverlayElementId, ElementMotion>> = { scoreBug: close };
+export const motion: Partial<Record<OverlayElementId, ElementMotion>> = { scoreBug: close, sting: close };

@@ -49,10 +49,21 @@ const OWN = {
   blaze1: "#e0269b",
   blaze2: "#6a26e0",
   side: "#ffb08a 0%, #ff5f6d 12%, #d3127f 40%, #5a1fd6 75%, #160f66 100%",
+  /** The petals of a four. */
+  four: "#e2f7ff 0%, #9fdcff 18%, #3fb0f8 46%, #2b69ee 78%, #5446e6 100%",
+  fourShade: "#8ccdf6 0%, #3f9fe6 18%, #1167cd 46%, #0c33a4 78%, #21178f 100%",
 };
 
-/** What a wicket turns the enamel into, whoever chose the colours. */
-export const WICKET = { vivid1: "#8f0a3c", vivid2: "#e0213f", onVivid: "#ffffff", fold3: "#ffb0a8", fold4: "#3a0424" };
+/** What a wicket turns the enamel and the petals into, whoever chose the colours. */
+export const WICKET = {
+  vivid1: "#8f0a3c",
+  vivid2: "#e0213f",
+  onVivid: "#ffffff",
+  fold3: "#ffb0a8",
+  fold4: "#3a0424",
+  lit: "#ff9a86 0%, #ff5566 20%, #ea1f63 50%, #a01a86 78%, #4a34d0 100%",
+  shade: "#f0524f 0%, #c9133f 20%, #930c4e 50%, #4c0f6e 78%, #1a1478 100%",
+};
 
 /** For a match whose sides chose no colours. */
 const SIDES: readonly [SideColours, SideColours] = [
@@ -115,6 +126,7 @@ function fromTwo(primary: string, accent: string): typeof OWN {
   const run = (light: readonly number[]) =>
     // Petals of the accent, then of the primary: between two far hues there is only mud.
     [[accent, 0, 0], [accent, 22, 1], [accent, 62, 2], [primary, 62, 3], [primary, 100, 4]].map(([hex, at, i]) => `${seen(hex as string, light[i as number]!)} ${at}%`).join(", ");
+  const [lit, shade] = [run([0.66, 0.3, 0.06, 0.12, 0.42]), run([0.1, -0.2, -0.5, -0.4, -0.05])];
   return {
     ink,
     ink2: dark(0.33, 0.07),
@@ -134,8 +146,10 @@ function fromTwo(primary: string, accent: string): typeof OWN {
     onVivid,
     fold3: inLight(accent, 0.6),
     fold4: inLight(accent, -0.8),
-    lit: run([0.66, 0.3, 0.06, 0.12, 0.42]),
-    shade: run([0.1, -0.2, -0.5, -0.4, -0.05]),
+    lit,
+    shade,
+    four: lit,
+    fourShade: shade,
     night1: dark(0.34, 0.15),
     night2: dark(0.22, 0.1),
     night3: dark(0.12, 0.05),
