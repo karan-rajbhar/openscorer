@@ -159,7 +159,7 @@ export const PRIVACY: LegalText = {
           "Sign out on every phone and computer at once: in Settings in the app, under More on the site.",
           "Block somebody: tap the three dots on their page. They can no longer add you to a team, a club or an auction or make you a scorer, and what they ask does not reach you. Your lists and searches leave out them and what they made, but not your own matches. Only whoever scores a match can still put you in it, so that the game goes on. The list is under [People you blocked](/blocked).",
           "Report what should not be here: tap the three dots on its page.",
-          "Leave a club: on its page. To leave a team, ask who runs it, or write to us.",
+          "Leave a team or a club: on its page.",
           `Get a copy of what we have about you, or have something put right: write to ${MAIL}.`,
           "Leave for good: [delete your account](/account/delete).",
         ],

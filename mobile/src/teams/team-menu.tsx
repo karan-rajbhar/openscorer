@@ -8,6 +8,7 @@ import { Button } from "@/ui/button";
 import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
 import { setTeamClub } from "~/app/clubs/club-teams";
+import { removePlayerFromTeam } from "~/app/teams/actions";
 import { useAuth } from "~/lib/auth";
 import { useUserManagedClubsQuery } from "~/lib/hooks/useMatchQueries";
 import { reportTitle } from "~/lib/reports/words";
@@ -20,8 +21,9 @@ function useMyClubs(on = true) {
   return useUserManagedClubsQuery(on ? user?.id : null).data ?? [];
 }
 
-/** What "⋯" holds: for who runs the team, and for everybody. */
+/** What "⋯" holds: for who runs the team, for everybody, and the way out. */
 export function TeamMenu({ d: { team, squad }, viewer, onView, onClose }: ViewProps) {
+  const uid = useAuth().user?.id;
   const clubs = useMyClubs(viewer.manages);
   const then = (next: () => unknown) => () => { onClose(); void next(); };
   // An iPhone's share sheet stands on this one, and would go with it: this one closes after.
@@ -44,6 +46,7 @@ export function TeamMenu({ d: { team, squad }, viewer, onView, onClose }: ViewPr
         {squad.length ? row(ImageIcon, "Squad as a picture", () => onView({ at: "picture" }), "For your group") : null}
         {CALENDAR_FOLLOWS ? row(CalendarPlus, "Add to my calendar", then(() => addToCalendar("team", team.id)), "Its matches, kept up to date") : null}
         {row(Flag, reportTitle("team"), () => onView({ at: "report" }))}
+        {squad.some((p) => p.user_id === uid) ? <Row icon={LogOut} danger title="Leave the team" onPress={() => onView({ at: "leave" })} /> : null}
       </List>
     </>
   );
@@ -74,6 +77,18 @@ export function LeaveClub({ d: { team }, onClose }: ViewProps) {
     <>
       <Button testID="leave-club" wide look="danger" label="Take it out" busy={busy} onPress={() => void act(() => setTeamClub(team.id, null), `${team.name} is in no club now`).then((done) => done && onClose())} />
       <Button wide look="ghost" label="Keep it there" onPress={onClose} />
+    </>
+  );
+}
+
+/** Oneself, out of the squad. */
+export function LeaveTeam({ d: { team }, onClose }: ViewProps) {
+  const uid = useAuth().user?.id ?? "";
+  const { act, busy } = useAct();
+  return (
+    <>
+      <Button testID="leave-team" wide look="danger" label="Leave the team" busy={busy} onPress={() => void act(() => removePlayerFromTeam(team.id, uid), `You left ${team.name}`).then((left) => left && onClose())} />
+      <Button wide look="ghost" label="Stay" onPress={onClose} />
     </>
   );
 }

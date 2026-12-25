@@ -1,11 +1,14 @@
 import "server-only";
-import { canManageTeam } from "~/lib/firebase/permissions";
+import { isClubAdminOf } from "~/lib/firebase/permissions";
 import { createServerClient } from "~/lib/firebase/server";
+import { leadsTeam, mayDeleteTeam } from "~/lib/firebase/who-may";
 import { squadClaims, type PlayerClaim } from "~/lib/squad-claims";
 
 export interface TeamViewerInfo {
   /** Its creator, captain, vice-captain, or an admin of its club. */
   manages: boolean;
+  /** Made it or runs its club (`mayDeleteTeam`): out of its squad too. */
+  owns?: boolean;
   /** Squad players without an account, for those who manage the team. */
   claims: Record<string, PlayerClaim>;
 }
@@ -23,16 +26,29 @@ export async function getTeamViewer(teamId: string): Promise<TeamViewerInfo> {
   const {
     data: { user },
   } = await db.auth.getUser();
-  if (!user || !(await canManageTeam(db, teamId, user.id))) return VISITOR;
+  if (!user) return VISITOR;
+  const { data: team } = await db
+    .from("teams")
+    .select("created_by, captain_id, vice_captain_id, club_id")
+    .eq("id", teamId)
+    .maybeSingle();
+  const owns = await mayDeleteTeam(team, user.id, (clubId) =>
+    isClubAdminOf(db, clubId, user.id),
+  );
+  if (!owns && !leadsTeam(team, user.id)) return VISITOR;
   const { data: squad } = await db
     .from("team_players")
     .select("user_id")
     .eq("team_id", teamId);
   const ids = [...new Set((squad ?? []).map((p) => p.user_id).filter(Boolean))];
-  if (!ids.length) return { manages: true, claims: {} };
+  if (!ids.length) return { manages: true, owns, claims: {} };
   const [{ data: profiles }, { data: privates }] = await Promise.all([
     db.from("users").select("id, is_placeholder").in("id", ids),
     db.from("users_private").select("id, email").in("id", ids),
   ]);
-  return { manages: true, claims: squadClaims(profiles ?? [], privates ?? []) };
+  return {
+    manages: true,
+    owns,
+    claims: squadClaims(profiles ?? [], privates ?? []),
+  };
 }

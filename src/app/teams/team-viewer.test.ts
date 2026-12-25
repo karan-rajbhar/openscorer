@@ -2,6 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 const state: { client: unknown } = { client: null };
 vi.mock("~/lib/firebase/server", () => ({
   createServerClient: async () => state.client,
@@ -10,6 +12,7 @@ vi.mock("~/lib/firebase/server", () => ({
 import type { AppUser } from "~/lib/firebase/auth-types";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { serverClientFor } from "~/lib/firebase/server-client";
+import { removePlayerFromTeam } from "./actions";
 import { getTeamViewer } from "./team-viewer";
 
 let ds: MemoryDataSource;
@@ -50,6 +53,19 @@ describe("who may manage a team, for the phone apps", () => {
       look(who);
       expect((await getTeamViewer("first")).manages).toBe(manages);
     }
+  });
+
+  it("tells a captain from who made it or runs its club: they run it out of its squad too", async () => {
+    for (const [who, owns] of [["maker", true], ["sec", true], ["cap", false], ["new", undefined]] as const) {
+      look(who);
+      expect((await getTeamViewer("first")).owns).toBe(owns);
+    }
+    // A captain who leaves the squad runs the team no more.
+    look("cap");
+    expect(await removePlayerFromTeam("first", "cap")).toEqual({ success: true });
+    expect(await getTeamViewer("first")).toEqual({ manages: false, claims: {} });
+    look("maker");
+    expect((await getTeamViewer("first")).manages).toBe(true);
   });
 
   it("tells them who has no account yet, never an email in full", async () => {
