@@ -4,12 +4,15 @@ import { allowanceRefusal } from "~/lib/allowance";
 import { withoutContact } from "~/lib/auction/names";
 import { BLOCKED_MESSAGE, limitMessage } from "~/lib/firebase/rpc/allowance";
 import type { Doc } from "~/lib/firebase/datasource";
+import { derivedFieldsDataSource } from "~/lib/firebase/derived-fields";
 import type { ServerClient } from "~/lib/firebase/server-client";
 import { matchesSearch, searchKey } from "~/lib/firebase/derive.mjs";
 import { sortRows } from "~/lib/firebase/filters";
 import { prefixSearch } from "~/lib/firebase/search";
 import { keysetPage, PAGE_SIZE, parseCursor } from "~/lib/keyset";
+import { searchPlayers } from "~/lib/firebase/search-players";
 import { createServerClient } from "~/lib/firebase/server";
+import { serverDataSource } from "~/lib/firebase/server-ds";
 import { canManageTeam, isClubAdminOf } from "~/lib/firebase/permissions";
 import {
   notifySquadChanged,
@@ -17,7 +20,9 @@ import {
 } from "~/lib/firebase/live-sync";
 import { ensureUserProfile } from "~/lib/firebase/user-profile";
 import { isHere } from "~/lib/former-player";
+import { similarNamePlayer } from "~/lib/player-search";
 import {
+  createTeamPlayers,
   PLACEHOLDER_IN_OTHER_TEAMS,
   PLACEHOLDER_OF_OTHER_TEAM,
 } from "~/lib/firebase/rpc/profiles";
@@ -775,6 +780,66 @@ export async function createPlayerQuick(
     return {
       data: null,
       error: err instanceof Error ? err.message : "Failed to create player",
+    };
+  }
+}
+
+/**
+ * Adds several people who are not on OpenScorer to a team, from a pasted
+ * list of names (`createTeamPlayers`). Each is looked up the way every "add
+ * a player" box looks: a name that is or sounds like someone found is held
+ * back, for who pasted the list to decide singly. `requestId`: the same
+ * list sent again, as no answer came, makes nobody twice.
+ */
+export async function createPlayersQuick(
+  teamId: string,
+  names: string[],
+  requestId: string,
+): Promise<{
+  data: Awaited<ReturnType<typeof createTeamPlayers>> | null;
+  error: string | null;
+}> {
+  try {
+    const db = await createServerClient();
+    const {
+      data: { user },
+    } = await db.auth.getUser();
+    if (!user) {
+      return { data: null, error: "You must be logged in to add players" };
+    }
+    await ensureUserProfile(db, user);
+    const data = await createTeamPlayers(
+      derivedFieldsDataSource(serverDataSource()),
+      user.id,
+      teamId,
+      names,
+      requestId,
+      async (name, clubId) => {
+        const found = await searchPlayers(db, name, { clubId });
+        // Could not look is never "nobody of that name".
+        if (!found.data) {
+          throw new Error("Could not check the names. Try again");
+        }
+        return similarNamePlayer(name, found.data.players);
+      },
+      async (count) => {
+        const refusal = await allowanceRefusal(db, "player", count);
+        if (refusal) throw new Error(refusal);
+      },
+    );
+    if (data.added.length > 0) {
+      revalidatePath(`/teams/${teamId}`);
+      await notifySquadChanged(db, { teamId });
+    }
+    return { data, error: null };
+  } catch (err) {
+    console.error("Error adding a list of players:", err);
+    return {
+      data: null,
+      error:
+        err instanceof Error
+          ? addPlayerError(err.message)
+          : "Failed to add players",
     };
   }
 }

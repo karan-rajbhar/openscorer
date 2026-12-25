@@ -56,6 +56,7 @@ import {
   loadSetup,
   looksLikeOutsideOpponent,
   mayPlayForClub,
+  onlyTeamOf,
   saveSetup,
   setupAfter,
   setupBlocker,
@@ -84,9 +85,6 @@ interface ClubOption {
   name: string;
   owner_id?: string | null;
 }
-
-/** A full side: below this the form offers to add players inline. */
-const FULL_SQUAD = 11;
 
 /** `before`: the match this one goes by ("Play again"), if any. */
 function MatchSetupForm({
@@ -289,11 +287,23 @@ function MatchSetupForm({
       isTournamentOrganizer,
     ],
   );
+  const [again, setAgain] = useState(before);
+  // Nothing remembered, chosen or made here yet (an opponent made here is one
+  // more team they run): the one team somebody runs is theirs.
+  const only =
+    !again &&
+    !stored.lastTeam1Id &&
+    !team1Id &&
+    !team2Id &&
+    createdTeams.length === 0 &&
+    // Known by now whether they organise it.
+    (!tournamentId || selectedTournament) &&
+    onlyTeamOf({ teams, userId, clubAdminIds, clubId, isTournamentOrganizer });
+  if (only) setTeam1Id(only);
   const eligible1 = new Set(groups.team1.flatMap((g) => g.teams.map((t) => t.id)));
   const eligible2 = new Set(groups.team2.flatMap((g) => g.teams.map((t) => t.id)));
   // The match before: both its teams, once it is known which may be chosen,
   // and its club only for someone who may put a match in it.
-  const [again, setAgain] = useState(before);
   const also = useAlsoScoring(userId, before?.id);
   if (again && wizardData && !wizardData.error && !scopeLoading) {
     const sides = sidesAfter(again, eligible1, eligible2);
@@ -644,7 +654,7 @@ function MatchSetupForm({
                     onCreate={mayCreateTeam ? createTeam : undefined}
                     emptyMessage="You can host matches for teams you created, captain, play for or manage. Create one to continue."
                   />
-                  {team1 && (team1.player_count ?? 0) < FULL_SQUAD && (
+                  {team1 && (
                     <QuickPlayers
                       key={team1.id}
                       teamId={team1.id}
@@ -679,7 +689,7 @@ function MatchSetupForm({
                     emptyMessage={opponentEmpty}
                     hint={opponentHint}
                   />
-                  {team2 && (team2.player_count ?? 0) < FULL_SQUAD && (
+                  {team2 && (
                     <QuickPlayers
                       key={team2.id}
                       teamId={team2.id}

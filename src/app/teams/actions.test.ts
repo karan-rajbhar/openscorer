@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
+import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { createTeamQuick } from "./actions";
 
 // Mock the server data client
@@ -20,8 +21,19 @@ vi.mock("~/lib/firebase/server", () => ({
 }));
 
 // Daily limits have tests of their own (rpc/allowance.test.ts).
-const allowance = vi.fn(async (): Promise<string | null> => null);
-vi.mock("~/lib/allowance", () => ({ allowanceRefusal: () => allowance() }));
+const allowance = vi.fn<(...of: unknown[]) => Promise<string | null>>(async () => null);
+vi.mock("~/lib/allowance", () => ({
+  allowanceRefusal: (_db: unknown, ...of: unknown[]) => allowance(...of),
+}));
+/** For what works on the documents themselves. */
+let documents = new MemoryDataSource();
+vi.mock("~/lib/firebase/server-ds", () => ({
+  serverDataSource: () => documents,
+}));
+const searchPlayers = vi.fn();
+vi.mock("~/lib/firebase/search-players", () => ({
+  searchPlayers: (_db: unknown, ...of: unknown[]) => searchPlayers(...of),
+}));
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }));
@@ -316,6 +328,73 @@ describe("addExistingPlayersQuick (a squad ticked off a list in one go)", () => 
     expect(res.error).toBe(
       "Only team captains, club admins or this match's scorers can add players",
     );
+  });
+});
+
+describe("createPlayersQuick (a squad from a pasted list of names)", () => {
+  const REQUEST = "1766000000000_ab12cd3";
+  const nobody = { data: { players: [], more: false }, error: null };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    searchPlayers.mockResolvedValue(nobody);
+    mockRpc.mockResolvedValue({ data: null, error: null });
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: "captain", email: "c@test.com" } },
+      error: null,
+    });
+    documents = new MemoryDataSource({
+      teams: [{ id: "t1", created_by: "captain", club_id: "c1", roster: [] }],
+      users: [],
+      team_players: [],
+    });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  it("adds them in one request, and holds back who may be somebody on OpenScorer", async () => {
+    const { createPlayersQuick } = await import("./actions");
+    const { notifySquadChanged } = await import("~/lib/firebase/live-sync");
+    const { revalidatePath } = await import("next/cache");
+    searchPlayers.mockImplementation(async (name: string) =>
+      name === "Ravi Kumar"
+        ? { data: { players: [{ id: "u2", name: "Ravi Kumar" }], more: false }, error: null }
+        : nobody,
+    );
+    const { data, error } = await createPlayersQuick(
+      "t1",
+      ["Imran Qureshi", "Ravi Kumar", "Sandeep Patil"],
+      REQUEST,
+    );
+    expect(error).toBeNull();
+    expect(data?.added.map((p) => p.full_name)).toEqual(["Imran Qureshi", "Sandeep Patil"]);
+    expect(data?.held.map((h) => h.name)).toEqual(["Ravi Kumar"]);
+    // The club's members are found first.
+    expect(searchPlayers).toHaveBeenCalledWith("Imran Qureshi", { clubId: "c1" });
+    // By the number of names, once.
+    expect(allowance.mock.calls).toEqual([["player", 3]]);
+    // The team's document holds its squad: the page shows them.
+    expect((await documents.getById("teams", "t1"))?.roster).toHaveLength(2);
+    expect(revalidatePath).toHaveBeenCalledWith("/teams/t1");
+    expect(vi.mocked(notifySquadChanged).mock.calls.map((c) => c[1])).toEqual([{ teamId: "t1" }]);
+  });
+
+  it("says in plain words why nobody was added", async () => {
+    const { createPlayersQuick } = await import("./actions");
+    const { notifySquadChanged } = await import("~/lib/firebase/live-sync");
+    const why = async () => (await createPlayersQuick("t1", ["Imran Qureshi"], REQUEST)).error;
+
+    searchPlayers.mockResolvedValue({ data: null, error: "index missing" });
+    expect(await why()).toBe("Could not check the names. Try again");
+    allowance.mockResolvedValueOnce("You have reached today's limit for new players. Try again tomorrow");
+    expect(await why()).toMatch(/today's limit/);
+    mockGetUser.mockResolvedValue({ data: { user: { id: "stranger" } }, error: null });
+    expect(await why()).toBe(
+      "Only team captains, club admins or this match's scorers can add players",
+    );
+    mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
+    expect(await why()).toBe("You must be logged in to add players");
+    expect(documents.all("users")).toEqual([]);
+    expect(notifySquadChanged).not.toHaveBeenCalled();
   });
 });
 

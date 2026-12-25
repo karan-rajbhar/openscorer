@@ -48,6 +48,7 @@ import {
   typedAmount,
   unitSuffix,
 } from "~/lib/auction/format";
+import { intoAuction } from "~/lib/auction/into-auction";
 import { byFirstName } from "~/lib/auction/pasted";
 import { tooDear } from "~/lib/auction/rules";
 import type { PoolSource } from "~/lib/auction/store";
@@ -72,7 +73,7 @@ import { attempt, type Result } from "./attempt";
 import { wrapLabel } from "./classes";
 import { teamCode } from "~/lib/auction/team-code";
 import { MergeDialog } from "./merge-dialog";
-import { PasteNames } from "./paste-names";
+import { PasteButton, PasteNames } from "./paste-names";
 import { PlaceDialog } from "./place-dialog";
 import { newRequestId } from "./send-command";
 import { usePastedList } from "./use-pasted-list";
@@ -146,7 +147,7 @@ function AddPlayersDialog({
     [players],
   );
   const list = usePastedList({
-    tournamentId,
+    into: intoAuction(tournamentId, "the pool"),
     clubId,
     people,
     onBusy: setBusy,
@@ -250,7 +251,7 @@ function AddPlayersDialog({
           <PasteNames
             list={list}
             busy={busy}
-            inPool={inPool}
+            there={inPool}
             onBack={() => setPasting(false)}
           />
         </DialogContent>
@@ -388,18 +389,11 @@ function AddPlayersDialog({
             </div>
           )}
           {!searchable && (
-            <Button
-              variant="outline"
-              size="sm"
+            <PasteButton
+              waiting={list.waiting}
               disabled={busy !== null}
               onClick={() => setPasting(true)}
-            >
-              {list.waiting === 0
-                ? "Paste a list of names"
-                : list.waiting === 1
-                  ? "1 pasted name is waiting"
-                  : `${list.waiting} pasted names are waiting`}
-            </Button>
+            />
           )}
         </div>
         <DialogFooter>

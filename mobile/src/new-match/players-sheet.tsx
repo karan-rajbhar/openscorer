@@ -1,10 +1,12 @@
 import { Square, SquareCheck, UserPlus } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
+import { PasteRow, usePaste } from "@/auction/setup/players-paste";
 import { toast } from "@/bridge/toast";
 import { requestIds } from "@/data/one-request";
 import { useSending } from "@/data/use-sending";
 import { newPlayerWords } from "@/scoring/words";
+import { useSend } from "@/tournaments/send";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { SearchField } from "@/ui/field";
@@ -14,6 +16,7 @@ import { T } from "@/ui/text";
 import { useColors } from "@/ui/theme";
 import type { SetupTeam } from "~/app/matches/create/match-setup";
 import { addExistingPlayersQuick, createPlayerQuick } from "~/app/teams/actions";
+import { intoTeam } from "~/lib/auction/into-team";
 import { useMyPlayers } from "~/lib/hooks/useMyPlayers";
 import { usePlayerSearch, useSameNameCheck } from "~/lib/hooks/usePlayerSearch";
 import { noteMyPlayers } from "~/lib/my-players";
@@ -28,17 +31,37 @@ import { whoCanJoin, type Person } from "./who-can-join";
 /** The same request sent again after no answer came is one player, not two. */
 const requests = requestIds();
 
-/** Who is in a side, and more of them in one go: ticked from the people you play with, or typed. All of it can wait. */
-export function PlayersSheet({ m, open, side, onClose }: { m: NewMatch; open: boolean; side: Side; onClose: () => void }) {
-  const team = m.sides[side];
+/** One for each side, there before it opens: a list of names pasted for one of them is not the other's. */
+export const PlayersSheet = ({ m, open, side, onClose }: { m: NewMatch; open: boolean; side: Side; onClose: () => void }) =>
+  ([1, 2] as const).map((n) => {
+    const team = m.sides[n];
+    return team ? <SideSheet key={`${n} ${team.id}`} m={m} team={team} other={m.sides[n === 1 ? 2 : 1]} open={open && side === n} onClose={onClose} /> : null;
+  });
+
+/** Who is in a side, and more of them in one go: ticked from the people you play with, typed, or a list of them pasted. All of it can wait. */
+function SideSheet({ m, team, other, open, onClose }: { m: NewMatch; team: SetupTeam; other?: SetupTeam; open: boolean; onClose: () => void }) {
   const [ticked, setTicked] = useState<readonly Person[]>([]);
-  if (!team) return null;
+  const sends = useSend(squadOf(team));
+  const [pasting, setPasting] = useState(false);
+  const [was, setWas] = useState(open);
+  if (was !== open) {
+    setWas(open);
+    if (open && !sends.busy) setPasting(false);
+  }
+  const paste = usePaste({
+    ...sends, clubId: m.club?.id ?? team.club_id, people: team.players ?? [],
+    into: intoTeam(team.id, (players) => {
+      noteMyPlayers(players, team.name);
+      m.joined(team.id, players);
+    }),
+  }, open, () => setPasting(false));
   const count = team.player_count ?? 0;
   const more = m.mayAddTo(team);
   const close = () => {
     setTicked([]);
     onClose();
   };
+  if (pasting) return <Sheet open={open} tall={more} onClose={close} onBack={paste.back} title={paste.title} note={paste.note ?? team.name} footer={paste.footer}>{paste.body}</Sheet>;
   return (
     <Sheet
       open={open} tall={more} onClose={close} title={team.name}
@@ -46,7 +69,7 @@ export function PlayersSheet({ m, open, side, onClose }: { m: NewMatch; open: bo
       footer={ticked.length > 0 ? <AddTicked m={m} team={team} ticked={ticked} onTicked={setTicked} onClose={close} /> : undefined}
     >
       {team.players?.length ? <T c="muted">{team.players.map((p) => p.name).join(", ")}</T> : null}
-      {more ? <Joining m={m} team={team} other={m.sides[side === 1 ? 2 : 1]} ticked={ticked} onTicked={setTicked} /> : null}
+      {more ? <Joining m={m} team={team} other={other} ticked={ticked} onTicked={setTicked} waiting={paste.waiting} onPaste={() => setPasting(true)} /> : null}
     </Sheet>
   );
 }
@@ -59,7 +82,8 @@ interface Ticking {
 }
 
 /** What is being sent for a team's squad, by the button under the list and by the list. */
-const useSquad = (team: SetupTeam) => useSending(`squad ${team.id}`);
+const squadOf = (team: SetupTeam) => `squad ${team.id}`;
+const useSquad = (team: SetupTeam) => useSending(squadOf(team));
 
 /** It goes with its sheet: an answer that comes later closes nothing. */
 function AddTicked({ m, team, ticked, onTicked, onClose }: Ticking & { onClose: () => void }) {
@@ -79,7 +103,7 @@ function AddTicked({ m, team, ticked, onTicked, onClose }: Ticking & { onClose: 
   return <Button testID="add-ticked" wide label={`Add ${playersWords(ticked.length)}`} busy={busy === "add"} disabled={busy !== null} onPress={() => void add()} />;
 }
 
-function Joining({ m, team, other, ticked, onTicked }: Ticking & { other?: SetupTeam }) {
+function Joining({ m, team, other, ticked, onTicked, waiting, onPaste }: Ticking & { other?: SetupTeam; waiting: number; onPaste: () => void }) {
   const colors = useColors();
   const [query, setQuery] = useState("");
   const { busy, there, once } = useSquad(team);
@@ -113,7 +137,9 @@ function Joining({ m, team, other, ticked, onTicked }: Ticking & { other?: Setup
   const looking = search.status === "searching";
   return (
     <>
-      <SearchField value={query} onChange={setQuery} placeholder="Find or add a player" />
+      {/* A side without anybody, and nobody to tick: typing is all one can do. */}
+      <SearchField autoFocus={!people.length && !team.players?.length} value={query} onChange={setQuery} placeholder="Find or add a player" />
+      {typed ? null : <List><PasteRow waiting={waiting} onPress={onPaste} /></List>}
       {inTeam.length > 0 ? <T v="small" c="muted">{`In the team already: ${inTeam.map((p) => p.name).join(", ")}`}</T> : null}
       {people.length > 0 ? (
         <>

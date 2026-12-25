@@ -226,7 +226,8 @@ export function processDeliveryLocally(ctx: LocalScoringContext, ball: BallInput
     let resultDescription = null;
     if (matchCompleted && ctx.targetRuns !== null) {
       if (ctx.totalRuns >= ctx.targetRuns) {
-        resultDescription = `Batting team won by ${ctx.wicketsPerInnings - ctx.totalWickets} wickets`;
+        // (By how many wickets goes by the squads: the server says it.)
+        resultDescription = "Batting team won";
       } else if (ctx.totalRuns === ctx.targetRuns - 1) {
         resultDescription = "Match tied";
       } else {
@@ -414,7 +415,7 @@ export function processDeliveryLocally(ctx: LocalScoringContext, ball: BallInput
     matchCompleted = true;
     if (newCtx.targetRuns !== null) {
       if (newCtx.totalRuns >= newCtx.targetRuns) {
-        resultDescription = `Batting team won by ${newCtx.wicketsPerInnings - newCtx.totalWickets} wickets`;
+        resultDescription = "Batting team won";
       } else if (newCtx.totalRuns === newCtx.targetRuns - 1) {
         resultDescription = 'Match tied';
       } else {

@@ -9,11 +9,35 @@ import {
 import { playersText } from "./format";
 
 /**
- * A pasted list of names on its way into an auction: whom each may mean, what
- * is still to be decided, and how those who come in are sent. A new name
- * becomes a page everybody can see, so nobody is sent before the organiser has
- * said who they are. The same on the website and in the app.
+ * A pasted list of names on its way into an auction or a team: whom each may
+ * mean, what is still to be decided, and how those who come in are sent. A new
+ * name becomes a page everybody can see, so nobody is sent before whoever
+ * pasted it has said who they are. The same on the website and in the app.
  */
+
+type Answer<T> = Promise<
+  { data: T; error: null } | { data: null; error: string }
+>;
+
+/** Where a list goes, and how (`intoAuction`, `intoTeam`): each kind of player has its own request. */
+export interface Into {
+  /** The text is kept on the device by it (`./pasted-text`). */
+  id: string;
+  /** As the page calls it. The website has the auction's players in a pool. */
+  place: "the auction" | "the pool" | "the team";
+  /** Players who are on OpenScorer, `atOnce` at the most: who was left out, and why. */
+  known: (
+    ids: string[],
+  ) => Answer<{ skipped: readonly { id: string; reason: string }[] }>;
+  atOnce: number;
+  /** New ones who are like nobody: whom the server knows somebody like. */
+  fresh: (
+    names: string[],
+    requestId: string,
+  ) => Answer<{ held: readonly { name: string; reason: string }[] }>;
+  /** Somebody new in spite of the name. */
+  apart: (name: string, requestId: string) => Answer<unknown>;
+}
 
 /**
  * How many go along in one request (the server takes no more, and each new
@@ -187,8 +211,11 @@ export const someOf = (names: readonly string[], most: number): string =>
   `${names.slice(0, most).join(", ")}${names.length > most ? ` and ${names.length - most} more` : ""}`;
 
 /** Of a list that was pasted before. */
-export const inSaid = (names: readonly string[]): string =>
-  `Already in the auction: ${someOf(names, 8)}`;
+export const inSaid = (
+  names: readonly string[],
+  place: Into["place"] = "the auction",
+): string =>
+  `Already in ${place === "the pool" ? "the auction" : place}: ${someOf(names, 8)}`;
 export const twiceSaid = (names: readonly string[]): string =>
   `Twice in your list, and added once: ${someOf(names, 8)}. If they are two people, add the other one by name.`;
 

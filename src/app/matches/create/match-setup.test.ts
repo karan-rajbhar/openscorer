@@ -7,6 +7,7 @@ import {
   matchesTeamQuery,
   mayMeetInClub,
   mayPlayForClub,
+  onlyTeamOf,
   saveSetup,
   SETUP_STORAGE_KEY,
   setupAfter,
@@ -14,6 +15,7 @@ import {
   sidesAfter,
   sortByRecent,
   type MatchBefore,
+  type SetupTeam,
   type SetupValues,
 } from "./match-setup";
 
@@ -215,6 +217,41 @@ describe("tournamentFormatLabel", () => {
     // Older tournaments keep their overs in custom_overs.
     expect(tournamentFormatLabel({ match_format: "Custom", custom_overs: 12 })).toBe("12 overs");
     expect(tournamentFormatLabel({ match_format: "Custom" })).toBeNull();
+  });
+});
+
+describe("your team in a first match", () => {
+  const lions = { id: "a", name: "Lions", created_by: "u1" };
+  const playedIn = { id: "b", name: "Tigers", created_by: "u2" };
+  const of = (
+    teams: SetupTeam[],
+    more: Partial<Parameters<typeof onlyTeamOf>[0]> = {},
+  ) =>
+    onlyTeamOf({
+      teams,
+      userId: "u1",
+      clubAdminIds: new Set(),
+      clubId: "",
+      isTournamentOrganizer: false,
+      ...more,
+    });
+
+  it("is the one team somebody runs, whoever else they play for", () => {
+    expect(of([playedIn, lions])).toBe("a");
+    expect(of([{ ...playedIn, vice_captain_id: "u1" }])).toBe("b");
+    expect(of([{ ...playedIn, club_id: "c1" }], { clubAdminIds: new Set(["c1"]) })).toBe("b");
+  });
+
+  it("is left to them where they run none, or several", () => {
+    expect(of([])).toBe("");
+    expect(of([playedIn])).toBe("");
+    expect(of([lions, { ...playedIn, captain_id: "u1" }])).toBe("");
+  });
+
+  it("is left to them for a club it is not in, and for a tournament they organise", () => {
+    expect(of([lions], { clubId: "c1" })).toBe("");
+    expect(of([{ ...lions, club_id: "c1" }], { clubId: "c1" })).toBe("a");
+    expect(of([lions], { isTournamentOrganizer: true })).toBe("");
   });
 });
 

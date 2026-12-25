@@ -6,7 +6,7 @@ import { noteRuns } from "@/claims/kept";
 import { requestIds } from "@/data/one-request";
 import { useGoOn } from "@/data/use-making";
 import { useSending } from "@/data/use-sending";
-import { loadSetup, looksLikeOutsideOpponent, mayPlayForClub, saveSetup, setupAfter, setupBlocker, sidesAfter, type MatchBefore, type SetupTeam } from "~/app/matches/create/match-setup";
+import { loadSetup, looksLikeOutsideOpponent, mayPlayForClub, onlyTeamOf, saveSetup, setupAfter, setupBlocker, sidesAfter, type MatchBefore, type SetupTeam } from "~/app/matches/create/match-setup";
 import { useAlsoScoring } from "~/app/matches/create/use-also-scoring";
 import { createMatch } from "~/app/matches/mutations";
 import { createTeamQuick } from "~/app/teams/actions";
@@ -76,11 +76,12 @@ export function useNewMatch(uid: string, asked: { tournamentId?: string; clubId?
   // The club goes with your team, unless you run it.
   const first = teams.find((t) => t.id === ids[1]);
   const clubId = askedClub && !tournamentId && (!first || mayPlayForClub(askedClub, first, runs)) ? askedClub : "";
-  const choices = sidesToChoose({
+  const from = {
     teams, userId: uid, playerTeamIds: mine?.playerTeamIds ?? [], clubAdminIds: runs, tournamentId, clubId,
     tournamentTeamIds: new Set([...(entered.data ?? []), ...made.filter((m) => m.tournamentId === tournamentId).map((m) => m.team.id)]),
     isTournamentOrganizer: organises,
-  });
+  };
+  const choices = sidesToChoose(from);
   const may = { 1: choices[1].flatMap((g) => g.teams), 2: choices[2].flatMap((g) => g.teams) };
   // One chosen before counts only while it may be chosen.
   const sides = { 1: may[1].find((t) => t.id === ids[1]), 2: may[2].find((t) => t.id === ids[2]) };
@@ -115,6 +116,9 @@ export function useNewMatch(uid: string, asked: { tournamentId?: string; clubId?
     setIds({ 1: team1Id, 2: team2Id });
     setCounted({ pair: `${clubId} ${team1Id} ${team2Id}`, side });
   }
+  // Nothing remembered, chosen or made here yet (an opponent made here is one more team they run): the one team somebody runs is theirs.
+  const only = ready && !again && !lastTeam1Id && !ids[1] && !ids[2] && !made.length && onlyTeamOf(from);
+  if (only) setIds({ 1: only, 2: "" });
   const retry = useCallback(() => {
     // One that is still on its way is left to arrive.
     for (const area of ["matchWizardData", "tournamentRegistrations", "matchWizardScope"]) void queries.invalidateQueries({ queryKey: [area] }, { cancelRefetch: false });

@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AppUser } from "../auth-types";
-import { MemoryDataSource } from "../datasource";
+import { MemoryDataSource, type DataSource } from "../datasource";
 import { derivedFieldsDataSource } from "../derived-fields";
+import type { TeamsRow } from "../types";
+import { similarNamePlayer } from "~/lib/player-search";
 import { squadPlayerIdOf } from "~/lib/squad-player-id";
 import { serializableFirestore } from "~/test/serializable-firestore";
 import {
@@ -9,6 +11,7 @@ import {
   addTeamPlayer,
   addTeamPlayers,
   createTeamPlayer,
+  createTeamPlayers,
   ensureOwnProfile,
   generateUniqueUsername,
   updateOwnUsername,
@@ -367,6 +370,134 @@ describe("addTeamPlayers (a squad filled in one go)", () => {
       /too_many_players/,
     );
     expect(await squadOf(ds, "today")).toEqual(["u2"]);
+  });
+});
+
+describe("createTeamPlayers (a squad from a pasted list of names)", () => {
+  const REQUEST = "1766000000000_ab12cd3";
+  const seed = () =>
+    derivedFieldsDataSource(
+      new MemoryDataSource({
+        teams: [
+          {
+            id: "today",
+            created_by: "owner",
+            club_id: "c1",
+            roster: [
+              { id: "tp1", team_id: "today", user_id: "u1", user: { id: "u1", full_name: "Sam Lee" } },
+            ],
+          },
+        ],
+        users: [
+          { id: "u1", full_name: "Sam Lee" },
+          { id: "u2", full_name: "Ravi Kumar" },
+        ],
+        team_players: [{ id: "tp1", team_id: "today", user_id: "u1" }],
+      }),
+    );
+  const everybody = (ds: DataSource) => ds.query("users", []);
+  /** Looks at the names alone, as the search on OpenScorer does. */
+  const looking = (ds: DataSource) => async (name: string) => {
+    const known = (await everybody(ds)).map((u) => ({ id: u.id, name: String(u.full_name) }));
+    return similarNamePlayer(name, known);
+  };
+  const add = (ds: DataSource, names: string[], request = REQUEST) =>
+    createTeamPlayers(ds, "owner", "today", names, request, looking(ds));
+  const squadOf = async (ds: DataSource) =>
+    ((await ds.getById("teams", "today")) as unknown as TeamsRow).roster!.map((r) => r.user?.full_name).sort();
+
+  it("adds who is nobody yet, and holds back whoever may be somebody", async () => {
+    const ds = seed();
+    const result = await add(ds, [
+      "Sam Lee", // in the team by that very name
+      " Imran  Qureshi 98765 43210 ",
+      "Sandeep Patil",
+      "Sandip Patil", // sounds like the one above
+      "Ravi Kumar", // on OpenScorer
+      "Samm Lee", // sounds like one in the team
+      "x", // not a name
+    ]);
+    // Whoever is in the team already is answered too: a list goes round again as it grows.
+    expect(result.added.map((p) => p.full_name)).toEqual(["Sam Lee", "Imran Qureshi", "Sandeep Patil"]);
+    expect(result.added[0]!.user_id).toBe("u1");
+    expect(result.held).toEqual([
+      { name: "Sandip Patil", reason: "Sounds like Sandeep Patil, earlier in the list" },
+      { name: "Ravi Kumar", reason: expect.stringMatching(/^Ravi Kumar is already on OpenScorer:/) },
+      { name: "Samm Lee", reason: "Sam Lee is already in the team" },
+    ]);
+    expect(await squadOf(ds)).toEqual(["Imran Qureshi", "Sam Lee", "Sandeep Patil"]);
+    expect(await ds.getById("users", result.added[1]!.user_id)).toMatchObject({ full_name: "Imran Qureshi", is_placeholder: true });
+    const [entry] = await ds.query("team_players", [{ field: "user_id", op: "==", value: result.added[1]!.user_id }]);
+    expect(entry).toMatchObject({ team_id: "today", added_by: "owner", is_playing_xi: true });
+  });
+
+  it("makes nobody twice when it is sent again, as no answer came", async () => {
+    const ds = seed();
+    const names = ["Imran Qureshi", "Sandeep Patil"];
+    const first = await add(ds, names);
+    // The same people for an answer: a new match counts them by it.
+    expect(await add(ds, names)).toEqual(first);
+    expect(await squadOf(ds)).toEqual(["Imran Qureshi", "Sam Lee", "Sandeep Patil"]);
+    expect(await everybody(ds)).toHaveLength(4);
+  });
+
+  it("goes on where the first try ended half way: whom it made is no stranger", async () => {
+    const ds = seed();
+    const really = ds.insert.bind(ds);
+    const insert = vi.spyOn(ds, "insert").mockImplementation(async (table, rows) => {
+      if (table === "team_players") throw new Error("gone");
+      return really(table, rows);
+    });
+    await expect(add(ds, ["Imran Qureshi"])).rejects.toThrow("gone");
+    insert.mockRestore();
+    expect(await everybody(ds)).toHaveLength(3);
+    const result = await add(ds, ["Imran Qureshi", "Sandeep Patil"]);
+    expect(result.held).toEqual([]);
+    expect(await squadOf(ds)).toEqual(["Imran Qureshi", "Sam Lee", "Sandeep Patil"]);
+    expect(await everybody(ds)).toHaveLength(4);
+  });
+
+  it("takes a name of a later list for somebody else, when the one it made then has another by now", async () => {
+    const ds = seed();
+    const { added: [amit] } = await add(ds, ["Amit"]);
+    await ds.update("users", amit!.user_id, { full_name: "Vikram Sathe" });
+    const later = await add(ds, ["Amit"], "1766000000000_zz99zz9");
+    expect(later.added[0]!.user_id).not.toBe(amit!.user_id);
+    expect(await squadOf(ds)).toEqual(["Amit", "Sam Lee", "Vikram Sathe"]);
+  });
+
+  it("counts the names, for whoever may add players and with a real list only", async () => {
+    const ds = seed();
+    const spend = vi.fn(async () => undefined);
+    const by = (uid: string | null, names: unknown, team = "today", request = REQUEST) =>
+      createTeamPlayers(ds, uid, team, names as string[], request, looking(ds), spend);
+    await expect(by("stranger", ["Imran Qureshi"])).rejects.toThrow(/not_authorized/);
+    await expect(by(null, ["Imran Qureshi"])).rejects.toThrow(/Authentication required/);
+    await expect(by("owner", ["Imran Qureshi"], "nowhere")).rejects.toThrow(/team_not_found/);
+    await expect(by("owner", ["Imran Qureshi"], "today", "no id")).rejects.toThrow(/request id/);
+    for (const none of [[], ["x", " ", 7], { length: -1000 }, null]) {
+      await expect(by("owner", none)).rejects.toThrow("Enter at least one name");
+    }
+    const many = Array.from({ length: 51 }, (_, i) => `Player Number ${i}`);
+    await expect(by("owner", many)).rejects.toThrow("Add up to 50 names at a time");
+    expect(spend).not.toHaveBeenCalled();
+    await by("owner", ["Imran Qureshi", "Sandeep Patil", "x"]);
+    expect(spend.mock.calls).toEqual([[2]]);
+  });
+
+  it("makes nobody when the day's limit is reached, nor when it could not look them up", async () => {
+    const ds = seed();
+    const gone = (what: string) => async () => { throw new Error(what); };
+    await expect(createTeamPlayers(ds, "owner", "today", ["Imran Qureshi"], REQUEST, looking(ds), gone("limit"))).rejects.toThrow("limit");
+    await expect(createTeamPlayers(ds, "owner", "today", ["Imran Qureshi"], REQUEST, gone("no search"))).rejects.toThrow("no search");
+    expect(await everybody(ds)).toHaveLength(2);
+  });
+
+  it("looks a name up among the team's club first", async () => {
+    const ds = seed();
+    const similarTo = vi.fn(async () => null);
+    await createTeamPlayers(ds, "owner", "today", ["Imran Qureshi"], REQUEST, similarTo);
+    expect(similarTo).toHaveBeenCalledWith("Imran Qureshi", "c1");
   });
 });
 

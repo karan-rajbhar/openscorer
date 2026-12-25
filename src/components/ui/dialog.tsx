@@ -143,6 +143,15 @@ const DialogDescription = React.forwardRef<
 ));
 DialogDescription.displayName = DialogPrimitive.Description.displayName;
 
+/**
+ * A dialog's `onOpenAutoFocus` where there are people to tap already: focuses
+ * the dialog, not its search box, so a phone's keyboard does not cover them.
+ */
+function focusDialogItself(event: Event) {
+  event.preventDefault();
+  (event.currentTarget as HTMLElement | null)?.focus();
+}
+
 export {
   Dialog,
   DialogPortal,
@@ -154,4 +163,5 @@ export {
   DialogFooter,
   DialogTitle,
   DialogDescription,
+  focusDialogItself,
 };

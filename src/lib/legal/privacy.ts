@@ -112,7 +112,7 @@ export const PRIVACY: LegalText = {
           "balls that have not been sent yet",
           "the last few matches you scored",
           "players you picked lately, which player you said you are, your shortlist for an auction, and your settings",
-          "names you pasted for an auction, until they are in it",
+          "names you pasted for an auction or a team, until they are in it",
           "whom you blocked, so that your lists leave them out",
           "who last accepted our terms here",
           "in the app, what you last opened from the search",
