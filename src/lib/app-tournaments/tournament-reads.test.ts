@@ -8,7 +8,7 @@ vi.mock("~/lib/match-cache", () => ({ invalidateMatchCache: vi.fn() }));
 import { createMatch } from "~/app/matches/mutations";
 import { rescheduleMatch } from "~/app/matches/reschedule";
 import { generateTournamentFixtures, overridePointsTableEntry } from "~/app/tournaments/actions";
-import { createNextRound, previewNextRound, putThrough } from "~/app/tournaments/bracket-actions";
+import { createNextRound, markFinal, previewNextRound, putThrough } from "~/app/tournaments/bracket-actions";
 import { formatMatchResult } from "~/lib/cricket";
 import type { AppUser } from "~/lib/firebase/auth-types";
 import { MemoryDataSource, type Doc } from "~/lib/firebase/datasource";
@@ -16,14 +16,16 @@ import { inningsSummaryOf } from "~/lib/firebase/derive.mjs";
 import { ACCOUNT_USAGE } from "~/lib/firebase/rpc/allowance";
 import { recalculateTournamentStandings } from "~/lib/firebase/rpc/standings";
 import { serverClientFor } from "~/lib/firebase/server-client";
-import { roundAt } from "~/lib/tournament-scheduler";
+import { finalByHand, roundAt } from "~/lib/tournament-scheduler";
+import { serializableFirestore } from "~/test/serializable-firestore";
 
 const at = vi.hoisted(() => ({ ds: null as unknown }));
 const ds = () => at.ds as MemoryDataSource;
 const client = () => serverClientFor({ ds: ds(), db: null, getUser: async () => ({ id: "org", email: null, phone: null, user_metadata: {} }) as AppUser });
 vi.mock("~/lib/firebase/client", () => ({ createClient: () => client() }));
 vi.mock("~/lib/firebase/server", () => ({ createServerClient: async () => client() }));
-vi.mock("../../../mobile/src/bridge/call-action", () => ({ callAction: () => async () => null }));
+const called = vi.hoisted(() => [] as string[]);
+vi.mock("../../../mobile/src/bridge/call-action", () => ({ callAction: (_: string, name: string) => async () => { called.push(name); return null; } }));
 // A hook here only hands back what it would load, and what it makes of it.
 vi.mock("@tanstack/react-query", () => ({ useQuery: (options: unknown) => options }));
 vi.mock("~/lib/auth", () => ({ useAuth: () => ({ user: null }) }));
@@ -31,7 +33,7 @@ vi.mock("~/lib/auth", () => ({ useAuth: () => ({ user: null }) }));
 import * as cups from "../../../mobile/src/data/tournament";
 import { moveOf, whenOf, type When } from "../../../mobile/src/matches/more";
 import { teamsIn, todosOf, winnerOf } from "../../../mobile/src/tournaments/page";
-import { fixturesToMake, nextRoundOf } from "../../../mobile/src/tournaments/rounds";
+import { fixturesToMake, nextRoundOf, stageOf } from "../../../mobile/src/tournaments/rounds";
 import { tablesOf } from "../../../mobile/src/tournaments/table";
 
 const CUP = "850e8400-e29b-41d4-a716-4466554400aa";
@@ -91,11 +93,210 @@ describe("what a tournament's page reads", () => {
     expect(table.map((r) => r.team?.name).sort()).toEqual(teams.map((t) => `Team ${t}`).sort());
   });
 
+  it("has the matches of one time by their pitch, as they were planned", async () => {
+    cup("league", ["t1", "t2", "t3", "t4"]);
+    const plan = { every: "once" as const, minutes: 45, pitches: 2 };
+    expect((await generateTournamentFixtures(CUP, "2026-07-20T10:00:00.000Z", "day", plan)).error).toBeUndefined();
+    // Asked for by their time, the database hands them on by their ids.
+    for (const [i, m] of (await ds().query("matches", [])).entries()) await ds().update("matches", String(m.id), { venue: `Pitch ${2 - (i % 2)}` });
+    expect((await open()).matches.map((m) => m.venue)).toEqual(["Pitch 1", "Pitch 2", "Pitch 1", "Pitch 2", "Pitch 1", "Pitch 2"]);
+  });
+
   it("has the name of a side that plays without an entry", async () => {
     await ds().insert("teams", [{ id: "guests", name: "Guests", short_name: "GUE", logo_url: null, created_by: "org", captain_id: "org" }]);
     await ds().update("matches", await byHand("guests", "t1"), won("guests", "t1"));
     await recalculateTournamentStandings(ds(), CUP);
     expect((await open()).table[0]).toMatchObject({ team_id: "guests", points: 2, team: { name: "Guests", short_name: "GUE" } });
+  });
+});
+
+describe("a league with a final", () => {
+  const FINAL = { id: "final", tournament_id: CUP, stage: "knockout", round: 1, title: "Final: Team t2 vs Team t1", team1_id: "t2", team2_id: "t1", scheduled_at: "2026-07-20T10:00:00.000Z", created_at: "2026-07-19T10:00:00.000Z" };
+
+  it("has the table of the league, and does not ask the server again and again for the final's points", async () => {
+    cup("league", ["t1", "t2", "t3"]);
+    for (const [home, away] of [["t1", "t2"], ["t1", "t3"], ["t2", "t3"]] as const) await ds().update("matches", await byHand(home, away), won(home, away));
+    await recalculateTournamentStandings(ds(), CUP);
+    await ds().insert("matches", [{ ...FINAL, ...won("t2", "t1"), actual_end_time: "2099-07-20T13:00:00.000Z" }]);
+    await recalculateTournamentStandings(ds(), CUP);
+    called.length = 0;
+    const page = await open();
+    expect(called).toEqual([]);
+    expect(tablesOf(page).map((t) => [t.name, t.rows.map((r) => `${r.team_id} ${r.matches_played} ${r.points}`), t.left])).toEqual([[null, ["t1 2 4", "t2 2 2", "t3 2 0"], null]]);
+  });
+
+  /** A league of three whose final was added with New match, and won by the second. */
+  async function finalAddedByHand() {
+    cup("league", ["t1", "t2", "t3"]);
+    vi.useFakeTimers();
+    for (const [i, [home, away]] of ([["t1", "t2"], ["t1", "t3"], ["t2", "t3"], ["t2", "t1"]] as const).entries()) {
+      vi.setSystemTime(new Date(Date.UTC(2026, 6, i + 1, 9)));
+      await ds().update("matches", await byHand(home, away), won(home, away));
+    }
+    vi.setSystemTime(new Date(Date.UTC(2026, 6, 10)));
+    await recalculateTournamentStandings(ds(), CUP);
+    return String((await between("t1", "t2")).at(-1)!.id);
+  }
+  const points = async () => (await open()).table.map((r) => `${r.team_id} ${r.matches_played} ${r.points}`);
+
+  it("that was added with New match leaves the table once its organiser says what it is", async () => {
+    const id = await finalAddedByHand();
+    expect(await points()).toEqual(["t1 3 4", "t2 3 4", "t3 2 0"]);
+    const before = await open();
+    expect(finalByHand(before.tournament, before.matches)).toMatchObject({ match: { id }, marked: false });
+    // Also of one that is over: its table is there to be seen.
+    await ds().update("tournaments", CUP, { status: "completed" });
+
+    expect(await markFinal(CUP, id, true)).toEqual({ error: null });
+    expect(await points()).toEqual(["t1 2 4", "t2 2 2", "t3 2 0"]);
+    const after = await open();
+    const final = after.matches.find((m) => m.id === id)!;
+    expect([final.title, stageOf(final)]).toEqual(["Final: Team t2 vs Team t1", "Final"]);
+    expect(winnerOf(after)).toEqual({ teamIds: ["t2"], words: "Winners" });
+    expect(finalByHand(after.tournament, after.matches)).toMatchObject({ match: { id }, marked: true });
+    // Said twice (its answer was lost): once is enough. The server may have stopped just before the table.
+    await ds().update("tournament_standings", after.table[0]!.id, { matches_played: 3 });
+    expect(await markFinal(CUP, id, true)).toEqual({ error: null });
+    expect(await points()).toEqual(["t1 2 4", "t2 2 2", "t3 2 0"]);
+
+    expect(await markFinal(CUP, id, false)).toEqual({ error: null });
+    expect(await points()).toEqual(["t1 3 4", "t2 3 4", "t3 2 0"]);
+    expect((await open()).matches.find((m) => m.id === id)).toMatchObject({ title: "Team t2 vs Team t1", stage: null });
+    expect(await ds().getById("tournaments", CUP)).toMatchObject({ knockout_seeds: null, knockout_made_at: null });
+  });
+
+  it("was none after all: what the two played since counts again too", async () => {
+    const id = await finalAddedByHand();
+    await markFinal(CUP, id, true);
+    vi.setSystemTime(new Date(Date.UTC(2026, 6, 11)));
+    await ds().update("matches", await byHand("t1", "t2"), won("t1", "t2"));
+    expect(await points()).toEqual(["t1 2 4", "t2 2 2", "t3 2 0"]);
+    vi.setSystemTime(new Date(Date.UTC(2026, 6, 12)));
+    expect(await markFinal(CUP, id, false)).toEqual({ error: null });
+    expect(await points()).toEqual(["t1 4 6", "t2 4 4", "t3 2 0"]);
+  });
+
+  it("is no other match, and not one of a cup", async () => {
+    await finalAddedByHand();
+    const [first] = await between("t1", "t3");
+    expect((await markFinal(CUP, String(first!.id), true)).error).toBe("This match cannot be the final");
+    const last = String((await between("t1", "t2")).at(-1)!.id);
+    await ds().update("tournaments", CUP, { tournament_format: "mixed" });
+    expect((await markFinal(CUP, last, true)).error).toBe("This match cannot be the final");
+    expect(await points()).toEqual(["t1 3 4", "t2 3 4", "t3 2 0"]);
+  });
+
+  it("has the words of whoever named it, unless they say final already", async () => {
+    const id = await finalAddedByHand();
+    const named = async (title: string) => {
+      await ds().update("matches", id, { title });
+      await markFinal(CUP, id, true);
+      const now = (await ds().getById("matches", id))!.title;
+      await markFinal(CUP, id, false);
+      return now;
+    };
+    expect(await named("Sunday's big one")).toBe("Final: Sunday's big one");
+    expect(await named("GRAND FINAL")).toBe("Final: Team t2 vs Team t1");
+    expect(await named("Final: Tigers and Lions")).toBe("Final: Tigers and Lions");
+  });
+
+  /** Everyone against everyone: who came first wins. */
+  async function played(teams: string[]) {
+    cup("league", teams);
+    expect((await generateTournamentFixtures(CUP)).error).toBeUndefined();
+    for (const m of await ds().query("matches", [])) {
+      const [home, away] = [String(m.team1_id), String(m.team2_id)].sort();
+      await ds().update("matches", String(m.id), won(home!, away!));
+    }
+    await recalculateTournamentStandings(ds(), CUP);
+  }
+  const pairsOf = (round: ReturnType<typeof nextRoundOf>) => (round?.kind === "knockout" ? round.fixtures.map((f) => `Team ${f.homeTeamId} v Team ${f.awayTeamId}`) : round?.kind);
+  const site = async (qualifiersPerGroup?: number) => (await previewNextRound(CUP, { qualifiersPerGroup })).data!;
+  const sitePairs = async (n?: number) => (await site(n)).matches.map((m) => `${m.home} v ${m.away}`);
+  const knockout = async () => (await ds().query("matches", [])).filter((m) => m.stage === "knockout").sort((a, b) => String(a.title).localeCompare(String(b.title)));
+
+  it("goes on with the first two or the first four of the table that everybody sees", async () => {
+    await played(["t1", "t2", "t3", "t4", "t5"]);
+    expect(pairsOf(nextRoundOf(await open()))).toEqual(["Team t1 v Team t2"]);
+    expect(await sitePairs()).toEqual(["Team t1 v Team t2"]);
+    expect(await site()).toMatchObject({ label: "Final", message: null, needsQualifiers: true });
+    expect(await sitePairs(4)).toEqual(["Team t1 v Team t4", "Team t2 v Team t3"]);
+    expect(await site(3)).toMatchObject({ matches: [{ home: "Team t2", away: "Team t3" }], byes: ["Team t1"] });
+    // What the organisers set in the table is so in both.
+    await overridePointsTableEntry(CUP, "t2", 0, "Went home", "eliminated");
+    expect(pairsOf(nextRoundOf(await open()))).toEqual(["Team t1 v Team t3"]);
+    // Four of the five can still play on.
+    expect(await site()).toMatchObject({ matches: [{ home: "Team t1", away: "Team t3" }], teamCount: 4 });
+  });
+
+  it("is played to its end: semi-finals, one that nobody won, one deleted, the final and the cup", async () => {
+    await played(["t1", "t2", "t3", "t4", "t5"]);
+    const table = (await open()).table;
+    expect((await createNextRound(CUP, { qualifiersPerGroup: 4 }, "2026-08-01T10:00:00.000Z")).data).toEqual({ count: 2, label: "Semi-final" });
+    expect(await ds().getById("tournaments", CUP)).toMatchObject({ knockout_seeds: ["t1", "t2", "t3", "t4"] });
+    const [first, second] = await knockout();
+    expect([first!.title, second!.title]).toEqual(["Semi-final 1: Team t1 vs Team t4", "Semi-final 2: Team t2 vs Team t3"]);
+    expect(await site()).toMatchObject({ kind: "waiting", needsQualifiers: false });
+
+    await ds().delete("matches", String(second!.id));
+    expect(todosOf(await open()).map((t) => t.note)).toContain("Semi-final 2 was deleted");
+    expect((await createNextRound(CUP, {}, "2026-08-01T10:00:00.000Z")).data).toEqual({ count: 1, label: "Semi-final" });
+
+    await ds().update("matches", String(first!.id), won("t4", "t1"));
+    const again = (await knockout()).find((m) => m.id !== first!.id)!;
+    await ds().update("matches", String(again.id), { status: "abandoned", result_type: "abandoned", winning_team_id: null });
+    expect(todosOf(await open()).map((t) => t.title)).toContain("Who goes through?");
+    expect(await putThrough(CUP, String(again.id), ["t3"])).toEqual({ error: null });
+    expect((await createNextRound(CUP, {}, "2026-08-02T10:00:00.000Z")).data).toEqual({ count: 1, label: "Final" });
+
+    const final = (await knockout())[0]!;
+    expect(final).toMatchObject({ title: "Final: Team t3 vs Team t4", round: 2 });
+    await ds().update("matches", String(final.id), won("t4", "t3"));
+    await recalculateTournamentStandings(ds(), CUP);
+    const over = await open();
+    expect(winnerOf(over)).toEqual({ teamIds: ["t4"], words: "Winners" });
+    expect(todosOf(over).map((t) => [t.key, t.note])).toEqual([["close", "The final is over"]]);
+    // It stands as the league left it.
+    const figures = (rows: typeof table) => rows.map((r) => [r.team_id, r.matches_played, r.points, r.net_run_rate]);
+    expect(figures(over.table)).toEqual(figures(table));
+  });
+
+  it("is made early when its organiser says so, and stays as it was made", async () => {
+    await played(["t1", "t2", "t3"]);
+    const last = String((await between("t2", "t3"))[0]!.id);
+    await ds().update("matches", last, { status: "scheduled", result_type: null, winning_team_id: null, innings_summary: [] });
+    expect(await site()).toMatchObject({ message: "1 match is still to play, so the table can change.", matches: [{ home: "Team t1", away: "Team t2" }] });
+    expect(todosOf(await open())).toEqual([]);
+    expect((await createNextRound(CUP)).data).toEqual({ count: 1, label: "Final" });
+    await ds().update("matches", last, won("t3", "t2", 90));
+    expect(await site()).toMatchObject({ kind: "waiting", message: "1 match of the current round still to finish." });
+    // The final is deleted: then the table as it is now tells.
+    await ds().delete("matches", String((await knockout())[0]!.id));
+    await recalculateTournamentStandings(ds(), CUP);
+    expect(await sitePairs()).toEqual(["Team t1 v Team t3"]);
+    expect(pairsOf(nextRoundOf(await open()))).toEqual(["Team t1 v Team t3"]);
+  });
+
+  it("is made or marked by two organisers at one moment, and the second is told what is so by then", async () => {
+    await played(["t1", "t2", "t3"]);
+    await overridePointsTableEntry(CUP, "t2", 0, "Went home", "eliminated");
+    // As for real: one after the other in the database too.
+    Object.assign(ds(), { firestore: serializableFirestore(ds()) });
+    const made = await Promise.all([createNextRound(CUP), createNextRound(CUP)]);
+    expect(made.map((m) => m.error).sort()).toEqual(["1 match of the current round still to finish.", null]);
+    expect(await knockout()).toMatchObject([{ title: "Final: Team t1 vs Team t3" }]);
+
+    const id = await finalAddedByHand();
+    vi.useRealTimers();
+    Object.assign(ds(), { firestore: serializableFirestore(ds()) });
+    expect(await Promise.all([markFinal(CUP, id, true), markFinal(CUP, id, true)])).toEqual([{ error: null }, { error: null }]);
+  });
+
+  it("still has all its matches made after a final that was made early", async () => {
+    cup("league", ["t1", "t2", "t3"]);
+    await ds().insert("matches", [{ ...FINAL, status: "scheduled" }]);
+    expect(await generateTournamentFixtures(CUP)).toMatchObject({ count: 3 });
+    expect((await between("t1", "t2")).map((m) => m.stage ?? null).sort()).toEqual(["knockout", null]);
   });
 });
 
@@ -180,7 +381,7 @@ describe("a cup's group tables, the points table and the next round", () => {
     const page = await open();
     const final = nextRoundOf(page);
     expect(final).toMatchObject({ kind: "knockout", label: "Final" });
-    expect((await previewNextRound(CUP)).data?.matches).toEqual([{ label: "Final", home: "Team t2", away: "Team t3" }]);
+    expect((await previewNextRound(CUP)).data?.matches).toMatchObject([{ label: "Final", home: "Team t2", away: "Team t3" }]);
   });
 
   it("say the same of a match of the knockout that was deleted, and take one made with New match for it", async () => {
@@ -265,7 +466,7 @@ describe("what the sheet says before a league's matches are made", () => {
     // As on another day: so many are not made in one.
     await ds().delete(ACCOUNT_USAGE, "org");
     const page = await open();
-    const { matches, rounds } = fixturesToMake(teamsIn(page.entries).map((e) => e.team_id), page.matches);
+    const { matches, rounds } = fixturesToMake(teamsIn(page.entries).map((e) => e.team_id), page.matches, page.tournament);
     const before = new Set((await listed()).map((m) => m.id));
     expect(await generateTournamentFixtures(CUP, FIRST, every)).toMatchObject({ count: matches });
     const days = [...new Set((await listed()).filter((m) => !before.has(m.id)).map((m) => String(m.scheduled_at)))].sort();
@@ -286,6 +487,17 @@ describe("what the sheet says before a league's matches are made", () => {
       }
     }
     expect([...said].sort()).toEqual([1, 2]);
+  });
+
+  it("is so where everyone meets everyone twice, also for the second half alone", async () => {
+    cup("league", ["f", "b", "d", "a", "e", "c"]);
+    expect(await make()).toBe(5);
+    await ds().update("tournaments", CUP, { tournament_format: "round_robin" });
+    expect(await make("week")).toBe(5);
+    cup("round_robin", ["f", "b", "d", "a", "e", "c"]);
+    expect(await make()).toBe(10);
+    await ds().delete("matches", String((await between("a", "b"))[0]!.id));
+    expect(await make("week")).toBe(1);
   });
 
   it("is so for a team that came late, with no round free", async () => {

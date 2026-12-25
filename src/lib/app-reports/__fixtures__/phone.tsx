@@ -1,11 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
 import { parts } from "~/lib/app-auction/__fixtures__/parts";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
+import { APP, standIn } from "~/test/app-files";
 
 /**
  * The app's sheets and pages for reporting and blocking, on a phone in the
@@ -70,28 +70,12 @@ const page = new Proxy(own, {
   has: (_of, name) => typeof name === "string" && name !== "then",
 });
 
-const APP = join(process.cwd(), "mobile/src");
 /** What is tried here, and what it works with. All else that they are made of is drawn as `page` has it. */
 const REAL = /^(reports|blocks)\/|^app\/(reports|blocked|\+not-found|players\/\[id\])$|^players\/(player-sheet|figures)$|^(teams\/team|clubs\/club)(-menu|-sheet)?$|^tournaments\/(sheet|page|rounds|table|scorers)$|^scoring\/(named-people|people|invited-scorers|ask)$|^matches\/(more|more-sheet|match-sheet|match-sheet-store|match-words|replace)$|^files\/app-files$|^data\/(use-act|use-sending|under-way|list-query|streams|tournament)$|^ui\/load-state$/;
 
-const seen = new Set<string>();
-/** Follows what a file brings in, by the names it uses for it. */
-function follow(file: string): void {
-  if (seen.has(file)) return;
-  seen.add(file);
-  const at = [".tsx", ".ts"].map((end) => join(APP, file + end)).find(existsSync)!;
-  for (const [, name] of readFileSync(at, "utf8").matchAll(/ from "((?:@|\.\.?)\/[^"]+)"/g)) {
-    const to = name!.startsWith("@/") ? name!.slice(2) : join(dirname(file), name!);
-    const path = [".tsx", ".ts"].map((end) => join(APP, to + end)).find(existsSync)!;
-    const real = REAL.test(to);
-    if (name!.startsWith("@/")) vi.doMock(name!, () => (real ? vi.importActual(path) : page));
-    if (real) follow(to);
-    else vi.doMock(path, () => page);
-  }
-}
 const SHEETS = { team: "teams/team-sheet", club: "clubs/club-sheet", tournament: "tournaments/sheet", match: "matches/match-sheet" };
 const PAGES = { player: "app/players/[id]", reports: "app/reports", blocked: "app/blocked", row: "reports/reports-row" };
-for (const file of [...Object.values(SHEETS), ...Object.values(PAGES)]) follow(file);
+standIn([...Object.values(SHEETS), ...Object.values(PAGES)], REAL, page);
 
 const MODULES = "../../../../mobile/node_modules";
 for (const name of ["react-native", "expo-router", "lucide-react-native/dist/esm/lucide-react-native.mjs"]) vi.doMock(`${MODULES}/${name}`, () => page);

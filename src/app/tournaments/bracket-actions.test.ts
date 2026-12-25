@@ -29,9 +29,10 @@ import { getMatch, getScoringState } from "~/app/matches/queries";
 import { formatMatchResult, type MatchResultContext } from "~/lib/cricket";
 import type { Match } from "~/lib/match-types";
 import { noShowOf } from "~/lib/no-show";
+import { timetable } from "~/lib/timetable";
 import { serializableFirestore } from "~/test/serializable-firestore";
 import { overridePointsTableEntry } from "./actions";
-import { createNextRound, previewNextRound, putThrough } from "./bracket-actions";
+import { createNextRound, markFinal, previewNextRound, putThrough } from "./bracket-actions";
 
 const seed = JSON.parse(
   readFileSync(join(process.cwd(), "firebase/seed/data.json"), "utf8"),
@@ -106,16 +107,43 @@ describe("bracket actions", () => {
     expect((await previewNextRound(KNOCKOUT)).error).toBe(
       "Only tournament organisers can create rounds",
     );
+    // Nor says anybody else which match of a league was its final.
+    state.userId = ORGANISER;
+    const [match] = seed.matches!.filter((m) => m.tournament_id === "850e8400-e29b-41d4-a716-446655440001");
+    expect((await markFinal(String(match!.tournament_id), match!.id, true)).error).toBe("Only tournament organisers can create rounds");
     state.userId = null;
     expect((await createNextRound(KNOCKOUT)).error).toBe("You must be logged in");
   });
 
-  it("explains why a league gets no rounds", async () => {
-    const league = await previewNextRound("850e8400-e29b-41d4-a716-446655440001", {});
+  it("offers a league its final, and says that its table can still change", async () => {
+    const LEAGUE = "850e8400-e29b-41d4-a716-446655440001";
+    const league = await previewNextRound(LEAGUE, {});
     expect(league.error).toBe("Only tournament organisers can create rounds");
     state.userId = "550e8400-e29b-41d4-a716-446655440001";
-    const res = await previewNextRound("850e8400-e29b-41d4-a716-446655440001");
-    expect(res.data).toMatchObject({ kind: "invalid" });
+    const res = await previewNextRound(LEAGUE);
+    expect(res.data).toMatchObject({
+      kind: "knockout",
+      label: "Final",
+      matches: [{ label: "Final" }],
+      needsGroupCount: false,
+      needsQualifiers: true,
+      qualifiersPerGroup: 2,
+      // Of its four teams one is out.
+      teamCount: 3,
+      // One is live, one is scheduled, and two of the three have no match yet.
+      message: "3 matches are still to play, so the table can change.",
+    });
+    expect((await previewNextRound(LEAGUE, { qualifiersPerGroup: 5 })).data).toMatchObject({
+      kind: "invalid",
+      needsQualifiers: true,
+      message: "Choose 2 to 3 teams",
+    });
+    for (const m of (await ds.query("matches", [{ field: "tournament_id", op: "==", value: LEAGUE }]))) await ds.delete("matches", m.id);
+    expect((await previewNextRound(LEAGUE)).data).toMatchObject({
+      kind: "invalid",
+      needsQualifiers: false,
+      message: "Make the league's matches first",
+    });
   });
 });
 
@@ -281,6 +309,50 @@ describe("who goes through", () => {
     expect((await createNextRound(MIXED)).error).toBeNull();
     await overridePointsTableEntry(MIXED, "t3", 0, null, "eliminated");
     expect((await previewNextRound(MIXED)).data).toMatchObject({ kind: "waiting", message: "2 matches of the current round still to finish." });
+  });
+});
+
+describe("a round with a timetable", () => {
+  const FIRST = "2026-12-26T04:30:00.000Z"; // 10:00 in India
+  const at = (minutes: number) => new Date(Date.parse(FIRST) + minutes * 60_000).toISOString();
+  const cup = () => ds.query("matches", [{ field: "tournament_id", op: "==", value: MIXED }]);
+  const whenAndWhere = (matches: Doc[]) => matches.map((m) => `${String(m.scheduled_at)} ${String(m.venue)}`).sort();
+
+  it("plays the groups on one day, on two pitches", async () => {
+    await mixedCupGroups();
+    for (const { id } of await cup()) await ds.delete("matches", id);
+    const { data } = await previewNextRound(MIXED, { groupCount: 2 });
+    // The page works out the same days from what it is shown.
+    const planned = data!.matches.map(({ teams, round }) => ({ teams, round }));
+    const plan = { every: "once", minutes: 30, pitches: 2 } as const;
+    expect((await createNextRound(MIXED, { groupCount: 2 }, FIRST, plan)).data).toMatchObject({ count: 6 });
+    const made = await cup();
+    expect(whenAndWhere(made)).toEqual([0, 30, 60].flatMap((m) => [`${at(m)} Pitch 1`, `${at(m)} Pitch 2`]));
+    const shown = timetable(planned, FIRST, plan);
+    for (const [i, { teams }] of planned.entries()) {
+      const match = made.find((m) => m.team1_id === teams[0] && m.team2_id === teams[1]);
+      expect(match).toMatchObject({ scheduled_at: shown[i]!.scheduled_at, venue: `Pitch ${shown[i]!.pitch}`, round: planned[i]!.round });
+    }
+  });
+
+  it("plays the semi-finals one after the other, or a day apart", async () => {
+    await playedGroups();
+    const semis = async (every: "once" | "day") => {
+      expect((await createNextRound(MIXED, {}, FIRST, { every, minutes: 60, pitches: 1 })).data).toEqual({ count: 2, label: "Semi-final" });
+      const made = await knockoutMatches(MIXED);
+      for (const { id } of made) await ds.delete("matches", id);
+      return whenAndWhere(made);
+    };
+    expect(await semis("once")).toEqual([`${at(0)} null`, `${at(60)} null`]);
+    expect(await semis("day")).toEqual([`${at(0)} null`, `${at(24 * 60)} null`]);
+  });
+
+  it("takes none that cannot be played, and without one all stays as it was", async () => {
+    await playedGroups();
+    expect((await createNextRound(MIXED, {}, FIRST, { every: "once", minutes: -5, pitches: 1 })).error).toMatch(/minutes/);
+    expect(await knockoutMatches(MIXED)).toEqual([]);
+    await createNextRound(MIXED, {}, FIRST);
+    expect(whenAndWhere(await knockoutMatches(MIXED))).toEqual([`${at(0)} null`, `${at(0)} null`]);
   });
 });
 

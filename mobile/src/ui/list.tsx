@@ -15,7 +15,8 @@ export function List({ children }: { children: ReactNode }) {
     <Card style={{ overflow: "hidden" }}>
       {rows.map((row, i) => (
         <Fragment key={i}>
-          {i > 0 && <Divider inset={16} />}
+          {/* Over the edge of the row: between two that are chosen, what the line leaves free would show as a white stroke. */}
+          {i > 0 && <View style={{ height: 0, zIndex: 1 }}><Divider inset={16} /></View>}
           {row}
         </Fragment>
       ))}

@@ -59,8 +59,9 @@ describe("tournament standings", () => {
     const matches = seed.matches!.filter(
       (m) => m.tournament_id === tournamentId,
     ).length;
-    // registrations + matches + (empty) standings query, nothing else
-    expect(summaryReads).toBe(registrations + matches + 1);
+    // registrations + matches + (empty) standings query, and the tournament,
+    // as two of its teams meet twice (that could be a final); nothing else
+    expect(summaryReads).toBe(registrations + matches + 2);
 
     // Recomputing an unchanged table writes nothing.
     await recalculateTournamentStandings(withSummary, tournamentId);
@@ -85,6 +86,10 @@ describe("tournament standings", () => {
       winning_team_id: match.team2_id,
     });
     expect(ds.billedReads).toBeGreaterThan(before);
+    // A match that is said to be the final leaves a league's table.
+    const then = ds.billedReads;
+    await maybeRecalculateStandings(ds, match, { ...match, stage: "knockout" });
+    expect(ds.billedReads).toBeGreaterThan(then);
   });
 });
 
@@ -260,5 +265,57 @@ describe("net run rate", () => {
     });
     expect(A).toMatchObject({ overs_faced: 20, net_run_rate: -0.45 });
     expect(B).toMatchObject({ overs_faced: 19, net_run_rate: 0.45 });
+  });
+});
+
+describe("the table of a tournament with a final", () => {
+  /** The first of the two won by ten runs. */
+  const won = (a: string, b: string, more: Record<string, unknown> = {}) => ({
+    id: `${a}${b}`,
+    tournament_id: "T",
+    team1_id: a,
+    team2_id: b,
+    status: "completed",
+    result_type: "win",
+    winning_team_id: a,
+    overs_per_innings: 20,
+    innings_summary: [inn(a, 1, 150, 5, 120), inn(b, 2, 140, 5, 120, 151)],
+    created_at: "2026-07-01T10:00:00.000Z",
+    ...more,
+  });
+  /** Matches, points and net run rate of each team, before the final and after. */
+  async function tables(tournament_format: string) {
+    const ds = new MemoryDataSource({
+      tournaments: [{ id: "T", tournament_format }],
+      matches: [won("A", "B"), won("A", "C"), won("B", "C")],
+    });
+    const table = async () => {
+      await recalculateTournamentStandings(ds, "T");
+      return Object.fromEntries(
+        ds
+          .all("tournament_standings")
+          .map((r) => [r.team_id, [r.matches_played, r.points, r.net_run_rate]]),
+      );
+    };
+    const before = await table();
+    await ds.insert("matches", [
+      won("B", "A", { stage: "knockout", round: 1, created_at: "2026-07-20T10:00:00.000Z" }),
+    ]);
+    return [before, await table()];
+  }
+
+  it("is the league's, whoever wins it", async () => {
+    for (const format of ["league", "round_robin"]) {
+      const [before, after] = await tables(format);
+      expect(before).toEqual({ A: [2, 4, 0.5], B: [2, 2, 0], C: [2, 0, -0.5] });
+      expect(after).toEqual(before);
+    }
+  });
+
+  it("counts every match of a cup, as it did", async () => {
+    for (const format of ["mixed", "knockout"]) {
+      const [, after] = await tables(format);
+      expect(after).toMatchObject({ A: [3, 4, expect.any(Number)], B: [3, 4, expect.any(Number)] });
+    }
   });
 });

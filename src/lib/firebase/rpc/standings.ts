@@ -1,12 +1,14 @@
 /**
  * Tournament points table, ported from `recalculate_tournament_standings`
- * (ICC net-run-rate rules, abandoned matches count as no-results).
+ * (ICC net-run-rate rules, abandoned matches count as no-results). A league's
+ * leaves out its final (`tableMatches`).
  *
  * Reads the tournament's registrations, matches and standings (innings
  * totals come from each match's `innings_summary`; only matches without one
  * read their innings, in batches) and writes only the rows that changed.
  */
 
+import { tableMatches, type LeagueOf } from "~/lib/tournament-scheduler";
 import { nrrFigures } from "~/lib/tournament-standings";
 import { resultsOf } from "~/lib/table-check";
 import { afterSave } from "../after-save";
@@ -21,6 +23,25 @@ import type {
 function round(n: number, digits: number): number {
   const f = 10 ** digits;
   return Math.round(n * f) / f;
+}
+
+/**
+ * The matches the table counts. The tournament tells which are a league's
+ * own; it is not read where all count: none is of a knockout, and no two
+ * teams meet twice.
+ */
+async function countedOf(
+  ds: DataSource,
+  tournamentId: string,
+  matches: MatchesRow[],
+): Promise<MatchesRow[]> {
+  const pairs = new Set(
+    matches.map((m) => [m.team1_id, m.team2_id].sort().join()),
+  );
+  const plain = !matches.some((m) => m.stage === "knockout");
+  if (plain && pairs.size === matches.length) return matches;
+  const tournament = await ds.getById("tournaments", tournamentId);
+  return tableMatches((tournament ?? {}) as LeagueOf, matches);
 }
 
 /** Registration statuses whose team is not (yet) in the points table. */
@@ -49,8 +70,10 @@ export async function recalculateTournamentStandings(
     ]) as Promise<unknown> as Promise<TournamentStandingsRow[]>,
   ]);
 
-  const matchDocs = allMatchDocs.filter(
-    (m) => m.id !== options.excludeMatchId,
+  const matchDocs = await countedOf(
+    ds,
+    tournamentId,
+    allMatchDocs.filter((m) => m.id !== options.excludeMatchId),
   );
 
   const teamIds = new Set<string>();
@@ -228,6 +251,7 @@ const STANDINGS_INPUTS = [
   "team1_id",
   "team2_id",
   "tournament_id",
+  "stage",
   "balls_per_over",
   "wickets_per_innings",
   "overs_per_innings",

@@ -1,3 +1,5 @@
+import { pitchOf } from "./timetable";
+
 /**
  * A list of matches split the way fixture pages show them: live, upcoming,
  * results, and no result (abandoned or cancelled: they count in the points
@@ -59,3 +61,17 @@ export const latestFirst = (a: Listed, b: Listed): number =>
   place(b).localeCompare(place(a));
 const place = (m: Listed) =>
   listedAt(m) ?? (fitsStatus(m.status, "completed") ? "" : "9999");
+
+/** The same list, with those that begin at the same time in the order of their pitches. */
+export function byPitch<
+  T extends { scheduled_at?: string | null; venue?: string | null },
+>(matches: readonly T[]): T[] {
+  const turn = new Map<T["scheduled_at"], number>();
+  for (const { scheduled_at } of matches)
+    if (!turn.has(scheduled_at)) turn.set(scheduled_at, turn.size);
+  return [...matches].sort(
+    (a, b) =>
+      turn.get(a.scheduled_at)! - turn.get(b.scheduled_at)! ||
+      (pitchOf(a.venue) ?? 0) - (pitchOf(b.venue) ?? 0),
+  );
+}
