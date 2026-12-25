@@ -41,7 +41,7 @@ export const People: LookParts["People"] = ({ label, side, people, columns = 1, 
           ) : (
             <span className={css.dash} />
           )}
-          {p.no && <span className={css.no}>{p.no}</span>}
+          {p.no !== undefined && <span className={css.no}>{p.no}</span>}
           <Name forms={p.name} max={size} min={22} wide={86}>
             {(name) => <Called name={name} />}
           </Name>
