@@ -45,7 +45,7 @@ export const Banner: LookParts["Banner"] = ({ side = null, text, crest, figure }
       )}
       <span className={cn(css.bannerText, !crest && css.bannerLine)}>
         {crest ? (
-          <Name forms={text} max={36} min={22} wide={86} />
+          <Name forms={text} max={36} min={22} wide={86} whole />
         ) : (
           <Fit forms={texts} max={36} min={25}>
             {(form) => <Numbers text={texts[form]!} />}
