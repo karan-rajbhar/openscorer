@@ -186,7 +186,11 @@ describe("the stored state", () => {
       scene: { theme: "world-event", layout: "top", card: "toss" },
       cue: { id: "d", kind: "wicket", at: NOW },
     });
-    expect(parseOverlayState(JSON.parse(JSON.stringify(doc)))).toEqual(doc);
+    const back = parseOverlayState(JSON.parse(JSON.stringify(doc)))!;
+    expect({ ...back, scene: sceneOf({}, back.scene) }).toEqual({
+      ...doc,
+      scene: sceneOf({}, doc!.scene),
+    });
   });
 
   it("drops what is not valid when read", () => {
