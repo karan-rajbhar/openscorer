@@ -47,6 +47,7 @@ import { getScoringState } from "~/app/matches/queries";
 import { ADMIN, syntheticTables } from "~/lib/firebase/scoring/__fixtures__/golden";
 import { stage2Driver, type Stage2Side } from "~/lib/firebase/scoring/__fixtures__/stage2";
 import { serverClientFor, type ServerClient } from "~/lib/firebase/server-client";
+import { heldBall } from "~/lib/held-ball";
 import { LIVE_REFETCH_DELAY_MS } from "~/lib/hooks/useLiveState";
 import { getConfirmedState } from "~/lib/offline-match-cache";
 import { getDeadLetterActions, getPendingActions } from "~/lib/offline-queue";
@@ -301,6 +302,21 @@ describe("the scoring screen while a player is replaced", () => {
     expect(r.current.match?.player_of_the_match_id).toBe("a1");
     await replace("a1", "a5");
     expect(r.current.match?.player_of_the_match_id).toBe("a5");
+  });
+});
+
+describe("the scoring screen at the end of an over", () => {
+  it("does not ask who bowls next over the question where its last ball went", async () => {
+    const r = await begun();
+    for (let i = 0; i < 4; i += 1) await ball(r, 0);
+    await doing(() => r.current.onScore(4, undefined, undefined, true));
+    expect(heldBall(M)).not.toBeNull();
+    expect(r.current).toMatchObject({ isOverComplete: true, showSelectBowler: false });
+    // Asked nothing, as on the site: at once.
+    await doing(() => r.current.handleUndo());
+    await doing(() => r.current.onScore(4));
+    expect(r.current).toMatchObject({ isOverComplete: true, showSelectBowler: true });
+    act(() => r.current.setShowSelectBowler(false));
   });
 });
 
