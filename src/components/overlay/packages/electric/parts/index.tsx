@@ -5,12 +5,14 @@ import { el, paint } from "../colour";
 import { Crest } from "../crest";
 import { Card } from "./card";
 import { Facts } from "./facts";
+import { Balls, Line, Note, Share } from "./lines";
 import { Portrait, Sponsor } from "./marks";
 import { Names, Table } from "./table";
+import { Third } from "./third";
 
 const CHART: ChartInk = {
-  side1: paint(1)("glow"),
-  side2: paint(2)("glow"),
+  side1: paint(1)("mark"),
+  side2: paint(2)("mark"),
   wicket: paint("out")("main"),
   onWicket: "#fff",
   grid: el("hair"),
@@ -24,4 +26,4 @@ const CHART: ChartInk = {
   large: 40,
 };
 
-export const PARTS = { Card, Table, Facts, Names, Portrait, Crest, Sponsor, chart: CHART } satisfies Partial<LookParts>;
+export const PARTS = { Card, Table, Third, Facts, Share, Names, Balls, Note, Portrait, Crest, Sponsor, Line, chart: CHART } satisfies Partial<LookParts>;

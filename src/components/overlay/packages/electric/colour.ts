@@ -76,8 +76,8 @@ function metal(hex: string) {
   return { m0: tone(base, 0.16, 0.45), m1: tone(base, 0.02), m2: tone(base, -0.2, 0.95), m3: tone(base, 0.12, 0.6), m4: tone(base, -0.3, 0.9) };
 }
 
-/** All a side is painted with. */
-function enamel({ main: chosen, trim }: SideColours, own: OwnColours | null) {
+/** All a side is painted with. `glass`: what its lines and words are drawn on in a chart. */
+function enamel({ main: chosen, trim }: SideColours, own: OwnColours | null, glass: readonly string[]) {
   const e = lit(chosen);
   const { on, main, hot, foot, deep, pale } = e;
   const dark = on === INK;
@@ -106,6 +106,8 @@ function enamel({ main: chosen, trim }: SideColours, own: OwnColours | null) {
     /** What it lights the rail with: a black second colour gives none. */
     lamp: contrast(edge, "#070424") < 2.4 ? glow : edge,
     rim: tone(glow, 0.18, 0.7),
+    /** Its line in a chart, and its name beside it. */
+    mark: until(main, contrast(WHITE, glass[1]!) > 4.5 ? 0.02 : -0.02, (c) => glass.every((g) => contrast(c, g) >= 5.2)),
     line,
     /** The big words' body: its front, its middle and its last edge. */
     "body-a": tone(body, 0.04),
@@ -252,8 +254,9 @@ export function electricVars({ state, colours }: PaletteContext): Record<string,
   const sides = sideColours(state, OWN);
   const key = JSON.stringify([sides, colours]);
   if (last?.key !== key) {
-    const paints = [ownEnamel(colours), ...sides, OUT].map((pair, i) => named(`e${i}`, enamel(pair, colours)));
-    last = { key, vars: Object.assign(named("el", { ...night(colours, sides), ...tileOf(colours, false) }), ...paints) as Record<string, string> };
+    const light = night(colours, sides);
+    const paints = [ownEnamel(colours), ...sides, OUT].map((pair, i) => named(`e${i}`, enamel(pair, colours, [light.g0, light.g1, light.g2])));
+    last = { key, vars: Object.assign(named("el", { ...light, ...tileOf(colours, false) }), ...paints) as Record<string, string> };
   }
   return last.vars;
 }
