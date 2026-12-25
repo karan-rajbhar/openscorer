@@ -29,6 +29,7 @@ const CHASE: ElementBaseProps = {
   match: { ...match, player_of_the_match: { id: "p", full_name: "Ben Carter" } },
   snapshots: {
     ...snapshots,
+    mostWickets: { title: "Most wickets", metric: "Wickets", rows: [{ name: "Ben Carter", value: 9 }] },
     series: { ...snapshots.series, [state.last_wicket!.player_id]: { matches: 3 } },
   },
   layout: "bottom",
@@ -76,6 +77,7 @@ describe("a view", () => {
     ["42", "full", "winPredictor", { variant: "card" }],
     ["20", "full", "pointsTable", { table: snapshots.pointsTable }],
     ["43", "full", "leaderboard", { board: snapshots.leaderboard }],
+    ["47", "full", "leaderboard", { board: CHASE.snapshots!.mostWickets }],
     ["44", "full", "nextFixture", { fixture: snapshots.nextFixture }],
     ["29", "full", "playerOfTheMatch", { innings: INNINGS }],
     ["46", "full", "sponsorWall", { sponsors }],
@@ -119,11 +121,11 @@ describe("a view", () => {
     ["a whole over", { state: { innings_number: 1, total_balls: 5 } }, ["21", "22", "41"]],
     ["an innings in play", { state: { status: "completed" } }, ["42"]],
     ["the match read", { match: null }, ["6", "7", "29"]],
-    ["the tables", { snapshots: null }, ["20", "43", "44", "36", "37", "38", "39"]],
+    ["the tables", { snapshots: null }, ["20", "43", "47", "44", "36", "37", "38", "39"]],
     [
       "a row in them",
-      { snapshots: { pointsTable: { title: "Group A", rows: [] }, leaderboard: { title: "Most runs", metric: "Runs", rows: [] }, series: {} } },
-      ["20", "43", "36", "37", "38", "39"],
+      { snapshots: { pointsTable: { title: "Group A", rows: [] }, leaderboard: { title: "Most runs", metric: "Runs", rows: [] }, mostWickets: { title: "Most wickets", metric: "Wickets", rows: [] }, series: {} } },
+      ["20", "43", "47", "36", "37", "38", "39"],
     ],
     ["sponsors", { sponsors: [] }, ["46"]],
   ];

@@ -27,6 +27,7 @@
 import type {
   ActiveLowerThirdStrap,
   BroadcastViewId,
+  LeaderboardSnapshot,
   LowerThirdStrapType,
   OverlaySnapshots,
   PresentationCardType,
@@ -163,8 +164,11 @@ export type StoredStrap = ActiveLowerThirdStrap & { at: number };
 export const CLEARABLE_LAYERS = ["view", "card", "strap", "sting"] as const;
 export type ClearableLayer = (typeof CLEARABLE_LAYERS)[number];
 
-/** Server time (ms) each layer was last taken off. */
-export type OverlayCleared = Partial<Record<ClearableLayer, number>>;
+/**
+ * Server time (ms) each layer was last taken off, and of a second take-off
+ * in a row (`rest`): what comes by itself rests until the match goes on.
+ */
+export type OverlayCleared = Partial<Record<ClearableLayer | "rest", number>>;
 
 export interface OverlayStateDoc {
   match_id: string;
@@ -233,6 +237,7 @@ const VIEW_IDS: readonly BroadcastViewId[] = [
   "44",
   "45",
   "46",
+  "47",
 ];
 
 const CARDS: readonly PresentationCardType[] = [
@@ -423,6 +428,30 @@ function seriesOf(v: unknown): Record<string, SeriesFigures> | undefined {
   return out;
 }
 
+function leaderboardOf(v: unknown): LeaderboardSnapshot | undefined {
+  const lb = v as Record<string, unknown> | null | undefined;
+  if (!lb || !Array.isArray(lb.rows)) return undefined;
+  return {
+    title: text(lb.title, 80) || "Leaders",
+    metric: text(lb.metric, 20) || "",
+    rows: lb.rows.slice(0, MAX_LEADERS).flatMap((raw) => {
+      const row = raw as Record<string, unknown>;
+      const name = text(row?.name, 80);
+      const value = num(row?.value) ?? text(row?.value, 16);
+      if (!name || value === undefined) return [];
+      return [
+        {
+          name,
+          team: text(row.team, 80) ?? null,
+          value,
+          detail: text(row.detail, 80) ?? null,
+          playerId: text(row.playerId, 128) ?? null,
+        },
+      ];
+    }),
+  };
+}
+
 /** Snapshots from the control room, validated and capped; null clears. */
 export function snapshotsOf(v: unknown): OverlaySnapshots | null | undefined {
   if (v === null) return null;
@@ -454,29 +483,10 @@ export function snapshotsOf(v: unknown): OverlaySnapshots | null | undefined {
       }),
     };
   }
-  const lb = r.leaderboard as Record<string, unknown> | null | undefined;
-  if (lb && Array.isArray(lb.rows)) {
-    out.leaderboard = {
-      title: text(lb.title, 80) || "Leaders",
-      metric: text(lb.metric, 20) || "",
-      rows: lb.rows.slice(0, MAX_LEADERS).flatMap((raw) => {
-        const row = raw as Record<string, unknown>;
-        const name = text(row?.name, 80);
-        const value =
-          num(row?.value) ?? text(row?.value, 16);
-        if (!name || value === undefined) return [];
-        return [
-          {
-            name,
-            team: text(row.team, 80) ?? null,
-            value,
-            detail: text(row.detail, 80) ?? null,
-            playerId: text(row.playerId, 128) ?? null,
-          },
-        ];
-      }),
-    };
-  }
+  const leaderboard = leaderboardOf(r.leaderboard);
+  if (leaderboard) out.leaderboard = leaderboard;
+  const mostWickets = leaderboardOf(r.mostWickets);
+  if (mostWickets) out.mostWickets = mostWickets;
   const fx = r.nextFixture as Record<string, unknown> | null | undefined;
   const team1 = text(fx?.team1, 80);
   const team2 = text(fx?.team2, 80);
@@ -660,6 +670,30 @@ export function overlayPatchOf(
   return Object.keys(patch).length ? patch : null;
 }
 
+/** Two take-offs within this time are about whatever comes by itself. */
+const REST_MS = 60_000;
+
+/**
+ * The stamps a take-off leaves in the state it finds (`before`): the second
+ * in a row, with nothing of the producer's own there, stamps `rest` too.
+ */
+export function takenOff(
+  before: OverlayStateDoc | null,
+  cleared: OverlayCleared,
+  now: number,
+): OverlayCleared {
+  const scene = sceneAt(sceneOf({}, before?.scene), now);
+  // A card and a view have the same place.
+  const picture = "card" in cleared || "view" in cleared;
+  const strap = "strap" in cleared;
+  const own =
+    (picture && (scene.card !== "none" || !!scene.view)) ||
+    (strap && !!strapOnAir(before, now));
+  const { card = 0, view = 0, strap: line = 0 } = before?.cleared ?? {};
+  const last = Math.max(picture ? Math.max(card, view) : 0, strap ? line : 0);
+  return !own && now - last < REST_MS ? { ...cleared, rest: now } : cleared;
+}
+
 /**
  * The state after a command, as the server stores it (the demo match's
  * control room applies its commands with this instead).
@@ -696,7 +730,7 @@ export function applyOverlayPatch(
     ...(patch.auto !== undefined ? { auto: patch.auto } : {}),
     ...(patch.snapshots !== undefined ? { snapshots: patch.snapshots } : {}),
     ...(patch.cleared
-      ? { cleared: { ...base.cleared, ...patch.cleared } }
+      ? { cleared: { ...base.cleared, ...takenOff(doc, patch.cleared, now) } }
       : {}),
   };
 }
@@ -738,7 +772,7 @@ export function parseOverlayState(raw: unknown): OverlayStateDoc | null {
 
 function clearedOf(r: Record<string, unknown>): OverlayCleared {
   const out: OverlayCleared = {};
-  for (const layer of CLEARABLE_LAYERS) {
+  for (const layer of [...CLEARABLE_LAYERS, "rest"] as const) {
     const at = num(r[layer]);
     if (at !== undefined) out[layer] = at;
   }
