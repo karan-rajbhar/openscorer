@@ -188,6 +188,11 @@ describe("after the match", () => {
     ]);
   });
 
+  it("says how it ended also when it was abandoned or awarded", () => {
+    const off = input({ status: "abandoned", result_description: "Match abandoned: Rain" }, { match: { ...best, player_of_the_match: null } as Match });
+    expect(plan(off).slice(0, 2)).toEqual(["8 to 53 result", "68 to 83 2"]);
+  });
+
   it("shows a player of the match who is chosen later at once", () => {
     const later = input({ ...won, updated_at: iso(400) }, { match: best });
     expect(plan(later, 400).slice(0, 2)).toEqual(["404 to 419 29", "434 to 449 2"]);

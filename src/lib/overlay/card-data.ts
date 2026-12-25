@@ -58,6 +58,7 @@ export function presentationCardAvailable(
     case "over_summary":
       return overTokens(state).length > 0;
     case "result":
-      return state.status === "completed" && !!state.result_description;
+      // A match in its super over has a line about that.
+      return (state.status === "completed" || state.status === "abandoned") && !!state.result_description;
   }
 }
