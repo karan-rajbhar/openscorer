@@ -57,6 +57,7 @@ function glassOf(primary: string | undefined) {
       "well-0": tone(night, -0.12),
       "well-1": tone(night, -0.07),
       lane: tone(night, -0.07, 1.2),
+      grid: tone(night, -0.18),
       lit: WHITE,
       sky: WHITE,
       shade: tone(night, -0.3),
@@ -78,6 +79,7 @@ function glassOf(primary: string | undefined) {
     "well-0": tone(night, -0.1, 0.4),
     "well-1": tone(night, -0.02, 0.9),
     lane: tone(night, 0.085, 1.5),
+    grid: tone(night, 0.17, 1.3),
     lit: tint(0.931, 0.033),
     sky: tint(0.805, 0.098),
     shade: tint(0.103, 0.033),
@@ -187,6 +189,8 @@ function sideOf({ main, trim: second }: SideColours, glass: Glass) {
     /** Beside the enamel, in thin blades; and in letters and lines on the glass. */
     glow: hexOf({ ...source, l: glass.pale ? source.l : Math.max(source.l, 0.45) }),
     edge: until(hexOf({ l: glass.pale ? Math.min(source.l, 0.5) : clamp(source.l + 0.2, 0.7, 0.97), c: source.c * 0.75, h: source.h }), glass.pale ? -0.01 : 0.01, tone(glass.night, glass.pale ? -0.06 : 0.045), 4.6),
+    /** A chart's lines and bars, and letters beside them: as full as they may be. */
+    line: until(hexOf({ ...source, l: glass.pale ? Math.min(source.l, 0.55) : Math.max(source.l, 0.55) }), glass.pale ? -0.01 : 0.01, tone(glass.night, glass.pale ? -0.06 : 0.045), 4.6),
     "field-0": dark ? hexOf({ l: 0.36, c, h }) : tone(main, 0.1),
     "field-1": dark ? hexOf({ l: 0.24, c, h }) : main,
     "field-2": dark ? hexOf({ l: 0.12, c, h }) : deep(main, 0.46),
