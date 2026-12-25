@@ -94,6 +94,23 @@ describe.each(PACKAGE_MANIFEST.map((p) => p.id))("on %s", (look) => {
     expect(words).not.toMatch(/\bneed/i);
   });
 
+  it("a chase that rain cut short has its own overs and target", () => {
+    const cut = { dls_overs: 12, target_runs: 98, runs_needed: 38, balls_remaining: 32, total_runs: 60, total_balls: 40 };
+    const state = { ...galleryMatch("live", "normal").state, ...cut };
+    expect(drawElement(look, "scoreBug", {}, { state }).words).toMatch(/\b12\b/);
+    const between = { ...galleryMatch("break", "normal").state, dls_overs: 12, target_runs: 98, runs_needed: 98 };
+    expect(drawElement(look, "inningsBreak", {}, { state: between }).words).toMatch(/98/);
+  });
+
+  it("the break before a super over's chase is about the super over", () => {
+    const first = { ...DEMO_MATCH_DETAILS.innings![0]!, id: "super", innings_number: 3, total_runs: 11, total_wickets: 1, total_balls: 6, batting_performances: [], bowling_performances: [] };
+    const state = { ...galleryMatch("break", "normal").state, innings_number: 4, target_runs: 12, runs_needed: 12, balls_remaining: 6 };
+    const { words } = drawElement(look, "inningsBreak", {}, { state, innings: [...DEMO_MATCH_DETAILS.innings!, first] });
+    expect(words).toMatch(/\b11\D{1,3}1\b/);
+    expect(words).toMatch(/\b12\b/);
+    expect(words).not.toMatch(/157/);
+  });
+
   it("a player's profile has their photo, where there is one", () => {
     const photo = galleryMatch("live", "photos").career.avatarUrl!;
     expect(drawElement(look, "playerProfile", { data: "photos" }).html).toContain(photo);
