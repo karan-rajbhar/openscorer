@@ -608,6 +608,10 @@
 .cast {
   font-size: 88px;
 }
+/* On white glass its shadow would show as dirt. */
+.cast span::before {
+  content: none;
+}
 .cast [data-clip-text] {
   background-image: linear-gradient(var(--g-figure-0) 10%, var(--g-figure-1) 40%, var(--g-figure-2) 64%, var(--g-figure-1) 82%, var(--g-figure-2));
 }

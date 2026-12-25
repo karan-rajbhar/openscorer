@@ -22,7 +22,7 @@ const chart: ChartInk = {
   round: 3,
   four: g("four-0"),
   six: g("gold"),
-  run: g("steel-1"),
+  run: g("mist"),
   small: 26,
   large: 36,
 };

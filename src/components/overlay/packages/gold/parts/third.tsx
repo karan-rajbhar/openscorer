@@ -36,9 +36,10 @@ interface PaneProps {
   end?: number;
 }
 
+/** Its light is a narrow one: the word on the field must read, whichever metal a producer chose. */
 const FIELDS = {
-  red: { metal: [g("wicket-0"), g("wicket-1")], glow: g("wicket-0") },
-  gold: { metal: [g("metal-1"), g("metal-5")], glow: g("metal-4") },
+  red: { metal: [[0, g("wicket-0")], [1, g("wicket-1")]], glow: g("wicket-0") },
+  gold: { metal: [[0, g("metal-1")], [0.24, g("metal-4")], [1, g("metal-5")]], glow: g("metal-4") },
 } as const;
 
 /** Three blades after a field, each thinner than the last. */
@@ -70,7 +71,7 @@ const Pane = memo(function Pane({ width, height: h, cut, field, from, end = 0 }:
           )}
           {own ? (
             <>
-              <path d={slab(0, from, 0, h, m)} fill={pen.down(0, h, [[0, own.metal[0]], [1, own.metal[1]]])} />
+              <path d={slab(0, from, 0, h, m)} fill={pen.down(0, h, own.metal)} />
               <path d={slab(0, from, 0, h, m)} fill={pen.lines(6, 1, 0.07, "#fff")} />
             </>
           ) : (
