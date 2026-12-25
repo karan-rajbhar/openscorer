@@ -5,7 +5,7 @@ import { Button } from "~/components/ds/button";
 import { AcceptTermsDialog } from "~/components/legal/accept-terms-dialog";
 import { LegalLinks } from "~/components/legal/legal-links";
 import { LegalSection } from "~/components/legal/legal-page";
-import { RulesCard } from "~/components/legal/rules-again";
+import { RulesCard } from "~/components/legal/rules-card";
 import { ByContinuing } from "~/components/legal/with-links";
 import { TERMS } from "~/lib/legal/terms";
 import { Caption, Specimen } from "../_components/doc";
