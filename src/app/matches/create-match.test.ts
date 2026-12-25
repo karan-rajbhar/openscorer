@@ -348,7 +348,7 @@ describe("who scored a match with them and scores the next one too", () => {
     const { data, error } = await createMatch({ ...base, scorerIds, scorersOf });
     return error ?? (await ds.getById("matches", data!.id as string))!.match_admins;
   };
-  const NOT_WITH_YOU = "Somebody here did not score that match with you. Take them off and try again.";
+  const NOT_WITH_YOU = "Somebody here did not score the last match with you. Take them off and try again.";
 
   it("may do so from the first moment", async () => {
     expect(await scorers(["per", "noor"])).toEqual(["u1", "per", "noor"]);

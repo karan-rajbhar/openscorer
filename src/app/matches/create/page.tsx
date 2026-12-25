@@ -413,7 +413,7 @@ function MatchSetupForm({
   ) {
     blocker = `Your team is not registered in ${selectedTournament?.name ?? "this tournament"}`;
   }
-  if (!blocker && also.loading) blocker = "Loading who else scores";
+  if (!blocker && also.loading) blocker = "Loading the other scorers";
 
   const pickFormat = (format: MatchFormat) => {
     setMatchFormat(format);

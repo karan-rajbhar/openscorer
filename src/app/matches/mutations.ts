@@ -137,7 +137,7 @@ async function alsoScoring(
   if (!theirs || people.length < ids.length) {
     return {
       error:
-        "Somebody here did not score that match with you. Take them off and try again.",
+        "Somebody here did not score the last match with you. Take them off and try again.",
     };
   }
   for (const { id, full_name } of people) {

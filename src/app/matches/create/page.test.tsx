@@ -595,7 +595,7 @@ describe("New match form", () => {
       scorersOf.mockReturnValue({ isLoading: true, failureCount: 0 });
       const { rerender } = render(<CreateMatchPage />);
       expect(startButton()).toBeDisabled();
-      expect(startButton()).toHaveAccessibleDescription("Loading who else scores");
+      expect(startButton()).toHaveAccessibleDescription("Loading the other scorers");
       scorersOf.mockReturnValue(scored);
       rerender(<CreateMatchPage />);
       expect(scorersOf).toHaveBeenLastCalledWith("m5");
