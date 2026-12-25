@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 
 /** Each read of `table/id` waits until the test answers it. */
@@ -27,7 +27,7 @@ vi.mock("~/lib/firebase/realtime", () => ({
 import { DEMO_MATCH_DETAILS } from "~/app/overlay/[matchId]/demo-data";
 import { buildLiveScorecard } from "~/lib/firebase/live-scorecard";
 import { DESK } from "~/lib/overlay/desk";
-import { clearOverlayDocCache, showsScorecard, useDocWhenShown, useStageMatch } from "./overlay-data";
+import { clearOverlayDocCache, showsScorecard, useDocWhenShown, useFreshMatch, useStageMatch } from "./overlay-data";
 
 afterEach(() => {
   reads.clear();
@@ -94,5 +94,55 @@ describe("useStageMatch", () => {
     expect(overs).toEqual(innings.map((i) => i.id));
     const runs = (of: typeof now | undefined) => of?.map((i) => `${i.id} ${i.total_runs}`).sort();
     expect(runs(result.current?.innings as typeof now)).toEqual(runs(now));
+  });
+});
+
+describe("useFreshMatch", () => {
+  const ID = "33333333-2222-4333-8444-888888888888";
+  const old = { ...DEMO_MATCH_DETAILS, id: ID, player_of_the_match: undefined };
+  const fresh = { ...old, player_of_the_match: { id: "u1", full_name: "A Player" } };
+  const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  let answers: Array<() => Response> = [];
+  const asked = vi.fn(async () => (answers.shift() ?? (() => Response.json({ match: fresh })))());
+  const page = (match: typeof old | null) =>
+    renderHook(({ live }) => useFreshMatch(ID, match as never, live), { initialProps: { live: { version: 1, matchRev: "a" } } });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", asked);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    asked.mockClear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("asks again until the server answers", async () => {
+    const down = () => new Response(null, { status: 500 });
+    answers = [down, down];
+    const { result, rerender, unmount } = page(old);
+    const best = () => result.current?.player_of_the_match?.full_name;
+    rerender({ live: { version: 2, matchRev: "b" } });
+    await wait(1_500);
+    expect([asked.mock.calls.length, best()]).toEqual([1, undefined]);
+    await wait(6_000);
+    expect([asked.mock.calls.length, best()]).toEqual([3, "A Player"]);
+    await wait(600_000);
+    expect(asked).toHaveBeenCalledTimes(3);
+    answers = [down];
+    rerender({ live: { version: 3, matchRev: "c" } });
+    await wait(1_500);
+    unmount();
+    await wait(600_000);
+    expect(asked).toHaveBeenCalledTimes(4);
+  });
+
+  it("reads the match of a page that came without it", async () => {
+    const { result } = page(null);
+    await wait(1_500);
+    expect(result.current?.id).toBe(ID);
+    await wait(600_000);
+    expect(asked).toHaveBeenCalledTimes(1);
   });
 });

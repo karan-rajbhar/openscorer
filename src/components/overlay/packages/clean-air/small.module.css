@@ -1,0 +1,95 @@
+.corner {
+  position: fixed;
+  top: 36px;
+  right: 64px;
+  font-family: var(--pkg-font-display);
+}
+
+/* Under a bar that is at the top. */
+.corner[data-place="top"] {
+  top: 176px;
+}
+
+.sponsor {
+  position: absolute;
+  top: 0;
+  right: 0;
+  animation: opens 460ms cubic-bezier(0.3, 0, 0.2, 1) backwards;
+}
+
+/* The next one waits until the last one is gone. */
+.comes {
+  animation-delay: 260ms;
+}
+
+.goes {
+  animation: closes 260ms cubic-bezier(0.5, 0, 0.8, 0.5) both;
+}
+
+.logo {
+  max-width: 210px;
+  height: 60px;
+  object-fit: contain;
+}
+
+.said {
+  display: block;
+  line-height: 1.2;
+}
+
+.name {
+  font-weight: 700;
+}
+
+.tagline {
+  margin-top: 1px;
+  font-weight: 540;
+  color: var(--soft);
+}
+
+.text {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  font-family: var(--pkg-font-display);
+  animation: rises 360ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.crawl {
+  position: absolute;
+  inset: 0 0 0 86px;
+  font-size: 25px;
+  font-weight: 600;
+  line-height: 42px;
+  color: var(--air-ink-on);
+}
+
+@keyframes opens {
+  from {
+    clip-path: polygon(112% -60px, 112% -60px, 104% 160%, 104% 160%);
+  }
+  to {
+    clip-path: polygon(-8% -60px, 112% -60px, 104% 160%, -16% 160%);
+  }
+}
+
+@keyframes closes {
+  from {
+    clip-path: polygon(-8% -60px, 112% -60px, 104% 160%, -16% 160%);
+  }
+  to {
+    clip-path: polygon(112% -60px, 112% -60px, 104% 160%, 104% 160%);
+  }
+}
+
+@keyframes rises {
+  from {
+    transform: translateY(56px);
+  }
+}
+
+.corner[data-still] *,
+.text[data-still] {
+  animation: none;
+}

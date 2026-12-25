@@ -42,9 +42,21 @@ export const Ends = ({ left, right, from, to }: { left: MatchSide; right: MatchS
 export const EndCrests = ({ left, right }: { left: MatchSide; right: MatchSide }) => (
   <>
     <Crest team={left} size={120} style={{ position: "absolute", left: 56, top: -13 }} />
-    <Crest team={right} size={120} style={{ position: "absolute", left: 1756, top: -13 }} />
+    <span className={styles.waits}>
+      <Crest team={right} size={120} style={{ position: "absolute", left: 1756, top: -13 }} />
+    </span>
   </>
 );
+
+/** For its first second: what stands on the plates waits for them. */
+export function useEntry(): true | undefined {
+  const [entering, setEntering] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setEntering(false), 1000);
+    return () => clearTimeout(timer);
+  }, []);
+  return entering || undefined;
+}
 
 /** `on`, and `ms` longer: the time it takes to go. */
 export function useGoing(on: boolean, ms: number): boolean {

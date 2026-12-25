@@ -1,13 +1,13 @@
 "use client";
 
-import { Fragment } from "react";
 import { cn } from "~/lib/utils";
 import type { FactItem, LookParts } from "../../parts";
 import css from "./parts.module.css";
 
+/** A figure, or words ("c Shah b Khan"), which are set smaller. */
 const Value = ({ fact }: { fact: FactItem }) => (
   <dd>
-    <b>{fact.value}</b>
+    <b className={cn(!/^[\d.+-]/.test(String(fact.value)) && css.phrase)}>{fact.value}</b>
     {fact.note && <small>{fact.note}</small>}
   </dd>
 );
@@ -30,13 +30,11 @@ export const Facts: LookParts["Facts"] = ({ label, items, layout = "row" }) => {
   return (
     <dl aria-label={label ?? undefined} className={css.facts}>
       {label && <dt className={css.factsLabel}>{label}</dt>}
-      {items.map((f, i) => (
-        <Fragment key={f.label}>
-          <div className={cn(css.fact, (i > 0 || label) && css.after, f.strong && css.strong)}>
-            <dt>{f.label}</dt>
-            <Value fact={f} />
-          </div>
-        </Fragment>
+      {items.map((f) => (
+        <div key={f.label} className={cn(css.fact, f.strong && css.strong)}>
+          <dt>{f.label}</dt>
+          <Value fact={f} />
+        </div>
       ))}
     </dl>
   );

@@ -6,7 +6,9 @@ import type { BroadcastPackage } from "../types";
 import { unfinished } from "../unfinished";
 import { palette, vars } from "./colours";
 import { MOTIONS } from "./motions";
+import { Opener } from "./opener";
 import { ScoreBar } from "./score-bar";
+import { Corner, RunningText } from "./small";
 import { Sting } from "./sting";
 
 const mona = Mona_Sans({ subsets: ["latin"], display: "swap", preload: false, axes: ["wdth"], variable: "--font-mona" });
@@ -20,5 +22,5 @@ export const CLEAN_AIR: BroadcastPackage = {
   fonts: packageFonts({ display: mona }, "'Helvetica Neue', Arial, sans-serif"),
   motion: MOTIONS,
   parts: PLAIN_PARTS,
-  elements: { ...unfinished("clean-air").elements, ...PIECES, scoreBug: ScoreBar, sting: Sting },
+  elements: { ...unfinished("clean-air").elements, ...PIECES, scoreBug: ScoreBar, sting: Sting, matchIntro: Opener, sponsors: Corner, ticker: RunningText },
 };

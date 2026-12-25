@@ -175,9 +175,6 @@
   position: absolute;
   inset: 0 auto 0 0;
 }
-.said[data-gone] {
-  visibility: hidden;
-}
 .out {
   color: #fff;
 }
@@ -272,6 +269,121 @@
 .gauge [data-ball="none"] {
   background: rgba(255, 255, 255, 0.08);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+
+/* ---- what moves in the bar: the plates run in, then the names and the figures; after that only what is new ---- */
+.sheet {
+  animation: runs-in 0.5s cubic-bezier(0.2, 0.75, 0.2, 1) backwards;
+}
+.arrive,
+.said,
+.out {
+  animation: wipes 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.said {
+  animation-delay: 0.1s;
+}
+.said[data-gone] {
+  visibility: hidden;
+  animation: leaves 0.2s ease-in;
+}
+.digit {
+  animation: rolls 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+.frame {
+  animation: steps-up 0.36s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.look[data-in] .arrive,
+.look[data-in] .said,
+.look[data-in] .frame,
+.look[data-in] .current {
+  animation-delay: 0.26s;
+}
+.look[data-in] .digit {
+  animation-delay: 0.34s;
+}
+.look[data-in] .waits,
+.look[data-in] .gauge {
+  animation: falls 0.2s 0.24s backwards;
+}
+.current {
+  animation: falls 0.2s backwards;
+}
+/* A run goes through the rail as light. */
+.pulse {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 420px;
+  height: 5px;
+  background: linear-gradient(90deg, transparent, var(--el-volt) 60%, #fff);
+  opacity: 0;
+  animation: pulse 0.7s cubic-bezier(0.4, 0, 0.5, 1) 0.05s;
+}
+.mark > span {
+  animation: pops 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+.mark > [data-gone] {
+  animation: sinks 0.24s ease-in both;
+}
+.mark[data-below] {
+  --from: -26px;
+}
+@keyframes runs-in {
+  from {
+    clip-path: polygon(-2% -40%, -2% -40%, -3% 140%, -3% 140%);
+  }
+  to {
+    clip-path: polygon(-2% -40%, 103% -40%, 101% 140%, -3% 140%);
+  }
+}
+@keyframes leaves {
+  from {
+    visibility: visible;
+    clip-path: polygon(0 0, 110% 0, 100% 100%, -15% 100%);
+  }
+  to {
+    visibility: visible;
+    clip-path: polygon(110% 0, 110% 0, 100% 100%, 100% 100%);
+  }
+}
+@keyframes rolls {
+  from {
+    opacity: 0;
+    transform: translateY(0.5em);
+  }
+}
+@keyframes steps-up {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+}
+@keyframes pulse {
+  0% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  15% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(1480px);
+  }
+}
+@keyframes pops {
+  from {
+    transform: translateY(var(--from, 26px)) skewX(-15deg);
+  }
+}
+@keyframes sinks {
+  to {
+    transform: translateY(var(--from, 26px)) skewX(-15deg);
+  }
 }
 
 /* ---- the moments ---- */
@@ -481,12 +593,17 @@
   right: 84px;
 }
 .turn {
+  animation: wipes 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   position: absolute;
   top: 0;
   right: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+}
+.turn[data-gone] {
+  visibility: hidden;
+  animation: leaves 0.24s ease-in;
 }
 .motto {
   padding: 0 22px;
@@ -534,6 +651,9 @@
 }
 .lands {
   animation: lands 0.46s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+.rises .frame {
+  animation: none;
 }
 .rises {
   animation: rises 0.42s cubic-bezier(0.16, 1, 0.3, 1) backwards;
@@ -670,5 +790,14 @@
   34% {
     opacity: 1;
     transform: rotate(var(--from));
+  }
+}
+
+/* A preview of somebody who asked for stillness has it. */
+@media (prefers-reduced-motion: reduce) {
+  .look[data-calm],
+  .look[data-calm] * {
+    animation: none !important;
+    transition: none !important;
   }
 }

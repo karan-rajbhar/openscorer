@@ -10,8 +10,9 @@ import { useAir, type Dye } from "./colours";
 import { Plate, type Field } from "./fields";
 import { Medal } from "./medal";
 import { Narrow } from "./narrow";
-import { outline, veil, type Shape } from "./paint";
-import { above, paintBall, paintBurst, paintFrame, paintFront, paintRear, paintTrail, paintWord, type Way } from "./wave";
+import { veil, type Shape } from "./paint";
+import { Photo } from "./photo";
+import { above, paintBall, paintBurst, paintFront, paintRear, paintTrail, paintWord, type Way } from "./wave";
 import css from "./sting.module.css";
 
 /** A four comes twenty times in a match: it and what comes in between stay at the foot of the picture. */
@@ -127,17 +128,9 @@ const FRAME: Record<"left" | "right", Shape> = {
 function Who({ moment: { person, side }, dye, down }: { moment: Moment; dye: Dye; down: boolean }) {
   const img = useImageFallback(person?.photo ?? null);
   if (!img.show) return side && <Crest side={side} down={down} />;
-  const shape = FRAME[down ? "right" : "left"];
-  const [x, width] = down ? [1354, 438] : [128, 448];
-  const edge = (over: boolean) => <Painted x={x} y={shape.y} width={width} height={shape.h} pad={40} paint={paintFrame} from={{ shape, over }} />;
   return (
     <span className={css.who}>
-      {edge(false)}
-      <span className={css.whole} style={{ clipPath: `path("${outline(shape)}")` }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={person!.photo!} alt="" onError={img.onError} className={css.photo} data-out={down ? "" : undefined} style={{ left: x + width / 2 - shape.h / 2, top: shape.y, width: shape.h, height: shape.h, background: dye.silk }} />
-      </span>
-      {edge(true)}
+      <Photo src={person!.photo!} onError={img.onError} shape={FRAME[down ? "right" : "left"]} ground={dye.silk} out={down} />
     </span>
   );
 }

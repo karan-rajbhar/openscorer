@@ -7,7 +7,7 @@
 
 import type { Dye } from "./colours";
 import { contrast, lchOf } from "../shared";
-import { fall, flag, light, outline, rim, shade, shadow, silk, threads, trace, turned, veil, type Cloth, type Ctx, type Folds, type Shape } from "./paint";
+import { fall, flag, light, shade, shadow, silk, threads, trace, turned, veil, type Cloth, type Ctx, type Folds } from "./paint";
 
 const WHITE = "#ffffff";
 const NIGHT = "#030818";
@@ -112,16 +112,6 @@ export function above(way: Way): string {
   const curves: string[] = [];
   for (let i = 2; i < line.length; i += 6) curves.push(line.slice(i, i + 6).join(" "));
   return `M${X0} -400L${line[0]} ${line[1]}C${curves.join("C")}L${X1} -400Z`;
-}
-
-/** Around a photo: what it throws on the wave, and the light along its edge. */
-export function paintFrame(ctx: Ctx, { shape, over }: { shape: Shape; over: boolean }) {
-  const path = new Path2D(outline(shape));
-  if (!over) return shadow(ctx, path, 0.55, 2);
-  ctx.clip(path);
-  ctx.fillStyle = fall(ctx, shape.y, shape.h, [[0, veil(WHITE, 0.16)], [0.2, veil(WHITE, 0)], [0.6, veil(NIGHT, 0)], [1, veil(NIGHT, 0.75)]]);
-  ctx.fill(path);
-  rim(ctx, path, shape, { rim: [0.95, 0.6, 0.4, 0.3] });
 }
 
 // ---- the word --------------------------------------------------------------------

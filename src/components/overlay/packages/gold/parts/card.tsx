@@ -36,9 +36,12 @@ type Plate = NonNullable<CardProps["figure"]>;
 /** Of a digit, a point, a letter: about how wide they are, for a size of one. */
 const wide = (text: string, letter: number) => [...text].reduce((sum, c) => sum + (/\d/.test(c) ? 0.5 : /[.\s-]/.test(c) ? 0.27 : letter), 0);
 
+/** What stands beside the figure takes two lines where it is more than a word. */
+const TWO = 116;
+
 function plateWidth({ value, note, label }: Plate): number {
   const [number, words] = note ? apart(note) : [null, ""];
-  const beside = Math.max(number ? wide(number, 0.5) * 46 : 0, wide(words, 0.66) * 24, wide(label ?? "", 0.7) * 26);
+  const beside = Math.max(number ? wide(number, 0.5) * 46 : 0, Math.min(TWO, wide(words, 0.66) * 24), wide(label ?? "", 0.7) * 26);
   return Math.round(Math.min(620, 150 + wide(value, 0.5) * 98 + (/^\d+-\d+$/.test(value) ? 24 : 0) + beside));
 }
 
@@ -60,7 +63,7 @@ const Head = memo(function Head({ width, side, cut, plate }: { width: number; si
             <path key={from} d={slab(from!, from! + w!, 0, HEAD)} fill="#fff" opacity={0.07} />
           ))}
           {plate !== null &&
-            [[0, 3], [11, 8], [25, 5], [36.500, 2.6]].map(([from, w], i) => <path key={from} d={slab(field + from!, field + from! + w!, 0, HEAD)} fill={i ? inkOf(side)("glow") : g("gap")} />)}
+            [[0, 3], [11, 8], [25, 5], [36.5, 2.6]].map(([from, w], i) => <path key={from} d={slab(field + from!, field + from! + w!, 0, HEAD)} fill={i ? inkOf(side)("glow") : g("gap")} />)}
           <path d={slab(x0, x1, 0, 1.8)} transform={`translate(${m * 0.466} 0)`} fill={pen.over(x0, x1, [[0, "#fff", 0.8], [0.2, g("lit"), 0.6], [0.42, "#fff"], [0.7, g("lit"), 0.5], [1, "#fff", 0.75]])} />
           <ellipse cx={width * 0.4} cy={1} rx={150} ry={2.8} fill={pen.spot(SPOT)} />
           <path d={slab(x0, x1, HEAD - 4.6, HEAD, m)} fill={g("gap")} opacity={0.7} />
@@ -104,7 +107,7 @@ function Score({ value, note, label }: Plate) {
         <span className={css.under}>
           {label && <em>{label}</em>}
           {number && <b>{number}</b>}
-          {words && <span>{words}</span>}
+          {words && <span style={{ maxWidth: TWO + 8 }}>{words}</span>}
         </span>
       )}
     </div>
@@ -149,7 +152,8 @@ function Foot({ facts = [], end, star }: CardFoot & { star?: StarMark }) {
         ))}
       </div>
       {said.length > 0 && (
-        <Fit forms={said} max={36} min={25} className={css.end} style={{ flexBasis: Math.min(780, said[0]!.length * 21 + 30) }}>
+        // Its numbers are larger than its words: a little room for each.
+        <Fit forms={said.map((text) => text.replace(/\d/g, "$&\u2009"))} max={36} min={said.length > 1 ? 30 : 24} className={css.end} style={{ flexBasis: said[0]!.length * 22 + 30, maxWidth: facts.length || star ? "60%" : undefined }}>
           {(form) => <Numbers text={said[form]!} />}
         </Fit>
       )}
@@ -171,7 +175,7 @@ interface ShellProps extends Omit<CardProps, "stars" | "figure"> {
 export function Shell({ label, side, width, eyebrow, title, sub, crest, figure, star, foot, sponsor, lead, from = crest ? 158 : 40, beyond = { left: EDGE, right: EDGE }, size, children }: ShellProps) {
   const over = sponsor ? 80 : crest || lead ? 62 : eyebrow ? 44 : 14;
   const plate = figure ? width + 28 - plateWidth(figure) : null;
-  const cut = plate === null ? width : plate - 130;
+  const cut = plate === null ? width : plate - (size === "slim" ? 86 : 130);
   const last = !!foot || !!star;
   const ink = inkOf(side);
   const plateOf = sponsor && (sponsor.logoUrl ? 236 : Math.round(Math.min(460, Math.max(236, sponsor.name.length * 12 + 64))));
