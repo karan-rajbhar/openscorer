@@ -23,6 +23,7 @@ import {
   REPORTS,
   REPORT_TABLE,
   closeReport,
+  isReport,
   keepPictures,
   pathBefore,
   reportId,
@@ -118,6 +119,9 @@ function picturesOf(kind: ReportKind, thing: Doc | null): Up[] {
     return [{ field, link, path: own && `${KEPT}/${folder}/${own}`, url: own ? null : link }];
   });
 }
+
+/** What a report as naked or sexual would hide. */
+export const linksUp = (kind: ReportKind, thing: Doc): string[] => picturesOf(kind, thing).map(({ link }) => link);
 
 /** Opens one that was taken off, for who reads the reports. */
 const linkOf = ({ path, key, url }: KeptPicture): string => (path ? publicDownloadUrl(path, key) : url!);
@@ -413,8 +417,7 @@ export async function act(
   looked?: string[],
 ): Promise<{ data: ShownReport; error: null } | { data: null; error: string } | null> {
   const report = (await ds.getById(REPORTS, id)) as unknown as ReportDoc | null;
-  // Neither open nor closed: only a picture is left of it.
-  if (!report || !(report.open_at ?? report.closed_at)) return null;
+  if (!isReport(report)) return null;
   const { kind, target_id } = report;
   const [thing, reader] = await Promise.all([ds.getById(REPORT_TABLE[kind].table, target_id), readerOf(ds, me)]);
   if (!possible(report, thing, reader).includes(what)) return { data: null, error: whyNot(report, thing, reader) };

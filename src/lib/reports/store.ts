@@ -93,6 +93,9 @@ export interface ReportDoc {
   fine?: string[];
 }
 
+/** Not so once the account was deleted: only a picture is left of it then, neither open nor closed ({@link forgetInReports}). */
+export const isReport = (doc: ReportDoc | null): doc is ReportDoc => Boolean(doc && (doc.open_at ?? doc.closed_at));
+
 export interface NewReport {
   kind: ReportKind;
   id: string;
@@ -101,18 +104,17 @@ export interface NewReport {
   /** The account, or null for somebody who is not signed in. */
   by: string | null;
   why: ReportReason;
+  /** The addresses of the pictures that it hides. */
+  up?: string[];
 }
 
-/** When something about it was last changed, or a picture hidden: what is reported after that is news. */
-function changedAt({ done, kept }: ReportDoc): string {
-  const acted = done.filter((d) => d.what !== "fine").at(-1)?.at ?? "";
-  const off = kept?.at(-1)?.at ?? "";
-  return acted > off ? acted : off;
-}
+/** When something about it was last changed: what is reported after that is news. */
+const changedAt = ({ done }: ReportDoc): string =>
+  done.filter((d) => d.what !== "fine").at(-1)?.at ?? "";
 
-/** Whether this account has reported it, as it is now. What hides a picture is news after anything less. */
-function reportedBy(doc: ReportDoc, by: string, why: ReportReason): boolean {
-  if (!doc.reporters.includes(by)) return false;
+/** Whether this account has reported it, as it is now. What hides a picture is news after anything less, and while there is one that nobody has found fine. */
+function reportedBy(doc: ReportDoc, by: string, why: ReportReason, up: string[]): boolean {
+  if (!doc.reporters.includes(by) || up.some((link) => !doc.fine?.includes(link))) return false;
   const own = doc.said.filter((s) => s.by === by);
   return own.length === 0 || own.some((s) => s.at > changedAt(doc) && (hidesAtOnce(s.why) || !hidesAtOnce(why)));
 }
@@ -134,13 +136,13 @@ const NOTHING_YET: Pick<ReportDoc, "reporters" | "times" | "said" | "done" | "fi
  */
 export async function addReport(
   ds: DataSource,
-  { kind, id, name, maker, by, why }: NewReport,
+  { kind, id, name, maker, by, why, up = [] }: NewReport,
   now = new Date(),
 ): Promise<{ isNew: boolean; key: string | null; times: number; fine?: string[] }> {
   const at = now.toISOString();
   return runScoringTransaction({ ds }, async (t) => {
     const doc = await t.doc<ReportDoc>(REPORTS, reportId(kind, id));
-    if (doc && by !== null && reportedBy(doc, by, why)) {
+    if (doc && by !== null && reportedBy(doc, by, why, up)) {
       const own = doc.said.filter((s) => s.by === by).at(-1);
       return { isNew: false, key: own && !own.text ? own.key : null, times: doc.times };
     }
@@ -182,7 +184,7 @@ const keptNow = (kept: KeptPicture[]) => ({ kept, kept_until: kept[0] ? untilOf(
 /**
  * Writes pictures down as taken off, before they are: so none is ever lost,
  * and what stopped half way is found and gone on with. `hidden`: nobody has
- * looked, they go by themselves.
+ * looked, they go by themselves, and the report waits for somebody who does.
  */
 export async function keepPictures(
   ds: DataSource,
@@ -191,14 +193,24 @@ export async function keepPictures(
   hidden: boolean,
   now = new Date(),
 ): Promise<KeptPicture[]> {
+  const at = now.toISOString();
   return runScoringTransaction({ ds }, async (t) => {
-    const before = (await t.doc<ReportDoc>(REPORTS, docId))?.kept ?? [];
-    const added = pictures
-      .filter((p) => !before.some((k) => samePicture(k, p)))
-      .map(({ field, path, url }) => ({ field, path, url, key: newId(), at: now.toISOString(), hidden }));
-    const kept = [...before, ...added];
-    if (added.length) t.patch(REPORTS, docId, keptNow(kept));
-    return kept.filter((k) => pictures.some((p) => samePicture(k, p)));
+    const doc = await t.doc<ReportDoc>(REPORTS, docId);
+    // The account was deleted at this very moment, and its pictures with it.
+    if (!isReport(doc)) return [];
+    const before = doc.kept ?? [];
+    const off = pictures.map(({ field, path, url }): KeptPicture => {
+      const was = before.find((k) => samePicture(k, { field, path, url }));
+      // It went only half way, and somebody closed the report since: the file may be there, with that key.
+      return was && (was.hidden || !hidden) ? was : { field, path, url, key: was?.key ?? newId(), at, hidden };
+    });
+    const added = off.filter((k) => !before.includes(k));
+    if (added.length) {
+      const kept = [...before.filter((k) => !added.some((a) => a.key === k.key)), ...added];
+      // Somebody may have closed it at this very moment.
+      t.patch(REPORTS, docId, { ...keptNow(kept), ...(hidden && { open_at: doc.open_at ?? at, closed_at: null }) });
+    }
+    return off;
   });
 }
 
@@ -259,8 +271,7 @@ export async function dropKept(ds: DataSource, remove: (paths: string[]) => Prom
       const doc = await t.doc<ReportDoc>(REPORTS, id);
       if (!doc) return;
       const left = (doc.kept ?? []).filter((k) => !over(k));
-      // Nothing else was left of it (`forgetReport`).
-      if (!left.length && !(doc.open_at ?? doc.closed_at)) t.delete(REPORTS, id);
+      if (!left.length && !isReport(doc)) t.delete(REPORTS, id);
       else t.patch(REPORTS, id, keptNow(left));
     });
   }

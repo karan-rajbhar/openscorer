@@ -7,7 +7,7 @@ import { allowanceRefusal } from "~/lib/allowance";
 import type { DataSource, Doc } from "~/lib/firebase/datasource";
 import { createServerClient, type ServerClient } from "~/lib/firebase/server";
 import { isFollowId as isId } from "~/lib/follows/store";
-import { act, hidePictures, isModerator, showReports, type ShownReport } from "~/lib/reports/moderate";
+import { act, hidePictures, isModerator, linksUp, showReports, type ShownReport } from "~/lib/reports/moderate";
 import { mayHide, tooManyAtOnce, tooManyToday } from "~/lib/reports/signed-out";
 import * as store from "~/lib/reports/store";
 import {
@@ -93,7 +93,8 @@ export async function sendReport(
     if (hasGone(thing)) return refused(NOT_HERE);
     const name = String(thing[fields.name] ?? "");
     const maker = typeof thing[fields.maker] === "string" ? (thing[fields.maker] as string) : null;
-    const { isNew, key, times, fine } = await store.addReport(ds, { kind, id, name, maker, by: uid, why });
+    const up = hidesAtOnce(why) ? linksUp(kind, thing) : [];
+    const { isNew, key, times, fine } = await store.addReport(ds, { kind, id, name, maker, by: uid, why, up });
     if (isNew) {
       // For an alert by email: no name in it, and nothing that was typed.
       const message = `[report] ${kind} ${id}: ${why}, reported ${times === 1 ? "once" : `${times} times`}`;

@@ -211,10 +211,17 @@ describe("a picture reported as naked or sexual", () => {
     expect(console.error).toHaveBeenCalled();
     expect(JSON.stringify([vi.mocked(console.error).mock.calls.map(String), logged.mock.calls])).not.toMatch(/phone|Harbour|Asha|Kiran|asha/);
     its.fails = false;
-    state.me = "guest";
-    await sendReport("team", "t1", "child");
+    // They still see it, and report it again.
+    await sendReport("team", "t1", "sexual");
     expect(await logo()).toBeNull();
     expect(await kept()).toHaveLength(1);
+  });
+
+  it("is still one report when it is sent twice, as after its answer got lost", async () => {
+    await sendReport("team", "t1", "sexual");
+    expect((await sendReport("team", "t1", "sexual")).error).toBeNull();
+    expect(await reportOf("team_t1")).toMatchObject({ times: 1 });
+    expect(logged).toHaveBeenCalledTimes(1);
   });
 
   it("goes on from wherever the last one stopped", async () => {
@@ -251,11 +258,13 @@ describe("a picture reported as naked or sexual", () => {
     await sendReport("team", "t1", "child");
     expect(await logo()).toBe(back);
     expect((await reportOf("team_t1"))!.open_at).not.toBeNull();
+    await fine();
     await ds.update("teams", "t1", { logo_url: its.put("team-logos/t1/logo-2.png") });
-    state.me = "maker";
-    await sendReport("team", "t1", "child");
+    // Whoever reported the first one too.
+    state.me = "asha";
+    await sendReport("team", "t1", "sexual");
     expect(await logo()).toBeNull();
-    expect(await kept()).toMatchObject([{ path: "kept/team-logos/t1/logo-2.png" }]);
+    expect(await reportOf("team_t1")).toMatchObject({ times: 3, open_at: expect.any(String), kept: [{ path: "kept/team-logos/t1/logo-2.png" }] });
   });
 
   it("goes for who is not signed in too, but only so many a day", async () => {
