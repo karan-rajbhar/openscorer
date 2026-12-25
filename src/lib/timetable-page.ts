@@ -185,9 +185,14 @@ export const leagueToPlan = (
 ): MatchToPlan[] =>
   lacks.map((f) => ({ teams: [f.homeTeamId, f.awayTeamId], round: f.turn }));
 
-/** What a match may take, with what is usual for its overs. */
+/**
+ * What a match may take, with what is usual for its overs. A number that was
+ * still being typed when the fields came anew may be none.
+ */
 export const minuteChoices = (usual: number): number[] =>
-  [...new Set([30, 45, 60, 90, usual])].sort((a, b) => a - b);
+  [...new Set([30, 45, 60, 90, usual])]
+    .filter((m) => m >= MATCH_MINUTES.min && m <= MATCH_MINUTES.max)
+    .sort((a, b) => a - b);
 
 /** "45 min", "2 hours", "3 h 15". */
 export function lasts(minutes: number): string {

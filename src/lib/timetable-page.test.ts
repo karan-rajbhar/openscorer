@@ -138,6 +138,8 @@ describe("how long a match takes, in words", () => {
     expect(minuteChoices(60)).toEqual([30, 45, 60, 90]);
     expect(minuteChoices(75)).toEqual([30, 45, 60, 75, 90]);
     expect(minuteChoices(195)).toEqual([30, 45, 60, 90, 195]);
+    // A number that is still being typed is none.
+    for (const typed of [0, 4, 999]) expect(minuteChoices(typed)).toEqual([30, 45, 60, 90]);
   });
   it("is in minutes as long as those are easily read", () => {
     expect([30, 90, 120, 195, 480].map(lasts)).toEqual(["30 min", "90 min", "2 hours", "3 h 15", "8 hours"]);

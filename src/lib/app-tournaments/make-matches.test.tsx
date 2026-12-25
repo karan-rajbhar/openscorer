@@ -207,6 +207,20 @@ describe("a cup with groups", () => {
     expect(await times()).toEqual(["26 10:00", "26 11:00", "26 12:00", "26 13:00"]);
   });
 
+  it("offers no match of 0 minutes when the line went before a number was typed", async () => {
+    cup(["A", "B", "C", "D", "E", "F", "G", "H"], { tournament_format: "mixed" });
+    const page = await open();
+    await page.tap("Make the first round");
+    await page.tap("tile-0");
+    const gone = vi.spyOn(state.ds, "getById").mockRejectedValue(new Error("no line"));
+    await page.tap("tile-4");
+    expect(page.has("make-round")).toBe(false);
+    gone.mockRestore();
+    await page.tap("Try again");
+    expect(page.chosen("tile")).toEqual(["4", "Other"]);
+    expect(page.sheet()).not.toMatch(/\D0 min/);
+  });
+
   it("goes on with its semi-finals the same day, one after the other", async () => {
     vi.setSystemTime(new Date(2026, 11, 26, 11, 50));
     const won = (group_name: string, home: string) => ({ stage: "group", round: 1, group_name, status: "completed", result_type: "win", winning_team_id: home });
