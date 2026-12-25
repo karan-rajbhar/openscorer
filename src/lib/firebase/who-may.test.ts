@@ -19,7 +19,13 @@ import {
   isTournamentOrganiser,
 } from "./rpc/auth-helpers";
 import { serverClientFor } from "./server-client";
-import { mayDeleteMatch, mayScoreMatch, type RightsReads } from "./who-may";
+import {
+  mayDeleteMatch,
+  mayDeleteTeam,
+  mayScoreMatch,
+  type MatchRights,
+  type RightsReads,
+} from "./who-may";
 
 /** Everyone who can stand in some relation to a club, a cup and its matches. */
 const PEOPLE = [
@@ -145,6 +151,13 @@ describe("who may do what", () => {
     expect(
       await allowed((p) => canManageTeam(clientOver(ds, p), "t1", p)),
     ).toEqual([...CLUB, "captain", "vice", "team-creator"]);
+  });
+
+  it("deleting a team: whoever made it or runs its club, not who only leads it", async () => {
+    const team = (await ds.getById("teams", "t1")) as MatchRights | null;
+    expect(
+      await allowed((p) => mayDeleteTeam(team, p, (c) => isClubAdmin(ds, c, p))),
+    ).toEqual([...CLUB, "team-creator"]);
   });
 
   it.each([

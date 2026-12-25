@@ -138,6 +138,7 @@ export function serverClientFor(options: ServerClientOptions): ServerClient {
           uid: user?.id ?? null,
           user,
           isBlocked: options.isBlocked,
+          storage: options.storage,
         })) as T;
         return { data, error: null };
       } catch (err) {
