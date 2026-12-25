@@ -668,4 +668,22 @@ describe("on a slow line, the page closed with a ball on its way", () => {
     expect(onServer()).toEqual(["2", "1", "4"]);
     expect(total(again)).toBe(7);
   });
+
+  // It waited for the answer first, and took balls on its old score meanwhile.
+  it("leaves the one underneath to take the next one at once", async () => {
+    const under = await ready();
+    const top = renderHook(() => useScoring(M));
+    await waitFor(() => expect(top.result.current.loading).toBe(false));
+    stopTheClock();
+    net.gate = takes(3_000);
+    await tap(top.result, 2);
+    top.unmount();
+    await pass(400);
+    expect(total(under)).toBe(2);
+    await tap(under, 1);
+    await pass(20_000);
+    expect(notSaved()).toEqual([]);
+    expect(onServer()).toEqual(["2", "1"]);
+    expect(total(under)).toBe(3);
+  });
 });

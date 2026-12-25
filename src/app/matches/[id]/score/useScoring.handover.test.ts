@@ -444,6 +444,32 @@ describe("useScoring: opened while it is not known whether a ball was saved", ()
     expect(getSavedUnread(M).map((a) => a.queueId)).toEqual(["a0", "a1"]);
   });
 
+  // Its read held a ball that the page over it was sending, and took it off
+  // the queue: that page did not hear, and its next ball was refused.
+  it("leaves the score to the page over it, whatever it still reads", async () => {
+    const under = renderHook(() => useScoring(M));
+    await waitFor(() => expect(under.result.current.loading).toBe(false));
+    const site = vi.mocked(getScoringState).getMockImplementation()!;
+    let read = () => undefined as void;
+    vi.mocked(getScoringState).mockImplementationOnce(async (...asked) => {
+      await new Promise<void>((r) => (read = r));
+      return site(...asked);
+    });
+    vi.mocked(getScoringState).mockClear();
+    void under.result.current.syncFromDb();
+    await waitFor(() => expect(getScoringState).toHaveBeenCalled());
+    const over = renderHook(() => useScoring(M));
+    await waitFor(() => expect(over.result.current.loading).toBe(false));
+    ball("a1");
+    void ownerOf(M)!();
+    await waitFor(() => expect(requests).toHaveLength(1));
+    log = ["a1"];
+    await act(async () => read());
+    expect(getPendingActions(M)).toHaveLength(1);
+    await act(async () => answer());
+    await waitFor(() => expect(shown(over.result)).toEqual([1, 0]));
+  });
+
   it("hears of a ball sent by the page before it, and reads until it has it", async () => {
     await closedWhileSending();
     const { result } = renderHook(() => useScoring(M));

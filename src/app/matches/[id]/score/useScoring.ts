@@ -595,6 +595,11 @@ export function useScoring(
     },
     [matchId],
   );
+  /** Closed, or under another page of the match: that one keeps the score now. */
+  const isAway = useCallback(
+    () => closedRef.current || (ownerOf(matchId) ?? sendHere) !== sendHere,
+    [matchId, sendHere],
+  );
   // While open, this screen alone sends its queue (`~/lib/queue-owner`). What
   // the phone app was sending may have been refused just now.
   useEffect(() => {
@@ -922,7 +927,7 @@ export function useScoring(
   /** A new confirmed state from the server, shown with what is still queued. */
   const applySnapshot = useCallback(
     async (data: Snapshot, base: PredictionBase | null): Promise<void> => {
-      if (closedRef.current) return;
+      if (isAway()) return;
       const prev = snapshotRef.current
         ? { snapshot: snapshotRef.current, base: baseRef.current }
         : null;
@@ -974,7 +979,7 @@ export function useScoring(
         clearUndone();
       }
     },
-    [matchId, setSaved, clearUndone, renderShown, scheduleUndoSave, promptForNeeds, notConfirmed],
+    [matchId, setSaved, clearUndone, renderShown, scheduleUndoSave, promptForNeeds, notConfirmed, isAway],
   );
 
   /**
@@ -989,7 +994,7 @@ export function useScoring(
       /** Asked once the answer is in: may it still be shown? */
       mayShow: () => boolean = () => true,
     ): Promise<boolean> {
-    if (closedRef.current) return false;
+    if (isAway()) return false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     // The screen's first read also asks who may score (`ScoringAccess`),
     // and so does a read once that answer is some minutes old: someone
@@ -1020,7 +1025,7 @@ export function useScoring(
     }
     if (result.error || !result.data) return false;
     // A newer state came in while this one was read: never back to it.
-    if (snapshotRef.current !== shownBefore || !mayShow() || closedRef.current) return false;
+    if (snapshotRef.current !== shownBefore || !mayShow() || isAway()) return false;
     const applied = (result as { applied?: string[] }).applied ?? [];
     // Saved while this was read, and not in it: it is older than that, and
     // shown now it would lose the ball. (The server keeps no squad addition.)
@@ -1043,7 +1048,7 @@ export function useScoring(
     );
     return true;
     },
-    [matchId, applySnapshot, refreshQueueState, hearSaved],
+    [matchId, applySnapshot, refreshQueueState, hearSaved, isAway],
   );
 
   /**
@@ -1251,11 +1256,14 @@ export function useScoring(
     const init = async () => {
       try {
         // Not read while its balls are still on their way, from the app or
-        // from this page as it was open before.
-        await Promise.all([
-          sentElsewhere(matchId),
-          atMost(flushInProgress(matchId) ?? Promise.resolve(), HAND_OVER_MS),
-        ]);
+        // from this page as it was open before. Back from under another one it
+        // waits for nothing: it is on the screen, with its old score.
+        if (!uncovered) {
+          await Promise.all([
+            sentElsewhere(matchId),
+            atMost(flushInProgress(matchId) ?? Promise.resolve(), HAND_OVER_MS),
+          ]);
+        }
         // This match's copies, and those of matches with queued actions,
         // are kept; other matches' copies go when older than a day or past
         // the few saved last. Copies left in localStorage from before move
