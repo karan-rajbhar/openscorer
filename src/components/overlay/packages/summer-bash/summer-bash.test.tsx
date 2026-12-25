@@ -121,6 +121,16 @@ describe("fitting text", () => {
     expect(codeSize("RIVER", 40)).toBeLessThan(codeSize("RIVR", 40));
   });
 
+  it("writes a longer code smaller in the slim bar too", () => {
+    const sizeOf = (short: string) => {
+      const { unmount } = render(bug({ ...DEMO_MATCH_STATE, batting_team_short_name: short }, "top"));
+      const size = Number.parseFloat(screen.getAllByText(short).at(-1)!.style.fontSize);
+      unmount();
+      return size;
+    };
+    expect(sizeOf("RIVER")).toBeLessThan(sizeOf("RIV"));
+  });
+
   it("keeps lower thirds clear of the score bug in each layout", () => {
     expect(lowerThirdPlace("bottom").bottom).toBeGreaterThan(54 + 148);
     expect(lowerThirdPlace("top").bottom).toBe(54);

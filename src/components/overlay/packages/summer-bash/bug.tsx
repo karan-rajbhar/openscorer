@@ -717,19 +717,20 @@ function TopBar({ state, phase, bpo }: BugProps) {
   const { batting } = sidesOf(state);
   const chase = chaseOf(state);
   const height = 68;
+  const code = teamCode(batting.short, batting.name);
   const text =
     phase === "break"
-      ? `${teamCode(batting.short, batting.name)} to bat next${state.target_runs !== null ? ` · Target ${state.target_runs}` : ""}`
+      ? `${code} to bat next${state.target_runs !== null ? ` · Target ${state.target_runs}` : ""}`
       : phase === "done"
         ? (state.result_description ?? "Match finished")
         : null;
   return (
     <div className={cn(s.lift, "flex items-stretch")} style={{ height }}>
-      <Seg cut="start" tone="team" side={side} width={190} index={0} className="gap-3 pl-4 pr-7">
+      <Seg cut="start" tone="team" side={side} width={214} index={0} className="gap-3 pl-4 pr-7">
         <span className={s.sheen} />
-        <Crest name={batting.name} side={side} code={teamCode(batting.short, batting.name)} logo={battingLogo(state)} size={46} />
-        <span className={cn(s.display, "relative z-10 truncate text-[2rem] leading-none")}>
-          {teamCode(batting.short, batting.name)}
+        <Crest name={batting.name} side={side} code={code} logo={battingLogo(state)} size={46} />
+        <span className={cn(s.display, "relative z-10 truncate leading-none")} style={{ fontSize: codeSize(code, 32) }}>
+          {code}
         </span>
       </Seg>
       <Seg tone="glass" side={side} width={250} index={1} className={cn(s.edgeTop, "gap-4 pl-9 pr-7")}>
