@@ -40,6 +40,8 @@ describe("how the last five went", () => {
     expect(form[0]!.against).toBe(newest[5]!.team1);
     expect(form.at(-1)!.said).toMatch(new RegExp(`^Won against ${newest[1]!.team2!.name}, Tue 8 Dec`));
     expect(formOf([], "t1")).toEqual([]);
+    // Played before its day.
+    expect(formOf([match(30, { actual_end_time: at(9) })], "t1")[0]!.said).toMatch(/Wed 9 Dec/);
   });
 });
 

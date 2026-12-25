@@ -17,6 +17,7 @@ import {
   type HistoricalMatchSummary as HistoricalMatch,
 } from "~/lib/hooks/useMatchQueries";
 import { formatMatchResult, sidesInBattingOrder } from "~/lib/cricket";
+import { listedAt } from "~/lib/match-groups";
 import { ref } from "~/lib/match-lines";
 import type { Innings, MatchTeam } from "~/lib/match-types";
 import { matchCardLabel, matchStart } from "./match-card";
@@ -201,8 +202,7 @@ function meetingSides(m: HistoricalMatch, team1: MatchTeam, team2: MatchTeam) {
  * venue). The date first, so a long competition is what gets cut (M16).
  */
 function meetingContext(m: HistoricalMatch) {
-  const when = m.scheduled_at ? cardDate(m.scheduled_at) : null;
-  return [when, m.tournament_snapshot?.name ?? m.venue]
+  return [cardDate(listedAt(m)), m.tournament_snapshot?.name ?? m.venue]
     .filter(Boolean)
     .join(" · ");
 }

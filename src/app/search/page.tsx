@@ -12,6 +12,7 @@ import { PageContainer, PageHeader, SectionHeader } from "~/components/layout/pa
 import { Search } from "lucide-react";
 import { EmptyState } from "~/components/ui/empty-state";
 import { displayStatusOf, formatMatchResult } from "~/lib/cricket";
+import { listedAt } from "~/lib/match-groups";
 
 export const metadata = { title: "Search" };
 
@@ -148,8 +149,8 @@ export default async function SearchPage({
                         })
                       : null,
                     // In the viewer's time zone, not the server's.
-                    x.scheduled_at ? (
-                      <LocalDate value={x.scheduled_at} format="cardTime" />
+                    listedAt(x) ? (
+                      <LocalDate value={listedAt(x)!} format="cardTime" />
                     ) : null,
                     x.venue,
                   ],

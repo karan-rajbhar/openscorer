@@ -83,6 +83,8 @@ describe("HeadToHead", () => {
         title: "Tigers vs Kings - Final",
         status: "completed",
         scheduled_at: "2026-05-10T14:00:00Z",
+        // Played before its day.
+        actual_end_time: "2026-05-08T14:00:00Z",
         venue: "National Cricket Stadium",
         winning_team_id: "t1",
         result_type: "win",
@@ -106,7 +108,7 @@ describe("HeadToHead", () => {
 
     expect(screen.getByText("Head-to-head record")).toBeInTheDocument();
     expect(screen.getByText("Royal Tigers won by 15 runs")).toBeInTheDocument();
-    expect(screen.getByText(/National Cricket Stadium/)).toBeInTheDocument();
+    expect(screen.getByText(/^Fri 8 May.*National Cricket Stadium/)).toBeInTheDocument();
     expect(screen.getByText("Past meetings")).toBeInTheDocument();
     expect(screen.queryByText("Live and upcoming")).not.toBeInTheDocument();
     expect(screen.queryByText("This match")).not.toBeInTheDocument();
