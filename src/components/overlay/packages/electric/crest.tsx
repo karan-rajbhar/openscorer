@@ -98,7 +98,8 @@ export function Crest({ team, size, style }: { team: TeamMark; size: number; sty
         )}
       </g>
       <g transform="skewX(-15)">{rim("#fff", 1, 0.5)}</g>
-      {!logo.show && <Letters code={team.code} side={team.no} />}
+      {/* Small ones stand beside the name: their letters could not be read. */}
+      {!logo.show && size >= 80 && <Letters code={team.code} side={team.no} />}
     </svg>
   );
 }
