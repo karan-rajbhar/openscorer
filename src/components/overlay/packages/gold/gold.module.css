@@ -1,0 +1,669 @@
+/* Gold. Midnight glass, polished gold, enamel; one light, from above. */
+
+.root {
+  position: absolute;
+  inset: 0;
+  font-family: var(--pkg-font-display);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  color: var(--g-text);
+  line-height: 1;
+}
+/* A preview honours the setting of who looks at it; what is streamed always moves. */
+@media (prefers-reduced-motion: reduce) {
+  .gentle,
+  .gentle * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---- drawing and lettering ---- */
+.art {
+  position: absolute;
+  overflow: visible;
+  /* On a layer of its own: letters that change beside it do not draw it anew. */
+  will-change: transform;
+}
+.layer {
+  position: absolute;
+  inset: 0;
+}
+.place {
+  position: absolute;
+}
+.at {
+  position: absolute;
+  display: flex;
+  align-items: baseline;
+  white-space: nowrap;
+}
+.at::before {
+  content: "";
+  width: 0;
+  height: 100px;
+}
+.name {
+  position: relative;
+  display: block;
+  flex: 1 1 0;
+  min-width: 0;
+  line-height: 1.24;
+  text-transform: uppercase;
+  word-spacing: 0.09em;
+}
+.ruler {
+  position: absolute;
+  visibility: hidden;
+  white-space: nowrap;
+}
+.squeeze {
+  display: flex;
+  justify-content: center;
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+}
+.shine {
+  position: relative;
+  z-index: 0;
+  display: inline-block;
+}
+.shine::before {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  color: transparent;
+  text-shadow: 0 2px 2px rgba(0, 0, 0, 0.55);
+}
+.shine > span {
+  display: inline-block;
+  background: linear-gradient(var(--g-text) 56%, var(--g-score-1) 88%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ---- crest ---- */
+.crest {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  font-family: var(--pkg-font-display);
+}
+.crestArt {
+  will-change: auto;
+}
+.logo {
+  position: absolute;
+  object-fit: contain;
+}
+
+/* ---- the bar: the blade falls, the plate opens from it, the wings slide out from under the plate, the crests land ---- */
+.onTop {
+  transform: translateY(-905px);
+}
+.half {
+  position: absolute;
+  top: 0;
+  width: 960px;
+  height: 1080px;
+  overflow: hidden;
+}
+.leftHalf {
+  left: 0;
+}
+.rightHalf {
+  left: 960px;
+}
+.wing {
+  position: absolute;
+  inset: 0;
+  width: 1920px;
+  animation: from-the-right 380ms 230ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.rightHalf > .wing {
+  left: -960px;
+  animation-name: from-the-left;
+}
+@keyframes from-the-right {
+  from {
+    transform: translateX(720px);
+  }
+}
+@keyframes from-the-left {
+  from {
+    transform: translateX(-720px);
+  }
+}
+.plate {
+  position: absolute;
+  inset: 0;
+  animation: open-plate 300ms 110ms cubic-bezier(0.3, 0.9, 0.3, 1) backwards;
+}
+@keyframes open-plate {
+  from {
+    clip-path: polygon(1105px 920px, 1115px 920px, 1035px 1080px, 1025px 1080px);
+  }
+  to {
+    clip-path: polygon(730px 920px, 1290px 920px, 1210px 1080px, 640px 1080px);
+  }
+}
+.blade {
+  animation: fall 200ms cubic-bezier(0.5, 0, 0.7, 1) backwards;
+}
+@keyframes fall {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+.barCrest {
+  position: absolute;
+  top: 927px;
+  animation: land 280ms 420ms cubic-bezier(0.2, 1.2, 0.4, 1) backwards;
+}
+.atLeft {
+  left: 152px;
+}
+.atRight {
+  right: 152px;
+}
+@keyframes land {
+  from {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+}
+
+/* ---- the score ---- */
+.code {
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+.against {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+.score {
+  font-size: 62px;
+  font-weight: 800;
+  font-stretch: 80%;
+  letter-spacing: -0.012em;
+}
+.slash {
+  position: relative;
+  top: 4px;
+  flex: none;
+  width: 33px;
+  height: 52px;
+}
+.glint {
+  opacity: 0;
+  animation: glint 560ms;
+}
+@keyframes glint {
+  30% {
+    opacity: 0.95;
+  }
+}
+.overs {
+  font-size: 24px;
+  font-weight: 600;
+  font-stretch: 82%;
+  color: var(--g-mist);
+}
+.overs b {
+  font-size: 41px;
+  font-weight: 800;
+  color: var(--g-text);
+  margin-right: 2px;
+}
+.versus {
+  font-size: 66px;
+  font-weight: 800;
+  color: var(--g-gold);
+}
+.middle {
+  text-align: center;
+  font-weight: 800;
+}
+.roll,
+.wheel {
+  position: relative;
+  display: inline-block;
+}
+.rollIn,
+.rollOut {
+  display: inline-block;
+}
+.rollIn {
+  animation: roll-in 420ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.rollOut {
+  position: absolute;
+  right: 0;
+  opacity: 0;
+  animation: roll-out 260ms cubic-bezier(0.5, 0, 0.8, 0.4);
+}
+@keyframes roll-in {
+  from {
+    transform: translateY(60%);
+    opacity: 0;
+  }
+}
+@keyframes roll-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-60%);
+    opacity: 0;
+  }
+}
+
+/* ---- the line under it ---- */
+.need {
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--g-soft);
+}
+.need b {
+  font-size: 1.31em;
+  font-weight: 800;
+  letter-spacing: 0;
+  color: var(--g-gold);
+}
+.sentence {
+  font-weight: 600;
+  text-align: center;
+  color: var(--g-soft);
+}
+.facts {
+  position: absolute;
+}
+.factLabel {
+  font-size: 22px;
+  font-weight: 600;
+  font-stretch: 74%;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--g-mist);
+}
+.factValue {
+  font-weight: 800;
+  font-stretch: 76%;
+  line-height: 1.24;
+  text-transform: uppercase;
+  color: var(--g-text);
+}
+.fallen {
+  font-size: 30px;
+  gap: 14px;
+  color: #fff;
+}
+.fallen b {
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.moment {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  animation: moment 3600ms linear;
+}
+@keyframes moment {
+  0% {
+    opacity: 1;
+    clip-path: polygon(830px 1000px, 830px 1000px, 800px 1060px, 800px 1060px);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  12%,
+  92% {
+    opacity: 1;
+    clip-path: polygon(830px 1000px, 1230px 1000px, 1202px 1060px, 800px 1060px);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4);
+  }
+  100% {
+    opacity: 1;
+    clip-path: polygon(1230px 1000px, 1230px 1000px, 1202px 1060px, 1202px 1060px);
+  }
+}
+
+/* ---- the wings ---- */
+.batter {
+  font-size: 24px;
+  font-weight: 500;
+  font-stretch: 84%;
+  color: var(--g-mist);
+  text-shadow: 0 1px 2px rgba(0, 2, 14, 0.5);
+}
+.batter > span:first-child {
+  font-weight: 600;
+  letter-spacing: 0.012em;
+  color: var(--g-soft);
+}
+.batter > b {
+  margin-left: 18px;
+  font-size: 35px;
+  font-weight: 700;
+  font-stretch: 82%;
+  color: var(--g-soft);
+}
+.batter > b + span {
+  margin-left: 11px;
+  text-align: right;
+}
+.on > span:first-child {
+  font-weight: 700;
+  color: var(--g-text);
+}
+.on > b {
+  font-weight: 800;
+  color: var(--g-text);
+}
+.quiet {
+  font-size: 24px;
+  font-weight: 600;
+  font-stretch: 84%;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--g-mist);
+}
+.strike {
+  position: absolute;
+  left: 300px;
+  top: 953.6px;
+  width: 410px;
+  height: 42.4px;
+  transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.strike > span {
+  position: absolute;
+  inset: 0;
+  opacity: 0.7;
+  background: linear-gradient(90deg, transparent, var(--g-lane) 14%, var(--g-lane) 82%, transparent);
+}
+.strike > svg {
+  position: absolute;
+  left: 17px;
+  top: 8px;
+  width: 28px;
+  height: 28px;
+}
+.over {
+  position: absolute;
+  left: 1243px;
+  top: 1004px;
+  display: flex;
+  gap: 5px;
+}
+.ball,
+.socket {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 40px;
+}
+.ball {
+  font-weight: 700;
+  font-stretch: 88%;
+  color: #fff;
+  background: linear-gradient(var(--g-ball-0), var(--g-ball-1));
+  box-shadow: inset 0 0 0 1.4px rgba(255, 255, 255, 0.5), 0 1.5px 0 1px rgba(0, 0, 0, 0.4);
+  animation: pop 260ms cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+}
+@keyframes pop {
+  from {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+}
+.dot::after {
+  content: "";
+  width: 24%;
+  height: 24%;
+  border-radius: 50%;
+  background: #fff;
+}
+.four {
+  background: linear-gradient(var(--g-four-0), var(--g-four-1));
+  box-shadow: inset 0 0 0 1.6px #fff, 0 1.5px 0 1px rgba(0, 0, 0, 0.4);
+}
+.six {
+  color: var(--g-ink);
+  background: linear-gradient(var(--g-six-0), var(--g-six-1));
+  box-shadow: inset 0 0 0 1.6px #fff6d8, 0 1.5px 0 1px rgba(0, 0, 0, 0.4);
+}
+.wicket {
+  background: linear-gradient(var(--g-wicket-0), var(--g-wicket-1));
+  box-shadow: inset 0 0 0 1.6px #fff, 0 1.5px 0 1px rgba(0, 0, 0, 0.4);
+}
+.socket {
+  opacity: 0.8;
+  background: var(--g-well-0);
+  box-shadow: inset 0 0 0 1.4px var(--g-lane);
+}
+.beside {
+  font-size: 22px;
+  font-weight: 600;
+  font-stretch: 80%;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--g-mist);
+}
+.beside b {
+  margin-left: 7px;
+  font-size: 27px;
+  font-weight: 800;
+  letter-spacing: 0;
+  color: var(--g-text);
+}
+.facing {
+  font-weight: 700;
+  letter-spacing: 0.012em;
+}
+.toRight {
+  text-align: right;
+}
+.made b {
+  font-size: 47px;
+  font-weight: 800;
+  font-stretch: 82%;
+}
+.made i {
+  margin: 0 2px;
+  font-style: normal;
+  color: var(--g-gold);
+}
+
+/* ---- the corner ---- */
+.corner {
+  position: absolute;
+  inset: 0;
+  animation: open-corner 460ms cubic-bezier(0.3, 0.9, 0.3, 1) backwards;
+}
+@keyframes open-corner {
+  from {
+    clip-path: polygon(170px 830px, 176px 830px, 66px 1070px, 60px 1070px);
+  }
+  to {
+    clip-path: polygon(170px 830px, 730px 830px, 620px 1070px, 10px 1070px);
+  }
+}
+.cornerCrest {
+  position: absolute;
+  left: 78px;
+  top: 838px;
+  animation: land 280ms 340ms cubic-bezier(0.2, 1.2, 0.4, 1) backwards;
+}
+.cornerMiddle {
+  text-align: center;
+  font-weight: 800;
+  color: var(--g-gold);
+}
+.small.batter {
+  font-size: 22px;
+}
+.small.batter > b {
+  margin-left: 12px;
+  font-size: 29px;
+}
+.small.batter > b + span {
+  margin-left: 8px;
+}
+.small.quiet {
+  font-size: 22px;
+}
+.small.score {
+  font-size: 54px;
+}
+.small.score .slash {
+  transform: scale(0.88);
+}
+.small.strike {
+  top: 930px;
+  height: 27px;
+}
+.small.strike > svg {
+  left: -180px;
+  top: 0;
+}
+.small.made b {
+  font-size: 38px;
+}
+.cornerMarks {
+  position: absolute;
+  left: 380px;
+  top: 834px;
+  width: 280px;
+  height: 24px;
+  overflow: hidden;
+  text-align: right;
+}
+.cornerMarks span {
+  line-height: 24px;
+}
+
+/* ---- marks ---- */
+.mark {
+  position: absolute;
+  top: 924px;
+  width: 190px;
+  height: 28px;
+  overflow: hidden;
+  text-align: right;
+}
+.markLeft {
+  left: 540px;
+}
+.markRight {
+  left: 1244px;
+  text-align: left;
+}
+.onTop .mark {
+  top: 1042px;
+}
+.powerplay,
+.freeHit {
+  display: inline-block;
+  padding: 0 24px;
+  font-size: 20px;
+  font-weight: 800;
+  font-stretch: 90%;
+  letter-spacing: 0.05em;
+  line-height: 28px;
+  text-transform: uppercase;
+  color: var(--g-ink);
+  background: linear-gradient(var(--g-steel-0), var(--g-steel-1));
+  clip-path: polygon(13px 0, 100% 0, calc(100% - 13px) 100%, 0 100%);
+}
+.freeHit {
+  color: var(--g-on-gold);
+  background: linear-gradient(var(--g-metal-1), var(--g-metal-4));
+}
+
+/* ---- how one thing makes way for the next ---- */
+.slideIn {
+  animation: slide-in 420ms 120ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.slideOut {
+  opacity: 0;
+  animation: slide-out 260ms cubic-bezier(0.6, 0, 0.8, 0.4);
+}
+@keyframes slide-in {
+  from {
+    transform: translateX(60px);
+    opacity: 0;
+  }
+}
+@keyframes slide-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    transform: translateX(-60px);
+    opacity: 0;
+  }
+}
+.wipeIn {
+  animation: wipe-in 420ms cubic-bezier(0.5, 0, 0.2, 1) backwards;
+}
+.wipeOut {
+  opacity: 0;
+  animation: wipe-out 420ms cubic-bezier(0.5, 0, 0.2, 1);
+}
+@keyframes wipe-in {
+  from {
+    clip-path: polygon(0 -10%, 0 -10%, -24px 130%, -24px 130%);
+  }
+  to {
+    clip-path: polygon(0 -10%, calc(100% + 24px) -10%, 100% 130%, -24px 130%);
+  }
+}
+@keyframes wipe-out {
+  from {
+    opacity: 1;
+    clip-path: polygon(0 -10%, calc(100% + 24px) -10%, 100% 130%, -24px 130%);
+  }
+  to {
+    opacity: 1;
+    clip-path: polygon(calc(100% + 24px) -10%, calc(100% + 24px) -10%, 100% 130%, 100% 130%);
+  }
+}
+.riseIn {
+  animation: rise 280ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.riseOut {
+  opacity: 0;
+  animation: rise 220ms cubic-bezier(0.6, 0, 0.8, 0.4) reverse;
+}
+@keyframes rise {
+  from {
+    opacity: 1;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+  }
+}
+.onTop .riseIn,
+.onTop .riseOut {
+  animation-name: sink;
+}
+@keyframes sink {
+  from {
+    opacity: 1;
+    transform: translateY(-100%);
+  }
+  to {
+    opacity: 1;
+  }
+}
