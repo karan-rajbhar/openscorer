@@ -18,6 +18,7 @@ import {
 } from "../scoring/__fixtures__/golden";
 import { stage2Driver, type Stage2Side } from "../scoring/__fixtures__/stage2";
 import type { InningsRow, MatchesRow } from "../types";
+import { applyMatchChange } from "./match-changes";
 import {
   awardPenaltyRuns,
   endByPar,
@@ -174,6 +175,17 @@ describe("end_by_par", () => {
     expect(stored(side)).toEqual(before);
     // Another par is another end.
     await expect(end(side, { ...shown, par: 64 })).rejects.toThrow("no_par_score");
+  });
+
+  it("keeps its target when the other scorer's page still sets one", async () => {
+    const side = rained({ total_runs: 72 });
+    await end(side);
+    const before = stored(side);
+    const [, chase] = inningsOf(side);
+    // "Play goes on", or the calculator, opened before rain ended it.
+    const late = await applyMatchChange(side.ctx, "M", { kind: "dls", inningsId: chase!.id, targetRuns: 123, overs: 15 });
+    expect(late.refused).toBe("A target can be set only during a chase");
+    expect(stored(side)).toEqual(before);
   });
 
   it("is for who may score the match", async () => {
