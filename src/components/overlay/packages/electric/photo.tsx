@@ -46,6 +46,18 @@ function Figure({ side, x, y, size }: { side: SideNo | null; x: number; y: numbe
   );
 }
 
+/** Every colour goes out of a photo but the night's. */
+const Nightfall = ({ id }: { id: string }) => (
+  <filter id={id} colorInterpolationFilters="sRGB">
+    <feColorMatrix type="saturate" values="0" />
+    <feComponentTransfer>
+      <feFuncR type="table" tableValues=".03 .43 .8 1" />
+      <feFuncG type="table" tableValues=".01 .37 .76 .98" />
+      <feFuncB type="table" tableValues=".17 .62 .93 1" />
+    </feComponentTransfer>
+  </filter>
+);
+
 export interface FrameProps extends Box {
   person: Pick<PersonMark, "photo" | "side">;
   rise: number;
@@ -87,9 +99,10 @@ export function Frame({ person, rise, mid, rim = "#dfe3ff", scale = 1, closed = 
       <span className={styles.shot} style={{ clipPath: `polygon(${own.map(([x, y]) => `${round(x)}px ${round(y)}px`).join(", ")})`, background: c("film-deep") }}>
         {img.show && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={person.photo!} alt="" onError={img.onError} data-off={off || undefined} style={{ left: round(cx - size / 2), top: round(cy - size / 2), width: round(size), height: round(size) }} />
+          <img src={person.photo!} alt="" onError={img.onError} style={{ left: round(cx - size / 2), top: round(cy - size / 2), width: round(size), height: round(size), filter: off ? ref(`${id}o`) : undefined }} />
         )}
         <Art width={width} height={height}>
+          {off && <Nightfall id={`${id}o`} />}
           <linearGradient id={`${id}v`} x1={0} x2={0} y1={0} y2={1}>
             {img.show ? (
               <Stops list={[[0, c("film-hot"), 0.4], [0.18, c("film-hot"), 0], [0.76, c("film-foot"), 0], [0.96, c("film-foot"), 0.72], [1, c("film-deep"), 0.88]]} />

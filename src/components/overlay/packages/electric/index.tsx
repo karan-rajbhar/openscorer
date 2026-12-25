@@ -5,6 +5,7 @@ import type { BroadcastPackage } from "../types";
 import { unfinished } from "../unfinished";
 import { ScoreBar } from "./bar";
 import { electricVars } from "./colour";
+import { Event } from "./event";
 
 const mona = Mona_Sans({ subsets: ["latin", "latin-ext"], style: ["normal", "italic"], axes: ["wdth"], display: "swap", preload: false, variable: "--electric-font" });
 
@@ -17,5 +18,5 @@ export const ELECTRIC: BroadcastPackage = {
   palette: ({ colours }) => ({ ...STANDARD_PALETTE, ...(colours && { bar: colours.primary, accent: colours.accent }) }),
   vars: electricVars,
   fonts: packageFonts({ display: mona }, "'Arial Narrow', sans-serif"),
-  elements: { ...base.elements, scoreBug: ScoreBar },
+  elements: { ...base.elements, scoreBug: ScoreBar, sting: Event },
 };
