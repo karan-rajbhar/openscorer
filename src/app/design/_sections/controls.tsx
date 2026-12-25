@@ -258,7 +258,7 @@ function StreamLook() {
       bodyClassName="space-y-6"
     >
       <LookPicker value={look} colours={colours} onPick={setLook} />
-      <Caption>LookPicker · value · colours</Caption>
+      <Caption>LookPicker · value · colours · small</Caption>
       <ColourPicker value={colours} teams={SIDES} onPick={setColours} />
       <Caption>ColourPicker · teams (their colours) · value: null, or two</Caption>
       <PlacePicker value={place} onPick={setPlace} />

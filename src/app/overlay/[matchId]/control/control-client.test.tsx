@@ -74,9 +74,10 @@ import { getMatchSponsors } from "~/app/overlay/sponsor-actions";
 import { OVERLAY_THEMES } from "~/components/overlay/overlay-themes";
 import type { ProducerCommand } from "~/components/overlay/types";
 import { COLOUR_PAIRS, THE_LOOKS } from "~/lib/overlay/choices";
+import { DESK } from "~/lib/overlay/desk";
 import { applyOverlayPatch, DEFAULT_AUTO_RULES, overlayPatchOf, type AutoRules } from "~/lib/overlay-state";
 import { ControlClient } from "./control-client";
-import { DEMO_MATCH_STATE, DEMO_MATCH_DETAILS } from "../demo-data";
+import { DEMO_MATCH_STATE, DEMO_MATCH_DETAILS, DEMO_RESULT_MATCH, DEMO_RESULT_STATE } from "../demo-data";
 
 class MockResizeObserver {
   observe = vi.fn();
@@ -172,6 +173,17 @@ describe("ControlClient", () => {
     );
   });
 
+  it("never cuts the score: in a narrow window the codes stand in for the names", () => {
+    renderReal();
+    const score = screen.getByText(new RegExp(`${DEMO_MATCH_STATE.total_runs}/${DEMO_MATCH_STATE.total_wickets}`));
+    expect(score.closest(".truncate")).toBeNull();
+    expect(score).toHaveClass("shrink-0");
+    const { team1_name, team1_short_name, team2_name, team2_short_name } = DEMO_MATCH_STATE;
+    expect(screen.getByText(`${team1_short_name} v ${team2_short_name}`)).toHaveClass("sm:hidden");
+    // Read out, it is the names always.
+    expect(screen.getByText(`${team1_name} v ${team2_name}`)).toHaveClass("max-sm:sr-only");
+  });
+
   it("follows live_state and overlay_state, one listener each, no polling", () => {
     const intervalSpy = vi.spyOn(globalThis, "setInterval");
     renderReal();
@@ -247,9 +259,42 @@ describe("ControlClient", () => {
     }
   });
 
+  it("has what comes by itself in the picture as the stream has it, also what the match says later", async () => {
+    vi.useFakeTimers();
+    try {
+      const over = new Date().toISOString();
+      const row = (version: number) => ({
+        ...DEMO_RESULT_STATE,
+        match_id: REAL_ID,
+        version,
+        match_rev: String(version),
+        last_change: { uid: "scorer", name: null, at: over },
+        updated_at: new Date().toISOString(),
+      });
+      const { player_of_the_match: best, ...match } = DEMO_RESULT_MATCH;
+      fetchMock.mockImplementation(async () => Response.json({ live: null, match: { ...match, player_of_the_match: best } }));
+      render(<ControlClient matchId={REAL_ID} initialState={DEMO_MATCH_STATE} initialMatch={match} />);
+      act(() => watchOf("overlay_state").next(null));
+      act(() => watchOf("live_state").next(row(9)));
+      const key = () => screen.getByRole("button", { name: /^Player of the match/ });
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect(onAirRows()[0]).toBe("Card: Result, By itself, for some seconds");
+      expect(key()).toBeDisabled();
+
+      // Named a minute later, and the page is still open.
+      await act(async () => vi.advanceTimersByTimeAsync(50_000));
+      act(() => watchOf("live_state").next(row(10)));
+      await act(async () => vi.advanceTimersByTimeAsync(6_000));
+      expect(key()).toBeEnabled();
+      expect(onAirRows()[0]).toBe("Card: Player of the match, By itself, for some seconds");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("leaves what is put up until it is taken off, if that is asked for, and a line as long as is chosen", () => {
     renderReal();
-    fireEvent.change(screen.getByLabelText("a line after"), { target: { value: "15" } });
+    fireEvent.change(screen.getByLabelText("A line by the score, for"), { target: { value: "15" } });
     fireEvent.click(screen.getByRole("button", { name: /^Runs needed/ }));
     expect(sentPayload()).toMatchObject({ type: "SHOW_STRAP", strap: { type: "target", durationMs: 15_000 }, alone: true });
     fireEvent.click(screen.getByLabelText("Leave it there until I take it off"));
@@ -289,13 +334,39 @@ describe("ControlClient", () => {
     expect(screen.getByRole("button", { name: /^Scorecard/ })).toBeEnabled();
   });
 
+  it("says with a drawing how large each is, and in a second line only whom it is about or why it is grey", () => {
+    renderDemo();
+    const key = (name: RegExp) => screen.getByRole("button", { name });
+    const lines = (name: RegExp) => [...key(name).children].map((line) => line.textContent);
+    // The drawing's words are for a screen reader and under the mouse.
+    expect(lines(/^Worm/)).toHaveLength(1);
+    expect(key(/^Worm/)).toHaveAccessibleName("Worm. Over the whole picture.");
+    expect(within(key(/^Worm/)).getByTitle("Over the whole picture")).toBeInTheDocument();
+    expect(within(key(/^Runs needed/)).getByTitle("A line by the score")).toBeInTheDocument();
+    expect(within(key(/^Six/)).getByTitle("Plays once")).toBeInTheDocument();
+    expect(lines(/^Bowler(?!,)/)[1]).toBe(DEMO_MATCH_STATE.current_bowler_name);
+    expect(lines(/^Result/)[1]).toBe("There is no result yet");
+    // To be read on the page once, where it is said how long each stays.
+    expect(screen.getAllByText(/Over the whole picture/).filter((e) => !e.closest("button")).map((e) => e.textContent)).toEqual(["Over the whole picture, for 20 seconds"]);
+  });
+
+  it("has every group of keys under its heading, those used most first", () => {
+    renderDemo();
+    const keys = within(screen.getByRole("heading", { name: "Put on the picture" }).closest("section")!);
+    expect(keys.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(DESK.map((g) => g.title));
+    expect(keys.getAllByRole("heading", { level: 4 }).map((h) => h.textContent)).toEqual(["Career", "This tournament"]);
+  });
+
   it("offers fixed links and Stream Deck for a real match only", () => {
+    const cards = () => ["The ground's link", "Stream Deck"].map((name) => screen.queryByRole("heading", { name })?.closest("section") ?? null);
     const { unmount } = renderReal();
-    expect(screen.getByTestId("channel-picker")).toHaveTextContent(REAL_ID);
-    expect(screen.getByTestId("remote-panel")).toHaveTextContent(REAL_ID);
+    const [link, deck] = cards();
+    expect(within(link!).getByTestId("channel-picker")).toHaveTextContent(REAL_ID);
+    expect(within(deck!).getByTestId("remote-panel")).toHaveTextContent(REAL_ID);
+    expect(link).not.toBe(deck);
     unmount();
     renderDemo();
-    expect(screen.queryByTestId("channel-picker")).toBeNull();
+    expect(cards()).toEqual([null, null]);
   });
 
   it("copies the club's sponsors in when the stream starts", async () => {

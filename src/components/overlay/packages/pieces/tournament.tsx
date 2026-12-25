@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
 import { CARD_BODY, useParts, type TableColumn, type TeamMark } from "../parts";
 import { nameForms, personMark, playerTeamOf, teamCode, teamForms, teamMarks, wallColumns } from "../shared";
 import type { LiveMatchState } from "../../types";
-import { headOf, joined, type Props } from "./words";
+import { footOf, headOf, joined, type Props } from "./words";
 
 /** The table's rows on a card at the most. */
 const ROWS = 10;
@@ -110,7 +110,7 @@ export function NextFixture(p: Props<"nextFixture">) {
   const when = useWhen(fixture?.startsAt);
   if (!fixture) return null;
   return (
-    <P.Card {...headOf(p)} eyebrow={joined(state.tournament_name, fixture.round)} label="Next match" side={null} title={fixture.title || "Next match"} foot={fixture.venue ? { end: fixture.venue } : null}>
+    <P.Card {...headOf(p)} eyebrow={joined(state.tournament_name, fixture.round)} label="Next match" side={null} title={fixture.title || "Next match"} foot={footOf([], fixture.venue)}>
       <P.Versus left={{ team: sideOf(state, fixture.team1, fixture.team1Short, fixture.team1Logo) }} right={{ team: sideOf(state, fixture.team2, fixture.team2Short, fixture.team2Logo) }} />
       {when && <P.Banner text={when} />}
     </P.Card>
@@ -120,14 +120,17 @@ export function NextFixture(p: Props<"nextFixture">) {
 export function SponsorWall({ state, sponsors }: Props<"sponsorWall">) {
   const P = useParts();
   if (!sponsors.length) return null;
+  const title = sponsors.length === 1 ? "Our sponsor" : "Our sponsors";
   const columns = wallColumns(sponsors.length);
   const rows = Math.ceil(sponsors.length / columns);
   const gap = 32;
+  // One alone is no wider than one of two.
+  const width = (CARD_BODY.wide - gap * (Math.max(2, columns) - 1)) / Math.max(2, columns);
   return (
-    <P.Card label="Our sponsors" side={null} eyebrow={state.tournament_name} title="Our sponsors" size="wide">
+    <P.Card label={title} side={null} eyebrow={state.tournament_name} title={title} size="wide">
       <div style={{ display: "flex", flexWrap: "wrap", gap, justifyContent: "center" }}>
         {sponsors.map((s) => (
-          <P.Sponsor key={s.id} sponsor={s} width={(CARD_BODY.wide - gap * (columns - 1)) / columns} height={Math.min(260, (CARD_BODY.height - gap * (rows - 1)) / rows)} />
+          <P.Sponsor key={s.id} sponsor={s} width={width} height={Math.min(260, (CARD_BODY.height - gap * (rows - 1)) / rows)} />
         ))}
       </div>
     </P.Card>

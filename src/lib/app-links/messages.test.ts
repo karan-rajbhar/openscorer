@@ -11,6 +11,7 @@ import { auctionBoardPath } from "~/lib/auction/report";
 import { addMeText, answerPath, groupText, linkText, reminderText, whichPath } from "~/lib/claims/words";
 import * as invites from "~/lib/invite-message";
 import { channelPath, overlayPath } from "~/lib/overlay/channel-link";
+import { lookPicture } from "~/lib/overlay/choices";
 import { playerPath } from "~/lib/player-ref";
 import { clubLinkText, inviteText } from "../../../mobile/src/clubs/club";
 import { landingOf } from "../../../mobile/src/links/where";
@@ -42,6 +43,7 @@ function expectInApp(link: string) {
 const ELSEWHERE: Record<string, string> = {
   "/overlay/auction/": "The auction's big screen: the computer at the projector opens it",
   "/overlay/channel/": "A ground's link: its streaming app keeps it",
+  "/overlay/looks/": "A picture",
   "/overlay/": "The score over a stream: the streaming app opens it",
   "/api/": "Nobody opens it: a calendar, a Stream Deck or the app itself asks it",
   "/_next/": "A picture",
@@ -104,6 +106,7 @@ const MADE: Record<string, string> = {
   auctionRegistrationPath: auctionRegistrationPath(ID),
   calendarPath: "/api/calendar/club/abc123.ics",
   channelPath: channelPath(ID),
+  lookPicture: lookPicture("gold"),
   overlayPath: overlayPath(ID),
   playerPath: playerPath({ id: ID }),
   whichPath: whichPath({ id: ID }),

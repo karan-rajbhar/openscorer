@@ -155,6 +155,7 @@ export type BroadcastViewId =
   | "39" // Out Batsman Series
   | "40" // Wagon wheel (striker)
   | "41" // Run rate
+  | "48" // Both sides at this stage
   | "42" // Win predictor
   | "43" // Leaderboard
   | "44" // Next fixture
