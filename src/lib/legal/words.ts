@@ -10,3 +10,11 @@ export const ASK = {
   /** `where`: the page with those buttons is called something else on the site. */
   no: (where: string) => `Under 18? Ask a parent or guardian first. If you would rather not accept, you can sign out or delete your account ${where}.`,
 } as const;
+
+/** The terms in a breath, on Home every three months: India's IT Rules want people reminded that often. */
+export const RULES = {
+  title: "The rules, in short",
+  note: "Clean pictures, real names, no insults. Breaking the rules can end an account, and what is a crime we report to the police.",
+  read: "Read them",
+  ok: "OK",
+} as const;

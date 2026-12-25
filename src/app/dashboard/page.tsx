@@ -35,6 +35,7 @@ import { GetStarted } from "~/components/dashboard/get-started";
 import { runsTeam } from "~/lib/claims/on-device";
 import { FollowingMatches } from "~/components/follow/following-matches";
 import { PageContainer } from "~/components/layout/page";
+import { RulesAgain } from "~/components/legal/rules-again";
 import { latestFirst } from "~/lib/match-groups";
 import { competitionNameOf, type Match } from "~/lib/match-types";
 
@@ -259,6 +260,7 @@ export default function Dashboard() {
             {/* Under the live matches, not above them (N11). */}
             {user && (
               <>
+                <RulesAgain uid={user.id} />
                 <WaitingAnswers
                   uid={user.id}
                   // Only who may run a team, as its captain perhaps: it costs

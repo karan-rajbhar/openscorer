@@ -13,6 +13,8 @@ interface Accepted {
   version: number;
   /** The server knows it too. */
   told: boolean;
+  /** When they said yes here, or last tapped OK under the rules in short. */
+  since: number;
   /** Who has not, says the server. */
   missing: string | null;
   /** Closed without an answer: Home does not ask again on this visit. */
@@ -25,12 +27,21 @@ export const useAccepted = create<Accepted>()(
       uid: null,
       version: 0,
       told: false,
+      since: 0,
       missing: null,
       away: false,
     }),
     {
       name: "openscorer-terms",
-      partialize: ({ uid, version, told }) => ({ uid, version, told }),
+      partialize: ({ uid, version, told, since }) => ({
+        uid,
+        version,
+        told,
+        since,
+      }),
+      version: 1,
+      // A yes from before that was counted: from today on.
+      migrate: (kept) => ({ ...(kept as Accepted), since: Date.now() }),
       storage: createJSONStorage(() =>
         typeof window !== "undefined" ? window.localStorage : ({} as Storage),
       ),
@@ -52,5 +63,5 @@ export const saidYes = ({ uid, version }: Accepted, who: string): boolean =>
 /** By signing in on one of our pages, as the line there says, or when asked. */
 export function accept(uid: string): void {
   if (saidYes(useAccepted.getState(), uid)) return;
-  keep({ uid, version: TERMS_VERSION, told: false });
+  keep({ uid, version: TERMS_VERSION, told: false, since: Date.now() });
 }

@@ -9,7 +9,7 @@
  * never wait for it.
  */
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { acceptTerms, getAcceptedTerms } from "~/app/terms/actions";
 import { keep, saidYes, useAccepted } from "./accepted";
 import { TERMS_VERSION } from "./text";
@@ -45,7 +45,7 @@ async function settle(uid: string, path: string): Promise<void> {
   const known = await getAcceptedTerms();
   if (!known || !same()) return;
   if (known.version >= TERMS_VERSION) {
-    keep({ uid, version: known.version, told: true });
+    keep({ uid, version: known.version, told: true, since: Date.now() });
   } else {
     keep({ missing: uid });
   }
@@ -71,4 +71,17 @@ export function useTermsQuestion(uid: string | null, path: string): boolean {
     asksOn(path) &&
     !(now.away && isHome(path))
   );
+}
+
+const QUARTER_MS = 90 * 24 * 60 * 60 * 1000;
+
+/**
+ * Whether it is time to show the rules in short to whoever is signed in:
+ * three months after their yes, or after the last OK. Never with the question
+ * above, which is for who has not said yes. Nobody but this device knows.
+ */
+export function useRulesAgain(uid: string | null): boolean {
+  const now = useAccepted();
+  const [opened] = useState(() => Date.now());
+  return uid !== null && saidYes(now, uid) && opened - now.since >= QUARTER_MS;
 }

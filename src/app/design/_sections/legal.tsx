@@ -5,6 +5,7 @@ import { Button } from "~/components/ds/button";
 import { AcceptTermsDialog } from "~/components/legal/accept-terms-dialog";
 import { LegalLinks } from "~/components/legal/legal-links";
 import { LegalSection } from "~/components/legal/legal-page";
+import { RulesCard } from "~/components/legal/rules-again";
 import { ByContinuing } from "~/components/legal/with-links";
 import { TERMS } from "~/lib/legal/terms";
 import { Caption, Specimen } from "../_components/doc";
@@ -29,6 +30,12 @@ export function LegalSpecimen() {
             <LegalLinks className="hover:text-foreground" />
           </p>
           <Caption>LegalLinks: at the bottom of a page</Caption>
+        </div>
+        <div>
+          <RulesCard onOk={() => undefined} />
+          <Caption>
+            RulesCard: on Home, three months after the yes and after every OK
+          </Caption>
         </div>
         <div>
           <Button variant="outline" onClick={() => setAsking(true)}>

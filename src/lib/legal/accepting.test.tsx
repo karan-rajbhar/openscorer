@@ -24,7 +24,7 @@ vi.mock("~/app/terms/actions", () => ({
 
 import { APP_PAGES, SITE_PAGES } from "../app-links/__fixtures__/pages";
 import { accept, keep, useAccepted } from "./accepted";
-import { asksOn, useTermsQuestion } from "./accepting";
+import { asksOn, useRulesAgain, useTermsQuestion } from "./accepting";
 import { TERMS_VERSION } from "./text";
 
 const ASHA = "asha";
@@ -172,6 +172,72 @@ describe("where it is asked", () => {
     expect(app.asks()).toBe(true);
     await closeIt();
     expect((await open(ASHA)).asks()).toBe(true);
+  });
+});
+
+describe("the rules, in short", () => {
+  const START = Date.parse("2026-12-25T10:00:00Z");
+  /** So many days after that. */
+  const day = (days: number) => vi.spyOn(Date, "now").mockReturnValue(START + days * 24 * 60 * 60 * 1000);
+  const again = (uid: string | null = ASHA) => renderHook(() => useRulesAgain(uid)).result.current;
+  const ok = () => keep({ since: Date.now() });
+
+  it("come back three months after the yes, and after every OK, and only this device knows", async () => {
+    day(0);
+    accept(ASHA);
+    day(89);
+    expect(again()).toBe(false);
+    day(90);
+    expect(again()).toBe(true);
+    await closeIt();
+    expect(again()).toBe(true);
+    ok();
+    expect(again()).toBe(false);
+    await closeIt();
+    day(179);
+    expect(again()).toBe(false);
+    day(180);
+    expect(again()).toBe(true);
+    expect(server.asked).toEqual([]);
+  });
+
+  it("wait three months from today for who said yes before that was counted", async () => {
+    day(0);
+    localStorage.setItem("openscorer-terms", JSON.stringify({ state: { uid: ASHA, version: TERMS_VERSION, told: true }, version: 0 }));
+    await closeIt();
+    expect(again()).toBe(false);
+    expect((await open(ASHA)).asks()).toBe(false);
+    // Opened again and again, it is still counted from the first day.
+    day(60);
+    await closeIt();
+    expect(again()).toBe(false);
+    day(90);
+    await closeIt();
+    expect(again()).toBe(true);
+  });
+
+  it("wait as long on a second phone, where the server knows of the yes", async () => {
+    server.has = { [ASHA]: TERMS_VERSION };
+    day(0);
+    await open(ASHA);
+    expect(again()).toBe(false);
+    day(90);
+    expect(again()).toBe(true);
+  });
+
+  it("are never there with the question itself, nor for who is not signed in", async () => {
+    day(0);
+    accept("ravi");
+    day(100);
+    expect(again("ravi")).toBe(true);
+    expect(again(null)).toBe(false);
+    const app = await open(ASHA);
+    expect([app.asks(), again()]).toEqual([true, false]);
+    // New terms: the question alone.
+    useAccepted.setState({ uid: ASHA, version: TERMS_VERSION - 1 });
+    expect([app.asks(), again()]).toEqual([true, false]);
+    await act(async () => accept(ASHA));
+    expect([app.asks(), again()]).toEqual([false, false]);
   });
 });
 
