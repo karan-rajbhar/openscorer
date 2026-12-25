@@ -234,7 +234,7 @@ describe("a match that rain ends by the par score", () => {
     expect((await endMatchByPar(M, 15, basis)).error).toBeNull();
     expect(match()).toMatchObject({
       status: "completed",
-      result_description: "Alpha won by 3 runs (revised target)",
+      result_description: "Alpha won by 3 runs (DLS)",
       player_of_the_match_id: expect.any(String),
     });
     expect(sent(match())).toEqual(["result", match().result_description]);
