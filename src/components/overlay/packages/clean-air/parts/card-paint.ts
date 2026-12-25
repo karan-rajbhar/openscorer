@@ -95,7 +95,7 @@ const PEARL: Folds = [
 ];
 
 /** The folds of a sheet from its lower left to its upper right. */
-function pearl(ctx: Ctx, w: number, h: number) {
+export function pearl(ctx: Ctx, w: number, h: number) {
   const line = (a: number): Line => [-40, a * h + h * 0.34, w * 0.2, a * h + h * 0.42, w * 0.3, a * h + h * 0.06, w * 0.52, a * h, w * 0.72, a * h - h * 0.05, w * 0.86, a * h - h * 0.24, w + 160, a * h - h * 0.3];
   silk(ctx, { cloth: clothOf([[0, line(-0.5)], [0.5, line(0.34)], [1, line(1.4)]]), folds: PEARL, colour: "#eef2fa", light: [0, 0, w, 0], steps: 60 });
 }

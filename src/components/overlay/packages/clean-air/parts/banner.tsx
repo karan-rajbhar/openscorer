@@ -1,51 +1,39 @@
 "use client";
 
+import { useRef } from "react";
 import type { LookParts } from "../../parts";
 import { Painted } from "../canvas";
-import { useMoves } from "../change";
-import { useAir } from "../colours";
+import { useAir, type Dye } from "../colours";
 import { Medal } from "../medal";
 import { TeamName } from "../names";
 import { Narrow } from "../narrow";
-import { piece, shade, type Ctx, type Material } from "../paint";
+import type { Ctx, Material } from "../paint";
 import { field, seam } from "../plate";
 import css from "./banner.module.css";
-import { useMeasured } from "./measured";
+import { useBox, useReach } from "./sheet";
+import { onStrip, paintEnamel } from "./table";
 
 const H = 68;
 const LEAN = 24;
 
-interface Ink {
-  width: number;
-  /** Where the figure's field begins. */
-  cut: number | null;
-  /** Nothing but its text: cut at both ends. */
-  alone: boolean;
-  mat: Material;
-  ink: Material;
+/** `cut`: where the figure's field begins, from the strip's own start. */
+function paintBanner(ctx: Ctx, { cut, ink, ...strip }: { x: number; w: number; left: boolean; right: boolean; dye: Dye; ink: Material; cut: number | null }) {
+  paintEnamel(ctx, { ...strip, h: H });
+  if (cut === null) return;
+  field(ctx, { y: 0, h: H, left: { mid: cut, lean: LEAN }, right: { x: strip.w + 40 } }, ink, 0.2);
+  seam(ctx, { y: 0, h: H }, cut, LEAN);
 }
 
-function paintBanner(ctx: Ctx, { width, cut, alone, mat, ink }: Ink) {
-  const end = { mid: width - LEAN / 2, lean: LEAN };
-  piece(ctx, { y: 0, h: H, left: alone ? { mid: LEAN / 2, lean: LEAN } : { x: 0 }, right: end, round: 2 }, mat, () => {
-    if (!cut) return;
-    field(ctx, { y: 0, h: H, left: { mid: cut, lean: LEAN }, right: { x: width + 40 } }, ink, 0.2);
-    seam(ctx, { y: 0, h: H }, cut, LEAN);
-  });
-}
-
-/** A strong line in a card, on the side's own colour; what it comes to stands on ink at its end. */
+/** A strong line in a card, to the edges of its sheet on the side's own colour; what it comes to stands on ink at its end. */
 export const Banner: LookParts["Banner"] = ({ side = null, text, crest, figure }) => {
   const air = useAir();
-  const moves = useMoves();
-  const [box, { width }] = useMeasured<HTMLDivElement>();
-  const [end, { width: over }] = useMeasured<HTMLSpanElement>();
-  const alone = !crest && !figure;
-  const { strip } = air.side(side);
-  const mat: Material = side ? { face: [shade(strip, 0.06), strip, shade(strip, -0.08)], foot: shade(strip, -0.3), rim: [0.9, 0.3, 0.15, 0.3] } : air.material("ink");
+  const [box, end] = [useRef<HTMLDivElement>(null), useRef<HTMLSpanElement>(null)];
+  const { width, left, right, before, after, foot } = useReach(box);
+  const { w: over } = useBox(end);
+  const w = Math.ceil(width + before + after);
   return (
-    <div ref={box} className={css.banner} data-still={moves ? undefined : ""} data-alone={alone ? "" : undefined} style={{ height: H, color: side ? `var(--air-side${side}-strip-on)` : "var(--air-ink-on)" }}>
-      {width > 0 && <Painted width={width} height={H} pad={36} paint={paintBanner} from={{ width, cut: figure ? width - over : null, alone, mat, ink: air.material("ink") }} />}
+    <div ref={box} className={css.banner} data-alone={crest || figure ? undefined : ""} style={{ height: H, "--sheet-foot": `${foot}px`, ...onStrip(side) } as React.CSSProperties}>
+      {width > 0 && <Painted x={-before} width={w} height={H} paint={paintBanner} from={{ x: -before, w, left, right, dye: air.side(side), ink: air.material("ink"), cut: figure ? before + width - over : null }} className={css.strip} />}
       {crest && (
         <span className={css.crest}>
           <Medal team={crest} size={76} />
