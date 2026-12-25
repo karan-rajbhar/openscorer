@@ -179,3 +179,37 @@ export function getSectorFromAngle(angleInDegrees: number): SectorInfo {
   }
   return SECTORS[0]!;
 }
+
+/** What of a ball says where its shot went. */
+type Shot = { shot_zone?: string | null; runs_scored?: number | null };
+
+/** A ball with the part it went to, and where the line for it ends: how far of the way to the boundary. */
+export type PlacedShot<B = Shot> = B & {
+  sector: SectorInfo;
+  angle: number;
+  distPercent: number;
+};
+
+/** How far a shot's line goes, by what it brought; anything else ends near the pitch. */
+const LENGTH: Record<number, number> = { 1: 0.46, 2: 0.62, 3: 0.76, 4: 0.92, 6: 0.98 };
+
+/**
+ * The shots with a direction, as the site and the app draw them. Only the
+ * part is recorded: the lines are spread within it (14 degrees either way)
+ * so that they do not lie on each other.
+ */
+export function placeShots<B extends Shot>(balls: readonly B[]): PlacedShot<B>[] {
+  return balls.flatMap((ball, i) => {
+    const sector = SECTORS.find((s) => s.id === ball.shot_zone);
+    if (!sector) return [];
+    const spread = ((i * 17) % 28) - 14;
+    return [{ ...ball, sector, angle: (sector.midAngle + spread + 360) % 360, distPercent: LENGTH[ball.runs_scored ?? 0] ?? 0.28 }];
+  });
+}
+
+/** What the field leaves out, in words: runs off the bat with no direction. */
+export function notDrawn(balls: readonly Shot[]): string | null {
+  const n = balls.filter((b) => (b.runs_scored ?? 0) > 0 && !b.shot_zone).length;
+  if (n === 0) return null;
+  return `${n} scoring ${n === 1 ? "shot has" : "shots have"} no direction recorded and ${n === 1 ? "is" : "are"} not shown.`;
+}

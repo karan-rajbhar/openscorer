@@ -15,8 +15,9 @@ import { useMatchBallLogQuery } from "~/lib/hooks/useMatchQueries";
 import type { BallEvent, Match } from "~/lib/match-types";
 import { sidesOf, type Side } from "./match-figures";
 import { HOW_RATED, ratingsOf, type Rating } from "./ratings";
+import { Shots } from "./shots";
 
-/** How the match went: who did most, the race, each over, and what the balls brought. */
+/** How the match went: who did most, the race, each over, where the runs came from, and what the balls brought. */
 export function Stats({ match }: { match: Match }) {
   const rated = useMemo(() => ratingsOf(match), [match]);
   return <><Ratings rated={rated} /><Charts match={match} alone={rated.length === 0} /></>;
@@ -73,6 +74,7 @@ function Charts({ match, alone }: { match: Match; alone: boolean }) {
           <T v="tiny" c="muted">Touch an over to see what happened. Dots are wickets.</T>
         </Card>
       ))}
+      <Shots match={match} log={log.data as BallEvent[] | undefined} />
       {sides.map((s) => <Balls key={s.key} side={s} />)}
     </>
   );
