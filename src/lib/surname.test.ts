@@ -26,7 +26,7 @@ describe("a player's name where there is little room", () => {
   it("is a name on the stream too", () => {
     // There is nothing shorter to call them.
     for (const name of ["Arjun 2", FORMER_PLAYER]) expect(nameForms(name)).toEqual([name]);
-    expect(nameForms("Arjun Mehta 2")).toEqual(["Arjun Mehta 2", "Mehta 2"]);
+    expect(nameForms("Arjun Mehta 2")).toEqual(["Arjun Mehta 2", "A. Mehta 2", "Mehta 2"]);
     expect(shortName("Venkatanarasimha Mehta 2", 12)).toBe("V. Mehta 2");
   });
 });
