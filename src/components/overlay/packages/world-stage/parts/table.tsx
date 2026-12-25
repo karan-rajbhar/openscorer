@@ -68,7 +68,7 @@ export function Table({ label, columns, rows }: TableProps) {
   // One accent: where nobody is in, it is the best one's.
   const accent = rows.some((r) => r.tone === "now") ? "now" : "best";
   return (
-    <div role="table" aria-label={label} className={cn(p.table, half && p.half)} style={{ "--row": `${height}px`, "--letters": `${letters}px`, "--step": `${Math.min(0.03, 0.3 / rows.length)}s` } as CSSProperties}>
+    <div role="table" aria-label={label} className={cn(p.table, half && p.half)} style={{ "--row": `${height}px`, "--letters": `${letters}px`, "--step": `${Math.min(0.03, 0.22 / rows.length)}s` } as CSSProperties}>
       {columns.some((column) => column.label) && (
         <div role="row" className={p.tableHead} style={grid}>
           {columns.map((column) => (

@@ -49,7 +49,7 @@ const InCard = ({ label, items, layout = "row" }: Props) => {
   return (
     <dl aria-label={label ?? undefined} className={cn(p.facts, grid && p.grid)} style={grid ? { gridTemplateColumns: `repeat(${items.length === 4 ? 2 : Math.min(3, items.length)}, minmax(0, 1fr))` } : undefined}>
       {items.map((f) => (
-        <div key={f.label} className={cn(p.fact, f.strong && p.strong)}>
+        <div key={f.label} className={p.fact}>
           <dt>{f.label}</dt>
           <dd>
             <Value value={f.value} size={grid ? 64 : 34} />
