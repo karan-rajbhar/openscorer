@@ -16,14 +16,22 @@ export type CommandStatus = "sending" | "sent" | "on_air" | "failed";
 
 export type OverlayCommand = Omit<ProducerCommand, "id" | "timestamp">;
 
-export interface CommandRecord {
-  id: string;
-  /** What the producer did, in words ("Lower third: Striker"). */
+/** Something the producer did. */
+export interface Choice {
+  /** In words ("Drinks break"). */
   label: string;
+  command: OverlayCommand;
+  /** When, by this device's clock. */
+  at: number;
+}
+
+export interface CommandRecord extends Choice {
+  id: string;
   status: CommandStatus;
   /** Why it failed. */
   message?: string;
-  command: OverlayCommand;
+  /** The version of the stream's state that was there as it was sent. */
+  seen: number;
 }
 
 function newCommandId(): string {
@@ -88,22 +96,24 @@ export function useOverlayProducer(
     }
   }, [demo, matchId]);
 
+  /** The one nobody has answered yet. */
+  const onItsWay = useRef<Promise<unknown> | null>(null);
   const send = useCallback(
     async (command: OverlayCommand, label: string): Promise<boolean> => {
       const id = newCommandId();
-      const payload: ProducerCommand = {
-        ...command,
-        id,
-        timestamp: Date.now(),
-      };
-      setLast({ id, label, status: "sending", command });
+      const at = Date.now();
+      const payload: ProducerCommand = { ...command, id, timestamp: at };
+      const seen = latest.current.doc?.version ?? 0;
+      setLast({ id, label, status: "sending", command, at, seen });
       if (demo) {
-        const now = Date.now();
-        const patch = overlayPatchOf(payload, now);
-        if (patch) setDemoDoc((d) => applyOverlayPatch(d, patch, id, now));
+        const patch = overlayPatchOf(payload, at);
+        if (patch) setDemoDoc((d) => applyOverlayPatch(d, patch, id, at));
         return patch !== null;
       }
-      const result = await sendOverlayCommand(matchId, payload);
+      const asked = sendOverlayCommand(matchId, payload);
+      onItsWay.current = asked;
+      const result = await asked;
+      if (onItsWay.current === asked) onItsWay.current = null;
       setLast((curr) => {
         if (!curr || curr.id !== id) return curr;
         if (!result.ok) {
@@ -115,6 +125,40 @@ export function useOverlayProducer(
       return result.ok;
     },
     [demo, matchId, seedSponsors],
+  );
+
+  const [waiting, setWaiting] = useState<Choice[]>([]);
+  const line = useRef<{ list: Choice[]; goes: boolean }>({ list: [], goes: false });
+  /**
+   * For what is set, and not put on air for a moment: one after the other,
+   * those of one kind as one. Sent at the same time they could arrive the
+   * other way round, and rules, which are stored whole, would lose the tap
+   * before. They get there although the page is left.
+   */
+  const choose = useCallback(
+    async (command: OverlayCommand, label: string): Promise<void> => {
+      const queue = line.current;
+      const wait = (list: Choice[]) => {
+        queue.list = list;
+        setWaiting(list);
+      };
+      const same = queue.list.find((w) => w.command.type === command.type);
+      wait([
+        ...queue.list.filter((w) => w !== same),
+        { command: { ...same?.command, ...command }, label, at: Date.now() },
+      ]);
+      if (queue.goes) return;
+      queue.goes = true;
+      if (onItsWay.current) await onItsWay.current;
+      while (queue.list.length) {
+        const [next, ...rest] = queue.list as [Choice, ...Choice[]];
+        wait(rest);
+        // Refused, they all go back: what one sees is what is there.
+        if (!(await send(next.command, next.label))) wait([]);
+      }
+      queue.goes = false;
+    },
+    [send],
   );
 
   const retry = useCallback(() => {
@@ -129,6 +173,9 @@ export function useOverlayProducer(
     status: demo ? ("connected" as const) : snap.status,
     last,
     send,
+    /** What was chosen and is sent once the one before is there (`asSent` shows it). */
+    waiting,
+    choose,
     retry,
   };
 }

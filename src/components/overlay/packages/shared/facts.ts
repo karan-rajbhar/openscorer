@@ -6,7 +6,7 @@
  */
 
 import { formatHowOut } from "~/lib/cricket";
-import { playingXi, tossWinnerName, overTokens } from "~/lib/overlay/desk";
+import { playingXi, tossWinnerName, overTokens } from "~/lib/overlay/card-data";
 import type { Innings, Match } from "~/lib/match-types";
 import {
   economyText,

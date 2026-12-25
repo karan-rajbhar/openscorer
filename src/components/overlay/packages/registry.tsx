@@ -24,6 +24,7 @@ import { FRANCHISE_NIGHT } from "./franchise-night";
 import { AUCTION_LOOK } from "./manifest";
 import { MotionPreferenceContext } from "./motion";
 import { StageStyleContext } from "./palette-context";
+import { LookPartsContext } from "./parts";
 import { SUMMER_BASH } from "./summer-bash";
 import type { BroadcastPackage, PaletteContext } from "./types";
 import { WORLD_EVENT_PACKAGE } from "./world-event";
@@ -108,13 +109,15 @@ export function OverlayPackageScope({
     <StageStyleContext.Provider value={stageStyle}>
       <OverlayStageContext.Provider value={stage}>
         <MotionPreferenceContext.Provider value={motionPref}>
-          <div
-            data-package={look.id}
-            style={stageStyle}
-            className={cn("contents", look.fonts?.className, className)}
-          >
-            {children}
-          </div>
+          <LookPartsContext.Provider value={pkg?.parts ?? null}>
+            <div
+              data-package={look.id}
+              style={stageStyle}
+              className={cn("contents", look.fonts?.className, className)}
+            >
+              {children}
+            </div>
+          </LookPartsContext.Provider>
         </MotionPreferenceContext.Provider>
       </OverlayStageContext.Provider>
     </StageStyleContext.Provider>

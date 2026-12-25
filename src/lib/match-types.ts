@@ -39,6 +39,9 @@ export interface Team {
   short_name?: string | null;
   description?: string | null;
   logo_url?: string | null;
+  /** "#rrggbb" or null. */
+  primary_color?: string | null;
+  secondary_color?: string | null;
   club_id?: string | null;
   captain_id?: string | null;
   vice_captain_id?: string | null;

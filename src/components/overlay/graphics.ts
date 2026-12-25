@@ -6,7 +6,7 @@
  * Pure: the stage, the control room and the phone's remote read it.
  */
 
-import { playingXi, presentationCardAvailable } from "~/lib/overlay/desk";
+import { playingXi, presentationCardAvailable } from "~/lib/overlay/card-data";
 import type { Innings, Match } from "~/lib/match-types";
 import { winPredictorFromLive } from "~/lib/win-predictor";
 import {

@@ -594,6 +594,8 @@ export function scenePatchOf(
         : null;
     case "HIDE_CARD":
       return { card: "none" };
+    case "SHOW_STRAP":
+      return cmd.alone ? { card: "none", view: null } : null;
     case "SET_REPLAY_SCENE": {
       const scene = text(cmd.replayScene, 80);
       return scene === undefined ? null : { replayScene: scene.trim() };
@@ -643,6 +645,7 @@ export function overlayPatchOf(
       break;
     case "SET_BROADCAST_VIEW":
       if (patch.scene?.view === null) patch.cleared = { view: now };
+      else if (cmd.alone && patch.scene) patch.strap = null;
       break;
     case "SET_AUTO": {
       const auto = autoRulesOf(cmd.auto);

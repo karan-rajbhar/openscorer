@@ -2,7 +2,7 @@
  * Type definitions for the live cricket broadcast overlay system.
  */
 
-import type { LiveMatchStateRow } from "~/lib/firebase/types";
+import type { LiveEvent, LiveMatchStateRow } from "~/lib/firebase/types";
 import type { OwnColours } from "./overlay-themes";
 import type { StingKind } from "./packages/types";
 
@@ -71,6 +71,8 @@ export interface ActiveEventSting {
   title: string;
   subtitle?: string;
   detail?: string;
+  /** Who it is about, with what they had done after that ball; none: the words say it all. */
+  about?: Pick<LiveEvent, "player_id" | "name" | "runs" | "balls" | "wickets" | "fours" | "sixes" | "out"> | null;
   accentColor?: string;
   durationMs: number;
 }
@@ -204,6 +206,11 @@ export interface ProducerCommand {
   sponsorText?: string;
   /** SHOW_CARD, SET_BROADCAST_VIEW: goes by itself after so long; absent: it stays. */
   durationMs?: number;
+  /**
+   * SHOW_STRAP, SET_BROADCAST_VIEW: what would hide this line goes as well. A
+   * strap lies under a full card, and a line picked by number under a strap.
+   */
+  alone?: boolean;
   strap?: ActiveLowerThirdStrap;
   tickerText?: string;
   sponsors?: SponsorItem[];

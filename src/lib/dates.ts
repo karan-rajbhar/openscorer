@@ -34,7 +34,7 @@ const isCalendarDay = (value: DateInput) =>
 const zoneOf = (value: DateInput, zone?: string) =>
   zone && !isCalendarDay(value) ? { timeZone: zone } : {};
 
-function toDate(value: DateInput): Date | null {
+export function toDate(value: DateInput): Date | null {
   if (value === null || value === undefined || value === "") return null;
   // A bare "2024-07-15" is a calendar day, not midnight UTC.
   if (typeof value === "string" && isCalendarDay(value)) {

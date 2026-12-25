@@ -19,6 +19,7 @@ import type { ComponentType, CSSProperties } from "react";
 import type { Innings, Match } from "~/lib/match-types";
 import type { OverlayPalette, OwnColours } from "../overlay-themes";
 import type { PlayerProfile } from "../overlay-data";
+import type { LookParts } from "./parts";
 import type { OverlayPhase, PlayerSlot } from "./shared/facts";
 import type {
   ActiveEventSting,
@@ -115,14 +116,8 @@ type StrapOrCard = "strap" | "card";
 /** Each element's props. */
 export interface OverlayElementProps {
   scoreBug: ElementBaseProps & {
-    /** A producer's short line for the info strip ("Brought to you by ..."). */
+    /** A producer's short line that takes its turn in the bar ("Brought to you by ..."). */
     sponsorLine: string | null;
-    /**
-     * The producer's running text: it runs in the strip, in place of the facts
-     * that take turns there (what the chase needs stays).
-     */
-    ticker: string | null;
-    marginOffsetPx: number;
     phase: OverlayPhase;
   };
   /** Strap: the producer's lower third; figures: the suite's figures card. */
@@ -265,6 +260,8 @@ export interface BroadcastPackage {
   fonts?: PackageFonts;
   /** Motion per element; none: the element appears and goes at once. */
   motion?: Partial<Record<OverlayElementId, ElementMotion>>;
+  /** What the shared pieces are put together from (`parts.ts`). */
+  parts?: LookParts;
   elements: PackageElements;
 }
 

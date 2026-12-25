@@ -4,7 +4,7 @@
  * so a page that has just been opened comes to the same. Pure.
  */
 
-import { presentationCardAvailable } from "~/lib/overlay/desk";
+import { presentationCardAvailable } from "~/lib/overlay/card-data";
 import { strapText } from "~/lib/overlay/strap-text";
 import {
   pictureEndsAt,

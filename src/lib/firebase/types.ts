@@ -872,6 +872,11 @@ export interface LiveEvent {
   number: number | null;
   /** over_end: its bowler's figures in the innings (absent on older rows). */
   bowling?: { wickets: number; runs: number; balls: number };
+  /** A batter's: their fours and sixes in the innings, this ball's too (absent on older rows, as is `out`). */
+  fours?: number;
+  sixes?: number;
+  /** wicket: how. With the last ball of an innings the row is at the next one already and has no `last_wicket`. */
+  out?: { dismissal_type: string | null; bowler_name: string | null; fielder_name: string | null };
 }
 
 /** Denormalised read model for overlays and live pages (computed, not stored). */

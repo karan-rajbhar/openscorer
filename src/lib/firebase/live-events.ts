@@ -55,6 +55,8 @@ function event(
     balls: fields.balls ?? null,
     wickets: fields.wickets ?? null,
     number: fields.number ?? null,
+    ...(fields.fours !== undefined && { fours: fields.fours, sixes: fields.sixes }),
+    ...(fields.out && { out: fields.out }),
   };
 }
 
@@ -127,44 +129,42 @@ function batterEvents(
 ): LiveEvent[] {
   const { ball, innings } = d;
   const out: LiveEvent[] = [];
+  /** What a batter has made, this ball included. */
+  const madeBy = (id: string | null) => {
+    const row = battingRowsOf(innings).find((b) => b.user_id === id);
+    return {
+      player_id: id,
+      name: nameOf(id),
+      runs: row?.runs_scored ?? null,
+      balls: row?.balls_faced ?? null,
+      ...(row && { fours: row.fours ?? 0, sixes: row.sixes ?? 0 }),
+    };
+  };
   const offBat = ball.extra_type === "wide" ? 0 : (ball.runs_scored ?? 0);
   const batterId = ball.batsman_id;
   if (offBat === 4 || offBat === 6) {
-    out.push(
-      event(offBat === 4 ? "four" : "six", {
-        player_id: batterId,
-        name: nameOf(batterId),
-      }),
-    );
+    out.push(event(offBat === 4 ? "four" : "six", madeBy(batterId)));
   }
   if (isWicketFall(ball)) {
-    const outId = ball.dismissed_player_id ?? batterId;
-    const row = battingRowsOf(innings).find((b) => b.user_id === outId);
     out.push(
       event("wicket", {
-        player_id: outId,
-        name: nameOf(outId),
-        runs: row?.runs_scored ?? null,
-        balls: row?.balls_faced ?? null,
+        ...madeBy(ball.dismissed_player_id ?? batterId),
         wickets: innings.total_wickets ?? null,
+        out: {
+          dismissal_type: ball.dismissal_type ?? null,
+          bowler_name: isBowlerWicket(ball) ? nameOf(ball.bowler_id) : null,
+          fielder_name: nameOf(ball.fielder_id),
+        },
       }),
     );
   }
   if (batterId) {
-    const row = battingRowsOf(innings).find((b) => b.user_id === batterId);
-    const after = row?.runs_scored ?? 0;
+    const made = madeBy(batterId);
+    const after = made.runs ?? 0;
     const before = runsIn(prev, batterId) ?? after - offBat;
     const mark = crossed(BATTER_MILESTONES, before, after);
     if (mark !== null) {
-      out.push(
-        event("batter_milestone", {
-          player_id: batterId,
-          name: nameOf(batterId),
-          value: mark,
-          runs: after,
-          balls: row?.balls_faced ?? null,
-        }),
-      );
+      out.push(event("batter_milestone", { ...made, value: mark, runs: after }));
     }
   }
   return out;

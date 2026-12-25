@@ -5,8 +5,8 @@ import QRCode from "qrcode";
 import { Button } from "~/components/ds/button";
 import { ScreenBar } from "~/components/ds/screen";
 import { StreamSetup } from "~/components/overlay/stream-setup";
-import type { LiveMatchState } from "~/components/overlay/types";
-import { getLiveMatchState, getMatch } from "~/app/matches/queries";
+import { getMatch } from "~/app/matches/queries";
+import { getMatchSponsors } from "~/app/overlay/sponsor-actions";
 import { canProduceOverlay } from "~/lib/firebase/permissions";
 import { createServerClient } from "~/lib/firebase/server";
 import { NOT_LET_IN } from "~/lib/invited";
@@ -22,36 +22,44 @@ export const metadata: Metadata = {
 };
 
 /**
- * Whether the signed-in user may run this match's graphics: its admins and
- * streamers (`canProduceOverlay`). null signed out, or when nobody can say.
+ * What the signed-in user may do. `runs`: change what the stream shows, as
+ * this match's admins and streamers (`canProduceOverlay`); null signed out,
+ * or when nobody can say. `scores`: also say who else may.
  */
-async function canProduce(matchId: string): Promise<boolean | null> {
+async function rightsOf(
+  matchId: string,
+): Promise<{ runs: boolean | null; scores: boolean }> {
   try {
     const db = await createServerClient();
     const {
       data: { user },
     } = await db.auth.getUser();
-    if (!user) return null;
-    return await canProduceOverlay(db, matchId, user.id);
+    if (!user) return { runs: null, scores: false };
+    const [runs, scores] = await Promise.all([
+      canProduceOverlay(db, matchId, user.id),
+      db.rpc<boolean>("is_match_admin", {
+        p_match_id: matchId,
+        p_user_id: user.id,
+      }),
+    ]);
+    return { runs, scores: scores.data === true };
   } catch {
-    return null;
+    return { runs: null, scores: false };
   }
 }
 
-async function loadStreamPage(id: string) {
-  const [matchResult, liveResult, producer, origin] = await Promise.all([
-    getMatch(id),
-    getLiveMatchState(id),
-    canProduce(id),
-    requestOrigin(),
-  ]);
-  return { matchResult, liveResult, producer, origin, serverNow: Date.now() };
+/** The logos its club or tournament has, for who can put them on the stream. */
+async function forProducers(matchId: string) {
+  const rights = await rightsOf(matchId);
+  const theirs = rights.runs
+    ? await getMatchSponsors(matchId).catch(() => null)
+    : null;
+  return { ...rights, theirs };
 }
 
 /**
- * Putting a match's score on a live stream, step by step: the streaming
- * tool, the look, the overlay link (with a QR code for phones), a test,
- * and who runs the graphics.
+ * Putting a match's score on a live stream, in the order in which it is done
+ * (`StreamSetup`).
  */
 export default async function StreamMatchPage({
   params,
@@ -59,8 +67,11 @@ export default async function StreamMatchPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { matchResult, liveResult, producer, origin, serverNow } =
-    await loadStreamPage(id);
+  const [matchResult, { runs, scores, theirs }, origin] = await Promise.all([
+    getMatch(id),
+    forProducers(id),
+    requestOrigin(),
+  ]);
   const match = (matchResult.data as Match | null) ?? null;
   if (!match) notFound();
 
@@ -81,11 +92,10 @@ export default async function StreamMatchPage({
         backLabel="Back to the match"
       />
       <p className="mx-auto max-w-3xl text-sm text-muted-foreground text-pretty xl:max-w-none">
-        {match.title}: add the live score to your stream. It updates by itself
-        after every ball.
+        {match.title}
       </p>
       <div className="mx-auto flex max-w-3xl flex-wrap gap-2 xl:max-w-none">
-        {producer && (
+        {runs && (
           <Button asChild variant="soft" size="sm">
             <Link href={`/overlay/${id}/control`}>Open the control room</Link>
           </Button>
@@ -94,7 +104,7 @@ export default async function StreamMatchPage({
           <Link href="/overlay/test/control">Try it on a demo match</Link>
         </Button>
       </div>
-      {producer === false && (
+      {runs === false && (
         <p className="mx-auto max-w-3xl text-sm text-muted-foreground text-pretty xl:max-w-none">
           The graphics are run by this match&apos;s scorers, organisers and
           streamers. {NOT_LET_IN}
@@ -104,10 +114,10 @@ export default async function StreamMatchPage({
         matchId={id}
         overlayUrl={overlayUrl}
         qrDataUrl={qrDataUrl}
-        canProduce={producer === true}
-        state={(liveResult.data as LiveMatchState | null) ?? null}
+        canProduce={runs === true}
+        scores={scores}
+        theirs={theirs}
         match={match}
-        serverNow={serverNow}
       />
     </div>
   );

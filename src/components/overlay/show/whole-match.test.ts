@@ -230,5 +230,6 @@ describe("any match", () => {
         throw new Error(`match ${seed}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
-  });
+    // Some seconds, and more beside the whole suite.
+  }, 60_000);
 });

@@ -6,6 +6,7 @@
  */
 
 import { formatHowOut, isWicketFall } from "~/lib/cricket";
+import { strikerNow } from "./auto-graphics";
 import {
   playFourFanfare,
   playFreeHitAlert,
@@ -69,7 +70,12 @@ export function stingFor(
   state: LiveMatchState | null,
   id: string,
 ): ActiveEventSting {
-  const base = { id, type, durationMs: DURATION_MS[type] };
+  const base = {
+    id,
+    type,
+    durationMs: DURATION_MS[type],
+    ...(type !== "wicket" && state?.striker_name && { about: strikerNow(state) }),
+  };
   switch (type) {
     case "four":
       return {
@@ -94,8 +100,16 @@ export function stingFor(
         })
           ? state.last_ball_dismissed_player
           : null;
+      const fell = out && state?.last_wicket?.name === out ? state.last_wicket : null;
       return {
         ...base,
+        ...(fell && {
+          about: {
+            ...fell,
+            wickets: null,
+            out: { dismissal_type: fell.dismissal_type, bowler_name: fell.bowler_name, fielder_name: state?.last_ball_fielder ?? null },
+          },
+        }),
         title: "Wicket",
         subtitle: out ? `${out} out` : undefined,
         detail: out && state ? dismissalLine(state) : undefined,

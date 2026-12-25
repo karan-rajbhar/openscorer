@@ -17,16 +17,16 @@ import { useOrigin } from "./use-origin";
 import { useServerResult } from "./use-server-result";
 
 function statusOf(channel: StreamChannel, matchId: string): string {
-  if (channel.match_id === matchId) return "On air: this match";
-  if (channel.match_id) return "Showing another match";
-  return "Off air";
+  if (channel.match_id === matchId) return "Shows this match";
+  if (channel.match_id) return "Shows another match";
+  return "Shows nothing now";
 }
 
 /**
- * Puts a match on a stream channel (a fixed overlay link): the channels of
- * its club (or tournament's club) and the producer's own, with each one's
- * OBS URL. A producer without a club channel can create a personal one.
- * For the control room / "Stream this match" setup flow.
+ * Puts a match on a ground's own link (a stream channel): those of its club
+ * (or its tournament's club) and the producer's own, each with the link to
+ * paste. Who has none of a club can make one. For the control room and
+ * "Stream this match", which give it a heading.
  *
  * `onChange` gets the channel after each switch (on or off air).
  */
@@ -45,7 +45,7 @@ export function ChannelPicker({
   } = useServerResult(
     useCallback(() => getStreamChannelsForMatch(matchId), [matchId]),
     [],
-    "Could not load channels",
+    "Could not load the links",
   );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -64,7 +64,7 @@ export function ChannelPicker({
     try {
       const res = await putMatchOnChannel(channel.id, on ? matchId : null);
       if (!res.data) {
-        toast.error(res.error ?? "Could not change the channel");
+        toast.error(res.error ?? "Could not change the link");
         return;
       }
       const updated = res.data;
@@ -83,7 +83,7 @@ export function ChannelPicker({
     try {
       const res = await createStreamChannel(null, name);
       if (!res.data) {
-        toast.error(res.error ?? "Could not create the channel");
+        toast.error(res.error ?? "Could not make the link");
         return;
       }
       setName("");
@@ -94,25 +94,15 @@ export function ChannelPicker({
   };
 
   return (
-    <section aria-labelledby="channel-picker-heading" className="space-y-3">
-      <div>
-        <h3 id="channel-picker-heading" className="text-sm font-semibold">
-          Stream channel
-        </h3>
-        <p className="text-xs text-muted-foreground">
-          Put this match on a fixed overlay link, so OBS keeps the same
-          browser source from match to match.
-        </p>
-      </div>
-
+    <div className="space-y-3">
       {channels === null ? (
         <div className="flex justify-center py-4 text-muted-foreground">
           <Loader2 className="h-5 w-5 animate-spin" />
         </div>
       ) : channels.length === 0 ? (
         <p className="rounded-xl border border-border p-3 text-center text-xs text-muted-foreground">
-          No channels for this match yet. Club admins add them on the club
-          page, or create your own below.
+          There is none yet. A club&apos;s admins make them on the club&apos;s
+          page, or make one of your own below.
         </p>
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border">
@@ -124,7 +114,7 @@ export function ChannelPicker({
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold">{c.name}</p>
                     <p className="text-xs text-muted-foreground">
-                      {c.club_id ? "Club channel" : "Your channel"} ·{" "}
+                      {c.club_id ? "The club's" : "Your own"} ·{" "}
                       {statusOf(c, matchId)}
                     </p>
                   </div>
@@ -139,12 +129,12 @@ export function ChannelPicker({
                     {busyId === c.id && (
                       <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
                     )}
-                    {onAir ? "Take off air" : "Put on air"}
+                    {onAir ? "Take it off" : "Show it there"}
                   </Button>
                 </div>
                 <CopyField
                   id={`picker-channel-url-${c.id}`}
-                  label="OBS browser source URL"
+                  label={`The link of ${c.name}`}
                   value={`${origin}${channelPath(c.id)}`}
                 />
               </li>
@@ -156,14 +146,14 @@ export function ChannelPicker({
       <form onSubmit={create} className="flex items-end gap-2">
         <div className="min-w-0 flex-1 space-y-1">
           <Label htmlFor="personal-channel-name" className="text-xs font-medium">
-            New channel of your own
+            A new one of your own
           </Label>
           <Input
             id="personal-channel-name"
             value={name}
             maxLength={60}
             autoCorrect="off"
-            placeholder="My stream"
+            placeholder="Riverside, pitch 1"
             onChange={(e) => setName(e.target.value)}
             className="h-10 text-sm"
           />
@@ -180,9 +170,9 @@ export function ChannelPicker({
           ) : (
             <Plus className="h-4 w-4" />
           )}
-          Create
+          Make it
         </Button>
       </form>
-    </section>
+    </div>
   );
 }

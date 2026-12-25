@@ -29,7 +29,6 @@ const CHASE: ElementBaseProps = {
   match: { ...match, player_of_the_match: { id: "p", full_name: "Ben Carter" } },
   snapshots: {
     ...snapshots,
-    mostWickets: { title: "Most wickets", metric: "Wickets", rows: [{ name: "Ben Carter", value: 9 }] },
     series: { ...snapshots.series, [state.last_wicket!.player_id]: { matches: 3 } },
   },
   layout: "bottom",
@@ -77,7 +76,7 @@ describe("a view", () => {
     ["42", "full", "winPredictor", { variant: "card" }],
     ["20", "full", "pointsTable", { table: snapshots.pointsTable }],
     ["43", "full", "leaderboard", { board: snapshots.leaderboard }],
-    ["47", "full", "leaderboard", { board: CHASE.snapshots!.mostWickets }],
+    ["47", "full", "leaderboard", { board: snapshots.mostWickets }],
     ["44", "full", "nextFixture", { fixture: snapshots.nextFixture }],
     ["29", "full", "playerOfTheMatch", { innings: INNINGS }],
     ["46", "full", "sponsorWall", { sponsors }],
