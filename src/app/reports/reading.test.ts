@@ -389,6 +389,20 @@ describe("a picture that is hidden", () => {
     expect([...its.files.keys()]).toContain("team-logos/t1/logo-1.png");
   });
 
+  it("still has its hours while one of a club's two could not go", async () => {
+    const banner = its.put("club-assets/c1/banner-1.png");
+    await ds.update("clubs", "c1", { banner_url: banner });
+    const { move } = its.storage;
+    vi.spyOn(its.storage, "move").mockImplementationOnce(move).mockRejectedValueOnce(new Error("unavailable"));
+    const report = await hidden("club", "c1");
+    expect(await doc("clubs", "c1")).toMatchObject({ logo_url: null, banner_url: banner });
+    expect(links(report)).toContain(banner);
+    expect(report).toMatchObject({ hidden: expect.any(String), due: expect.any(String) });
+    // The next report takes it along.
+    expect(await hidden("club", "c1")).toMatchObject({ due: null });
+    expect((await doc("clubs", "c1")).banner_url).toBeNull();
+  });
+
   it("is shown once where it stopped half way and is Google's", async () => {
     const google = "https://lh3.googleusercontent.com/a/x=s96-c";
     await ds.update("users", "maker", { avatar_url: google, avatar_source: null });

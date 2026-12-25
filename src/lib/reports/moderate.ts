@@ -214,6 +214,12 @@ function dueOf({ open_at, said, done }: ReportDoc, isOff: (at: string) => boolea
   return left.map(({ why, at }) => hoursAfter(at, HOURS[why])).sort()[0] ?? null;
 }
 
+/** When the last of `off` went (`hidden`) with none of that moment still up: a club's logo may have gone, and its banner not. */
+function goneUntil(off: KeptPicture[], hidden: KeptPicture[]): string {
+  const stays = off.find((k) => !hidden.includes(k));
+  return hidden.filter((k) => !stays || k.at < stays.at).at(-1)?.at ?? "";
+}
+
 /** What a moderator sees of its pictures, and until when they have to. */
 function look(report: ReportDoc, thing: Doc | null): Pick<ShownReport, "picture" | "covered" | "hidden" | "back" | "due"> {
   const up = picturesOf(report.kind, thing).map(({ link }) => link);
@@ -231,7 +237,7 @@ function look(report: ReportDoc, thing: Doc | null): Pick<ShownReport, "picture"
     hidden: (thing && hidden[0]?.at) ?? null,
     back: back.length > 0,
     // They may have put up another since, and what is said from then on is about that.
-    due: thing && dueOf(report, (at) => hidden.length > 0 && (up.length === 0 || at <= hidden.at(-1)!.at)),
+    due: thing && dueOf(report, (at) => (up.length ? at <= goneUntil(off, hidden) : hidden.length > 0)),
   };
 }
 
