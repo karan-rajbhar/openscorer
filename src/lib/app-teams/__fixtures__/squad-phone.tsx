@@ -85,7 +85,7 @@ const phoneParts = new Proxy(own, { get: (_of, name) => (typeof name === "string
 for (const file of [
   ...["react-native", "expo-router", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`),
   ...["avatar", "button", "card", "chip", "field", "list", "sheet", "text", "theme"].map((name) => `@/ui/${name}`),
-  ...["merge-player", "player-views", "squad-picture", "team-menu"].map((name) => `${APP}/src/teams/${name}`),
+  ...["delete-team", "merge-player", "player-views", "squad-picture", "team-menu"].map((name) => `${APP}/src/teams/${name}`),
   "@/bridge/toast", "@/claims/answer", "@/reports/report-view", "@/scoring/words", "~/lib/auth", "~/lib/player-lookup", "~/lib/hooks/useMyPlayers",
 ]) vi.doMock(file, () => phoneParts);
 for (const file of ["auction/setup/players-paste", "data/list-query", "data/one-request", "data/use-act", "data/use-sending", "teams/found-players", "tournaments/send"]) vi.doMock(`@/${file}`, () => vi.importActual(`${APP}/src/${file}`));

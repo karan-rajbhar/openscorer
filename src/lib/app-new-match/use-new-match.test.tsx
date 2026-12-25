@@ -21,6 +21,7 @@ vi.doMock("@/claims/kept", () => ({ noteRuns: () => undefined }));
 vi.doMock("@/data/one-request", () => ({ requestIds: () => ({ of: (request: string) => request, done: () => undefined }) }));
 vi.doMock("@/data/use-making", () => ({ useGoOn: () => ({ made: false, goOn: () => undefined }) }));
 vi.doMock("@/data/use-sending", () => ({ useSending: () => ({ busy: null, once: (_what: string, send: () => unknown) => send() }) }));
+vi.doMock("~/app/matches/create/use-also-scoring", () => ({ useAlsoScoring: () => ({ people: [], loading: false, chosen: {} }) }));
 vi.doMock("~/app/matches/mutations", () => ({ createMatch: vi.fn() }));
 vi.doMock("~/app/teams/actions", () => ({ createTeamQuick: async (name: string, short_name: string) => ({ data: { id: name, name, short_name, club_id: null }, error: null }) }));
 vi.doMock("~/app/tournaments/actions", () => ({ createTournamentTeam: vi.fn() }));

@@ -5,6 +5,8 @@ import {
   refreshTournamentStandings,
 } from "./actions";
 
+vi.mock("server-only", () => ({}));
+
 const mockGetUser = vi.fn();
 const mockFrom = vi.fn();
 const mockRpc = vi.fn();
