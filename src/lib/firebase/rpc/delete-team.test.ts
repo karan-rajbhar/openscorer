@@ -120,8 +120,6 @@ describe("a team that nothing needs", () => {
     its.deletePhotos.mockRejectedValueOnce(new Error("storage is down"));
     await expect(deleteTeam(its.as("co"), TEAM)).rejects.toThrow("storage is down");
     expect(await its.raw.getById("teams", TEAM)).not.toBeNull();
-    // Whom the first try took is named all the same.
-    expect(await its.raw.getByIds("users", GO)).toEqual([]);
     expect(await deleteTeam(its.as("co"), TEAM)).toEqual(DONE);
     isGone(its);
   });
@@ -170,9 +168,11 @@ describe("a team that something needs", () => {
     await stays(`It is in 1 match that has not been played. That has to be deleted first. It is in Winter Cup and its auction. ${TAKE_OUT}`);
   });
 
-  it("stays when a match with it is made while it is being deleted", async () => {
+  it("stays with everybody in it when a match with it is made while it is being deleted", async () => {
+    const kept = () => [`teams/${TEAM}`, "users/solo", "users/mailed", "users_private/mailed", "player_career_stats/solo"].map((at) => its.all().get(at));
+    const there = kept();
     its.deletePhotos.mockImplementationOnce(() => its.raw.insert("matches", [match("m1", "scheduled")]).then(() => undefined));
-    expect(await deleteTeam(its.as("co"), TEAM)).toEqual({ stays: "It is in 1 match that has not been played. That has to be deleted first.", gone: GO });
-    expect(await its.raw.getById("teams", TEAM)).not.toBeNull();
+    expect(await deleteTeam(its.as("co"), TEAM)).toEqual({ stays: "It is in 1 match that has not been played. That has to be deleted first.", gone: [] });
+    expect(kept()).toEqual(there);
   });
 });

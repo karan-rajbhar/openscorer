@@ -28,7 +28,7 @@ import { isClubAdmin } from "./auth-helpers";
 import { closeClaims } from "./claim-docs";
 import { PLAYER_LINKS } from "./claims";
 import { allOf, deleteWhere, idsIn, unfollow, where } from "./delete-account";
-import { recordedMatches, removeProfile, stillReferenced } from "./merge-player";
+import { PROFILE_TABLES, recordedMatches, stillReferenced } from "./merge-player";
 import { squadTeamsOf } from "./profiles";
 
 interface Asking {
@@ -107,12 +107,11 @@ async function onlyInIt(ds: DataSource, teamId: string, named: string[]): Promis
   return named.filter((_, i) => !elsewhere[i]);
 }
 
-/** Whoever deletes the team again finds them by their profile: it goes last. */
+/** What is about a player who goes with it. They themselves go with the team: one that stays after all has its players. */
 async function forgetPlayer(ds: DataSource, id: string): Promise<void> {
   await closeClaims(ds, id, null, { done: true });
   await deleteWhere(ds, PLAYER_LINKS, "player_id", id);
   await unfollow(ds, "player", id);
-  await removeProfile(ds, id);
 }
 
 export interface TeamDeletion {
@@ -129,11 +128,9 @@ export async function deleteTeam(ctx: TeamDeletionContext, teamId: string): Prom
   if (!team || why) return { stays: why, gone: [] };
   const squad = idsIn(await where(ds, "team_players", "team_id", teamId), "user_id");
   const profiles = await ds.getByIds("users", squad);
-  const only = await onlyInIt(ds, teamId, idsIn(profiles.filter((who) => who.is_placeholder === true), "id"));
-  // With those a try before this one took: they have no profile any more.
-  const gone = squad.filter((id) => only.includes(id) || !profiles.some((who) => who.id === id));
+  const gone = await onlyInIt(ds, teamId, idsIn(profiles.filter((who) => who.is_placeholder === true), "id"));
   await allOf([
-    ...only.map((id) => () => forgetPlayer(ds, id)),
+    ...gone.map((id) => () => forgetPlayer(ds, id)),
     () => unfollow(ds, "team", teamId),
     () => ctx.deletePhotos(teamId),
   ]);
@@ -141,13 +138,14 @@ export async function deleteTeam(ctx: TeamDeletionContext, teamId: string): Prom
     // A match with it may have been made in the meantime.
     const now = await neededBy(t, teamId);
     if (now) return now;
+    for (const id of gone) for (const table of PROFILE_TABLES) t.delete(table, id);
     for (const table of ITS_ROWS) {
       for (const row of await t.where(table, [["team_id", "==", teamId]])) t.delete(table, row.id);
     }
     t.delete("teams", teamId);
     return null;
   });
-  if (needed) return { stays: needed, gone };
+  if (needed) return { stays: needed, gone: [] };
   forgetMetadata(teamId);
   await syncClubTeamCounts(ds, { table: "teams", op: "delete", before: team, after: null });
   return { stays: null, gone };
