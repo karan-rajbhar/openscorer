@@ -83,5 +83,6 @@ const QUARTER_MS = 90 * 24 * 60 * 60 * 1000;
 export function useRulesAgain(uid: string | null): boolean {
   const now = useAccepted();
   const [opened] = useState(() => Date.now());
-  return uid !== null && saidYes(now, uid) && opened - now.since >= QUARTER_MS;
+  // Either way: the clock may have been years ahead when they said yes.
+  return uid !== null && saidYes(now, uid) && Math.abs(opened - now.since) >= QUARTER_MS;
 }

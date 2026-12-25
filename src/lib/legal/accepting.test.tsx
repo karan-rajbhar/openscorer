@@ -216,6 +216,19 @@ describe("the rules, in short", () => {
     expect(again()).toBe(true);
   });
 
+  it("do not wait for years where the clock was wrong on that day", async () => {
+    day(3 * 365);
+    accept(ASHA);
+    // It is put right.
+    day(0);
+    expect(again()).toBe(true);
+    ok();
+    expect(again()).toBe(false);
+    // A little ahead is no matter.
+    keep({ since: Date.now() + 60_000 });
+    expect(again()).toBe(false);
+  });
+
   it("wait as long on a second phone, where the server knows of the yes", async () => {
     server.has = { [ASHA]: TERMS_VERSION };
     day(0);
