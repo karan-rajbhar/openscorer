@@ -34,6 +34,15 @@ describe("a side's wickets", () => {
     expect(wicketsOfInnings(rule, inn(5, { batting_performances: two })).allOut).toBe(false);
   });
 
+  it("had all fallen in an innings that ended with them, before the last batter could bat on", () => {
+    const left = { is_completed: true, batting_performances: [a({ is_current_batsman: true })] };
+    expect(wicketsOfInnings(rule, inn(5, left)).allOut).toBe(true);
+    // The overs ran out on whoever batted on, or on two who were in.
+    expect(wicketsOfInnings(rule, inn(5, { ...left, lone_batter_id: "a" })).allOut).toBe(false);
+    const two = [a({ is_current_batsman: true }), { user_id: "b", is_current_batsman: true }];
+    expect(wicketsOfInnings(rule, inn(5, { is_completed: true, batting_performances: two })).allOut).toBe(false);
+  });
+
   it("are two in a super over, whatever the match's rule", () => {
     expect(wicketsOfInnings(rule, inn(1, { innings_number: 3 }))).toEqual({ allOut: false, inHand: 1 });
     expect(wicketsOfInnings(rule, inn(2, { innings_number: 3 }))).toEqual({ allOut: true, inHand: 0 });

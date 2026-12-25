@@ -82,9 +82,11 @@ export function nrrFigures(
       const overs = (faced ?? limits(2).maxBalls) / ballsPerOver;
       return [{ teamId: inn.team_id, runs: revisedTarget - 1, overs }];
     }
-    const allOut = (inn.total_wickets ?? 0) >= wicketsCap;
-    const balls = allOut ? maxBalls : (inn.total_balls ?? 0);
     const runs = inn.total_runs ?? 0;
+    // A chase can be won past the last wicket, by whoever bats on alone.
+    const won = inn.target_runs != null && runs >= inn.target_runs;
+    const allOut = !won && (inn.total_wickets ?? 0) >= wicketsCap;
+    const balls = allOut ? maxBalls : (inn.total_balls ?? 0);
     return [{ teamId: inn.team_id, runs, overs: balls / ballsPerOver }];
   });
 }

@@ -643,6 +643,20 @@ describe("match-report export helpers", () => {
       });
     });
 
+    it("has no stand for runs made alone, and says that the last batter bats on", () => {
+      const del = (seq: number, batsman: string, nonStriker: string | null, extra: Record<string, unknown> = {}) => ({
+        id: `d${seq}`, match_id: "m1", innings_id: "inn1", seq, over_number: 0, ball_number: seq, runs_scored: 4, extras: 0, extra_type: null,
+        is_wicket: false, dismissal_type: null, bowler_id: "bw", batsman_id: batsman, non_striker_id: nonStriker, ...extra,
+      });
+      const report = (log: unknown[]) => buildMatchReport({ ...sampleMatch, last_man_stands: true, innings: [{ ...innings1, ball_by_ball: log as never }, innings2] });
+      const alone = del(3, "a", null, { alone: true });
+      const made = report([del(1, "a", "b"), del(2, "b", "a", { runs_scored: 0, is_wicket: true, dismissal_type: "bowled", dismissed_player_id: "b" }), alone]);
+      expect(made.innings[0]!.partnerships.map((p) => [p.wicketNumber, p.runs, p.balls, p.isUnbroken])).toEqual([[1, 4, 2, false]]);
+      // Their partner left between two balls: what comes after is no longer theirs.
+      expect(report([del(1, "a", "b"), alone]).innings[0]!.partnerships.map((p) => [p.runs, p.isUnbroken])).toEqual([[4, false]]);
+      expect(made.info.find((r) => r.label === "Special rules" || r.label === "Rules")?.value).toContain("The last batter bats on alone");
+    });
+
     it("lists the side that batted first first and batters in batting order", () => {
       const bat = (id: string, name: string, pos: number, balls: number) => ({
         id: `bp-${id}`,

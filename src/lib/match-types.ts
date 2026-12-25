@@ -133,6 +133,8 @@ export interface BallEvent {
   ball_number: number;
   batsman_id: string;
   non_striker_id?: string | null;
+  /** Its batter was batting on alone (`last_man_stands`): there was no non-striker. */
+  alone?: boolean | null;
   bowler_id?: string | null;
   fielder_id?: string | null;
   runs_scored: number;

@@ -203,6 +203,16 @@ describe("groupStandings", () => {
         ["a", 150, 5, 120],
       ]),
     ]).get("A")!;
+    // Won with the last batter in, alone: not all out, so the overs they took.
+    expect(
+      nrrFigures({ overs_per_innings: 8, wickets_per_innings: 5 }, [
+        { team_id: "x", innings_number: 1, total_runs: 60, total_wickets: 6, total_balls: 40 },
+        { team_id: "y", innings_number: 2, total_runs: 61, total_wickets: 5, total_balls: 30, target_runs: 61 },
+      ]),
+    ).toEqual([
+      { teamId: "x", runs: 60, overs: 8 },
+      { teamId: "y", runs: 61, overs: 5 },
+    ]);
     // All on 2 points: a has the best net run rate (b was all out, so
     // charged 20 overs, not 10).
     expect(standings.map((r) => [r.teamId, r.points])).toEqual([

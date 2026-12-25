@@ -4,6 +4,7 @@
  * and the server that ends the match: none of them can say another winner.
  */
 
+import { wicketsOfInnings } from "~/app/matches/[id]/score/innings-notice";
 import { oversFromBalls } from "./cricket";
 import { calculateDlsParScore } from "./dls";
 import type { DlsRevision } from "./firebase/types";
@@ -138,7 +139,7 @@ export function parWords(match: Match): ParWords | null {
   const least = overs >= 40 ? 20 : 5;
   const endedEarly =
     first.total_balls < overs * bpo &&
-    first.total_wickets < (match.wickets_per_innings ?? 10);
+    !wicketsOfInnings(match, first).allOut;
   return {
     par,
     basis: scoreBasisOf(chase)!,

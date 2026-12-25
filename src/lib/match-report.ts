@@ -370,7 +370,7 @@ function getInningsPartnerships(
           ]),
         };
       }
-    }
+    } else if (d.alone) close(false);
     if (!current) continue;
     const runs = d.runs_scored ?? 0;
     const extras = d.extras ?? 0;
@@ -1175,7 +1175,7 @@ function infoOf(match: Match): MatchReportModel["info"] {
     match.wickets_per_innings && match.wickets_per_innings < 10
       ? `${match.wickets_per_innings} wickets a side`
       : null,
-    match.last_man_stands ? "Last man stands" : null,
+    match.last_man_stands ? "The last batter bats on alone" : null,
     match.golden_ball ? "Golden ball tiebreak" : null,
   ].filter(Boolean);
   // Only what the match holds: a missing fact gets no row, not a filler.
