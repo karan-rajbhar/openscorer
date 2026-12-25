@@ -19,6 +19,7 @@ import type { ComponentType, CSSProperties } from "react";
 import type { Innings, Match } from "~/lib/match-types";
 import type { OverlayPalette, OwnColours } from "../overlay-themes";
 import type { PlayerProfile } from "../overlay-data";
+import type { LookParts } from "./parts";
 import type { OverlayPhase, PlayerSlot } from "./shared/facts";
 import type {
   ActiveEventSting,
@@ -265,6 +266,8 @@ export interface BroadcastPackage {
   fonts?: PackageFonts;
   /** Motion per element; none: the element appears and goes at once. */
   motion?: Partial<Record<OverlayElementId, ElementMotion>>;
+  /** What the shared pieces are put together from (`parts.ts`). */
+  parts?: LookParts;
   elements: PackageElements;
 }
 
