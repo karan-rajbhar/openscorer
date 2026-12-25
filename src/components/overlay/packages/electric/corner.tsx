@@ -2,10 +2,10 @@
 
 /** The score as a block in the lower left corner: the bar's plates, two rows of them. */
 
+import { cn } from "~/lib/utils";
 import type { Bar, BarPlay } from "../shared/bar";
 import type { BatterNow } from "../shared/derive";
 import { Fit, nameForms, teamForms } from "../shared/fit";
-import { cn } from "~/lib/utils";
 import { scoreText, type MatchSide } from "../shared/marks";
 import { Bat, FOOT, Gauge, Mark, Total, useEntry } from "./bar-parts";
 import { el, paint } from "./colour";
@@ -16,7 +16,7 @@ import { Figures, Letters, On, Rows, Words } from "./letters";
 import { Art, at, Band, Cast, Enamel, Flare, Glass, Lean, LEAN, Lit, Rail, Shadow, Slat } from "./material";
 
 /** In px of its own: the ends of its plates, the joint between them, and the height at which an x counts. */
-const [A0, A1, B0, B1] = [46, 326, 337, 556];
+const [A0, A1, B0, B1] = [46, 320, 331, 556];
 const MID = 96;
 const x = (px: number, y: number) => at(px, y, MID);
 /** The lower row, one batter's half of it, and the foot. */
@@ -161,14 +161,15 @@ const Alone = ({ batter }: { batter: BatterNow | null }) => (
 
 function Bowler({ side, play }: { side: MatchSide; play: BarPlay }) {
   const { bowler } = play;
+  const figures = bowler && bowler.figures.length > 4 ? 25 : 30;
   return (
     <div className={styles.layer} style={{ color: paint(side.no)("on") }}>
       <On x={x(B0 + 14, LOW + 25)} y={LOW + 34}>
-        <Fit forms={bowler ? nameForms(bowler.name) : teamForms(side.name, side.code)} max={25} min={19} className={styles.name} style={{ width: B1 - B0 - 26 - (bowler ? bowler.figures.length * 16 + 10 : 0) }} />
+        <Fit forms={bowler ? nameForms(bowler.name) : teamForms(side.name, side.code)} max={25} min={19} className={styles.name} style={{ width: B1 - B0 - 26 - (bowler ? bowler.figures.length * figures * 0.54 + 8 : 0) }} />
       </On>
       {bowler && (
         <On x={x(B1 - 12, LOW + 25)} y={LOW + 34} from="end">
-          <span className={styles.num} style={{ fontSize: 30 }}>
+          <span className={styles.num} style={{ fontSize: figures }}>
             <Figures>{bowler.figures}</Figures>
           </span>
         </On>
