@@ -31,6 +31,7 @@ import { readImageUpload } from "~/lib/image-upload";
 import { idOfRequest, inTurn, madeBefore } from "~/lib/made-once";
 import { maskEmail } from "~/lib/mask-email";
 import { personNameError } from "~/lib/person-name";
+import { NAME_REMOVED } from "~/lib/reports/words";
 import { SQUAD_REQUEST_ID, squadPlayerIdOf } from "~/lib/squad-player-id";
 import {
   isPlaceholderProfile,
@@ -621,6 +622,8 @@ export async function correctPlayerName(
   if (!isPlaceholderProfile(profile.is_placeholder, priv?.email)) {
     return { error: `${profile.full_name} has an account, so only they can change their name` };
   }
+  // The privacy policy promises it to whoever asked for that.
+  if (profile.full_name === NAME_REMOVED) return { error: "This name was taken off after a report, so it stays off" };
 
   const name = withoutContact(typeof fullName === "string" ? fullName : "");
   const wrong = name ? personNameError(name) : "Enter the player's name";
