@@ -208,7 +208,7 @@ function Covered({ report }: { report: ShownReport }) {
             <AvatarPhoto
               src={link}
               alt="The reported picture"
-              className="max-h-80 max-w-full rounded-lg"
+              className="max-h-80 min-h-24 min-w-24 max-w-full rounded-lg bg-muted"
               fallback={<p>{NOT_LOADED}</p>}
             />
             <figcaption className="text-muted-foreground">

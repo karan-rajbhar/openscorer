@@ -20,10 +20,11 @@ const when = (at: string) => `${cardDate(at)}, ${timeOfDay(at)}`;
 
 /** One of them, straight from where it is kept: our picture service and the phone would keep a copy. */
 function Kept({ link, up }: ShownReport["covered"][number]) {
+  const colors = useColors();
   const [failed, setFailed] = useState(false);
   return (
     <View style={{ gap: 4 }}>
-      {failed ? <T v="small">{NOT_LOADED}</T> : <Image source={{ uri: link }} cachePolicy="none" contentFit="contain" onError={() => setFailed(true)} accessible accessibilityLabel="The reported picture" style={{ height: 280 }} />}
+      {failed ? <T v="small">{NOT_LOADED}</T> : <Image source={{ uri: link }} cachePolicy="none" contentFit="contain" transition={120} onError={() => setFailed(true)} accessible accessibilityLabel="The reported picture" style={{ height: 280, borderRadius: radius.md, backgroundColor: colors.soft }} />}
       <T v="small" c="muted" center>{whereItIs(up)}</T>
     </View>
   );

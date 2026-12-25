@@ -87,7 +87,7 @@ export const ACT_WORDS: Record<ReportAct, ActWords> = {
   picture: {
     label: "Take the picture off",
     ask: "Take the picture off?",
-    does: "It goes from every page, and nobody can open it any more. We keep it for 180 days, then it is deleted. They can put up another one.",
+    does: "It goes from every page, and nobody else can open it any more. We keep it for 180 days, then it is deleted. They can put up another one.",
     done: "Picture taken off",
   },
   name: {
