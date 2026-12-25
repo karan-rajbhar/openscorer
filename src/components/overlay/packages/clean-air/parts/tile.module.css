@@ -82,3 +82,28 @@
 .line .made {
   margin-left: 14px;
 }
+
+/* After the sheet, along the same S; then who it is. */
+.tile {
+  animation: opens 0.36s cubic-bezier(0.3, 0.7, 0.2, 1) calc(0.3s + var(--no) * 0.06s) backwards;
+}
+
+.tile .words {
+  animation: rises 0.26s cubic-bezier(0.2, 0.8, 0.3, 1) calc(0.52s + var(--no) * 0.06s) backwards;
+}
+
+@keyframes opens {
+  from {
+    clip-path: polygon(-40px -40px, 0 -40px, -80px calc(100% + 40px), -40px calc(100% + 40px));
+  }
+  to {
+    clip-path: polygon(-40px -40px, calc(100% + 120px) -40px, calc(100% + 40px) calc(100% + 40px), -40px calc(100% + 40px));
+  }
+}
+
+@keyframes rises {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+}

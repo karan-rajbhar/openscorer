@@ -80,7 +80,7 @@ export function Third({ label, layout, side, tone = "plain", eyebrow, title, fig
   const room = Math.floor(most - from - SILK - beside - last - lean);
   // As wide as its name and figure need it, and what stands under them.
   const sides = under + 40 + lean;
-  const base = Math.max(700, from + wordsW + SILK + (beside || 60) + last + lean / 2);
+  const base = Math.max(figure || lower.length ? 700 : 520, from + wordsW + SILK + (beside || 60) + last + lean / 2);
   const width = Math.round(Math.max(base, lower.length ? sides + rowW : 0));
 
   return (
