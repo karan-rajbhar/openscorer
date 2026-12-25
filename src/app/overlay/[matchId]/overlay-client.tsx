@@ -80,7 +80,8 @@ export function OverlayClient({
   });
   const delayMs = Math.min(Math.max(delaySeconds, 0), MAX_DELAY_SECONDS) * 1000;
   const state = useDelayed<LiveMatchState | null>(
-    live.state ?? initial,
+    // Without a row any more the match was deleted: its old score goes too.
+    live.loaded ? live.state : initial,
     delayMs,
   );
 
