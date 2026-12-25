@@ -16,6 +16,12 @@ describe("matchGroupsOf", () => {
     expect(groups.results.map((x) => x.id)).toEqual(["c"]);
     expect(groups.noResult.map((x) => x.id)).toEqual(["d", "e"]);
   });
+
+  it("has one that was awarded among the results, as the points table does", () => {
+    const awarded = { id: "f", status: "abandoned", winning_team_id: "t1" };
+    const off = { id: "d", status: "abandoned", winning_team_id: null };
+    expect(matchGroupsOf([awarded, off])).toMatchObject({ results: [awarded], noResult: [off] });
+  });
 });
 
 describe("fitsStatus", () => {

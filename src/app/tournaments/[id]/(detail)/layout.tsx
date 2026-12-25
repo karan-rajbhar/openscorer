@@ -430,7 +430,10 @@ export default async function TournamentLayout({
     { value: "standings", label: "Points table" },
     { value: "fixtures", label: "Fixtures" },
     { value: "teams", label: "Teams" },
-    completedMatches.length > 0 && { value: "analysis", label: "Stats" },
+    typedMatches.some((m) => m.status === "completed") && {
+      value: "analysis",
+      label: "Stats",
+    },
     showAuction && { value: "auction", label: "Auction", quiet: !auctionStatus },
   ].filter((t) => !!t);
 

@@ -58,6 +58,31 @@ describe("MatchStreamersSection", () => {
     );
   });
 
+  it("goes on looking for a name that is typed while somebody is taken off", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    let taken!: (answer: object) => void;
+    actions.removeMatchStreamer.mockReturnValue(
+      new Promise((answer) => (taken = answer)),
+    );
+    render(<MatchStreamersSection matchId="m1" />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Remove Sam Stream from streamers",
+      }),
+    );
+    fireEvent.change(screen.getByLabelText("Add streamer by name or email"), {
+      target: { value: "Uma" },
+    });
+    taken({ success: true, error: null });
+    expect(
+      await screen.findByRole(
+        "button",
+        { name: "Add Uma Two as a streamer" },
+        { timeout: 2000 },
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("adds a registered player picked from the search", async () => {
     render(<MatchStreamersSection matchId="m1" />);
     fireEvent.change(screen.getByLabelText("Add streamer by name or email"), {
