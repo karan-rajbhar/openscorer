@@ -10,7 +10,7 @@ vi.mock("server-only", () => ({}));
 import { syntheticTables } from "../scoring/__fixtures__/golden";
 import { stage2Driver } from "../scoring/__fixtures__/stage2";
 import { ballLogOf, type OversRow } from "../scorecard";
-import type { InningsRow, MatchesRow } from "../types";
+import type { InningsRow, LiveMatchStateRow, MatchesRow } from "../types";
 import {
   awardPenaltyRuns,
   recordBall,
@@ -122,6 +122,22 @@ describe.each([true, false])("the last batter bats on alone (one ball at a time:
     expect(m.now(1)).toMatchObject({ striker: null, nonStriker: "a2", alone: null, score: "2/2 (3)", over: true });
     expect(m.innings(1)).not.toHaveProperty("lone_batter_id");
     expect(m.log(1).every((b) => !("alone" in b))).toBe(true);
+  });
+
+  it("tells those who watch that nobody is awaited", async () => {
+    const m = match();
+    const live = () => m.ds.all("live_state")[0] as unknown as LiveMatchStateRow;
+    await m.alone();
+    expect(live()).toMatchObject({ striker_id: "a2", bats_alone: true, non_striker_id: null, non_striker_name: null, partnership_runs: null });
+    await m.runs(1);
+    expect(live()).toMatchObject({ striker_id: "a2", bats_alone: true, partnership_runs: null });
+    await m.bat("a2", "a4");
+    expect(live()).toMatchObject({ striker_id: "a2", non_striker_id: "a4" });
+    expect(live()).not.toHaveProperty("bats_alone");
+    await m.runs(1);
+    await retireBatter(m.ctx, { p_match_id: "M", p_player_id: "a2", p_type: "retired_hurt" });
+    await m.bat("a4", null);
+    expect(live()).toMatchObject({ striker_id: "a4", bats_alone: true, partnership_runs: null });
   });
 
   it("starts for the whole match when the scorer says so", async () => {
@@ -255,6 +271,29 @@ describe.each([true, false])("the last batter bats on alone (one ball at a time:
     expect(m.now()).toMatchObject({ striker: "a6", nonStriker: null, alone: "a6", over: false });
     await m.runs(1);
     expect(m.now()).toMatchObject({ striker: "a6", score: "4/2 (5)" });
+  });
+
+  it("leaves a match from before as it ended", async () => {
+    // The switch was on, but the number of wickets was the end then.
+    const m = match({ ...RULES, last_man_stands: false });
+    await m.alone();
+    await m.bat("b1", "b2");
+    await m.runs(0);
+    await m.out();
+    await m.bat("b3", "b2");
+    await m.out();
+    await m.ds.update("matches", "M", { last_man_stands: true });
+    expect(m.row()).toMatchObject({ status: "completed", result_description: "Alpha won by 2 runs" });
+    const first = (n: number, runs: number) =>
+      updateBall(m.ctx, { p_match_id: "M", p_ball_id: m.log(n)[0]!.id!, p_runs_scored: runs });
+    await first(1, 4);
+    expect(m.row()).toMatchObject({ status: "completed", current_innings: 2, result_description: "Alpha won by 4 runs" });
+    await first(2, 1);
+    expect(m.row()).toMatchObject({ status: "completed", current_innings: 2, result_description: "Alpha won by 3 runs" });
+    expect([m.now(1), m.now(2)]).toMatchObject([
+      { score: "4/2 (3)", over: true },
+      { score: "1/2 (3)", over: true },
+    ]);
   });
 
   it("wins the chase with one wicket left", async () => {

@@ -325,8 +325,9 @@ export function yetToBat(innings: Innings, match: Match | null | undefined): str
 
 /** "(5 wkts, 18.4 ov)" / "(all out, 19.2 ov)". */
 export function totalDetail(innings: Innings, ballsPerOver = 6): string {
+  // The eleventh batter can bat on alone.
   const wk =
-    innings.total_wickets >= 10
+    innings.total_wickets >= (innings.lone_batter_id ? 11 : 10)
       ? "all out"
       : plural(innings.total_wickets, "wkt");
   return `${wk}, ${oversText(innings.total_balls, ballsPerOver)} ov`;

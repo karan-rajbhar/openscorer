@@ -35,7 +35,7 @@ export function creaseOrder(
   shown: Seats | null = null,
 ): Seats {
   // The row under whoever bats on alone says so.
-  if (isAlone(innings, strikerId)) return [strikerId ?? null, null];
+  if (!nonStrikerId && isAlone(innings, strikerId)) return [strikerId ?? null, null];
   const place = new Map((innings?.batting_performances ?? []).map((b) => [b.user_id, b.batting_position || LAST]));
   const byPlace = (a: string, b: string) => (place.get(a) ?? LAST) - (place.get(b) ?? LAST) || (a < b ? -1 : 1);
 

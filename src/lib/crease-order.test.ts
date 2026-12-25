@@ -58,6 +58,8 @@ describe("the rows of the two at the crease", () => {
     expect(creaseOrder(alone, "b", null)).toEqual(["b", null]);
     expect(creaseOrder(alone, "b", null, [], [null, "b"])).toEqual(["b", null]);
     expect(creaseOrder(innings(["a", "b"]), "b", "c", [], ["b", null])).toEqual(["b", "c"]);
+    // A page that was opened while they were alone, and follows the live scorecard since.
+    expect(creaseOrder(alone, "b", "c")).toEqual(["c", "b"]);
   });
 
   it("say which row the striker's is", () => {

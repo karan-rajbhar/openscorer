@@ -283,7 +283,7 @@ function LiveBar({ state, bpo, bottom, sponsor }: { state: LiveMatchState; bpo: 
       leftPanel={
         <div aria-label="At the crease" className="flex flex-col gap-1 text-[30px]">
           <Batter name={state.striker_name} runs={state.striker_runs} balls={state.striker_balls} striker />
-          <Batter name={state.non_striker_name} runs={state.non_striker_runs} balls={state.non_striker_balls} striker={false} />
+          {!state.bats_alone && <Batter name={state.non_striker_name} runs={state.non_striker_runs} balls={state.non_striker_balls} striker={false} />}
         </div>
       }
       centre={
@@ -505,9 +505,11 @@ function TopBar({ state, bpo, phase }: { state: LiveMatchState; bpo: number; pha
               <div className="min-w-0 flex-1">
                 <Batter name={state.striker_name} runs={state.striker_runs} balls={state.striker_balls} striker size={22} />
               </div>
-              <div className="min-w-0 flex-1">
-                <Batter name={state.non_striker_name} runs={state.non_striker_runs} balls={state.non_striker_balls} striker={false} size={22} />
-              </div>
+              {!state.bats_alone && (
+                <div className="min-w-0 flex-1">
+                  <Batter name={state.non_striker_name} runs={state.non_striker_runs} balls={state.non_striker_balls} striker={false} size={22} />
+                </div>
+              )}
             </>
           ) : (
             <span className="we-name we-trunc text-[24px]">{text}</span>
@@ -589,7 +591,7 @@ function CompactCard({ state, bpo, phase, bottom }: { state: LiveMatchState; bpo
         {live && (
           <div className="we-paper we-on-paper we-a-wipe-down flex flex-col gap-1 px-4 py-2.5 text-[24px]" style={delay(120)}>
             <Batter name={state.striker_name} runs={state.striker_runs} balls={state.striker_balls} striker size={21} />
-            <Batter name={state.non_striker_name} runs={state.non_striker_runs} balls={state.non_striker_balls} striker={false} size={21} />
+            {!state.bats_alone && <Batter name={state.non_striker_name} runs={state.non_striker_runs} balls={state.non_striker_balls} striker={false} size={21} />}
             {state.current_bowler_name && (
               <div className="mt-1 flex items-center gap-3 border-t pt-2 we-hair-ink">
                 <span className="we-name we-trunc flex-1 text-[20px]">{bugName(state.current_bowler_name)}</span>

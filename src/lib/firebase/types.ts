@@ -942,6 +942,8 @@ export interface LiveMatchStateRow {
   // Overlay fields (optional: documents written before they existed).
   /** The next delivery is a free hit (`~/lib/free-hit`). */
   free_hit?: boolean | null;
+  /** The striker bats on alone: nobody is awaited at the other end (absent otherwise). */
+  bats_alone?: boolean;
   striker_id?: string | null;
   striker_fours?: number | null;
   striker_sixes?: number | null;
