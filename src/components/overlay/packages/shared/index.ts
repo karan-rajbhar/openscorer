@@ -5,6 +5,8 @@
  *   lower thirds stand, and the sizes every look keeps to (`TYPE`).
  * - `facts`: what a match's graphics say, whatever they look like (phases,
  *   sides, codes, innings' names, the toss, extras ...).
+ * - `bar`: the score bar without its look: what it says at every moment, the
+ *   balls of the over, the running text.
  * - `info`: the strip under the score: what stays and what takes turns.
  * - `marks`: both sides and the people as a look's parts take them, and what
  *   a side made ("138-5" on the picture, as on television).
@@ -21,6 +23,7 @@
  * Everything that makes a package look like itself stays in the package.
  */
 
+export * from "./bar";
 export * from "./charts";
 export * from "./derive";
 export * from "./facts";
