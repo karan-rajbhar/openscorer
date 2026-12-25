@@ -402,7 +402,8 @@
   --start: 0px;
   --end: 0px;
 }
-[data-lit] {
+.tile[data-lit],
+.fold[data-lit] {
   color: var(--el-tile-ink);
   --quiet: var(--el-tile-quiet);
 }
