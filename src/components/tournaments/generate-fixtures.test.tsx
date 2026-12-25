@@ -59,7 +59,7 @@ describe("GenerateFixturesButton", () => {
     expect(screen.getByText("Sat 26 Dec 2099: 3 matches, 10:00 to 12:00")).toBeInTheDocument();
     expect(screen.getByText("Sat 2 Jan 2100: 3 matches, 10:00 to 12:00")).toBeInTheDocument();
     generate();
-    await waitFor(() => expect(generateTournamentFixtures).toHaveBeenCalledWith("t1", first, "day", { every: "week", minutes: 60, pitches: 2, perDay: 3 }));
+    await waitFor(() => expect(generateTournamentFixtures).toHaveBeenCalledWith("t1", first, "day", { every: "week", minutes: 60, pitches: 2, perDay: 3, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }));
   });
 
   it("takes another number of minutes, and says when it is missing", async () => {

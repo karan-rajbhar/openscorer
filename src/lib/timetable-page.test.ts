@@ -121,8 +121,10 @@ describe("what is sent, and what it comes to", () => {
   it("sends how many a day only where that was asked", () => {
     const at = new Date(2026, 11, 26, 10).toISOString();
     expect(toSend(when)).toEqual({ at, plan: { every: "once", minutes: 45, pitches: 1 } });
-    expect(toSend({ ...when, every: "week" })).toEqual({ at, plan: { every: "week", minutes: 45, pitches: 1, perDay: 2 } });
-    expect(toSend({ ...when, every: "day", perDay: 0 })).toEqual({ at, plan: { every: "day", minutes: 45, pitches: 1 } });
+    // And by whose clock its days go, as they are not all of 24 hours.
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    expect(toSend({ ...when, every: "week" })).toEqual({ at, plan: { every: "week", minutes: 45, pitches: 1, perDay: 2, zone } });
+    expect(toSend({ ...when, every: "day", perDay: 0 })).toEqual({ at, plan: { every: "day", minutes: 45, pitches: 1, zone } });
   });
 
   it("says what is missing", () => {

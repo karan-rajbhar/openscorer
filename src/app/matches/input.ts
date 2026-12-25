@@ -167,6 +167,7 @@ export const timetablePlanInput = z.object({
   perDay: optional(
     whole(1, MOST_A_DAY, `Choose 1 to ${MOST_A_DAY} matches a day`),
   ),
+  zone: optional(text("the time zone", 64)),
 } satisfies Fields<TimetablePlan>, NOTHING_SENT);
 
 /** More than any tournament makes. */

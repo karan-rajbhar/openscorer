@@ -158,6 +158,19 @@ describe("timetable", () => {
     }
   });
 
+  it("begins at the same hour by the clock of whoever asks, also when summer time begins or ends", () => {
+    const three = (first: string, plan: Partial<TimetablePlan>) =>
+      timetable(league(3), first, oneDay({ every: "week", ...plan })).map((t) => t.scheduled_at.slice(0, 16));
+    // Ten in the morning in London and in Sydney, half past eleven at night, and a day each.
+    expect(three("2026-10-18T09:00:00.000Z", { zone: "Europe/London" })).toEqual(["2026-10-18T09:00", "2026-10-25T10:00", "2026-11-01T10:00"]);
+    expect(three("2026-09-27T00:00:00.000Z", { zone: "Australia/Sydney" })).toEqual(["2026-09-27T00:00", "2026-10-03T23:00", "2026-10-10T23:00"]);
+    expect(three("2027-03-20T23:30:00.000Z", { zone: "Europe/London" })).toEqual(["2027-03-20T23:30", "2027-03-27T23:30", "2027-04-03T22:30"]);
+    expect(three("2026-10-24T09:00:00.000Z", { zone: "Europe/London", every: "day" })).toEqual(["2026-10-24T09:00", "2026-10-25T10:00", "2026-10-26T10:00"]);
+    // Where there is none, or nobody knows the place: 24 hours each.
+    for (const zone of ["Asia/Kolkata", "Nowhere/Else", undefined])
+      expect(three("2026-10-18T04:30:00.000Z", { zone })).toEqual(["2026-10-18T04:30", "2026-10-25T04:30", "2026-11-01T04:30"]);
+  });
+
   it("plays as many a day as there are pitches when nobody says how many", () => {
     const semis: MatchToPlan[] = [
       { teams: ["A", "D"], round: 1 },

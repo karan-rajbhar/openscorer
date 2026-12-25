@@ -23,7 +23,7 @@ import {
 } from "./timetable";
 
 /** The answers as they stand. `minutes` is 0 while a number is typed, `perDay` where it is not asked. */
-export interface When extends Required<TimetablePlan> {
+export interface When extends Required<Omit<TimetablePlan, "zone">> {
   day: string;
   time: string;
 }
@@ -162,9 +162,9 @@ export function toSend(when: When): Ready {
   if (minutes < min || minutes > max)
     return { missing: `Type ${min} to ${max} minutes` };
   const plan = { every, minutes, pitches };
-  return every === "once" || !perDay
-    ? { at, plan }
-    : { at, plan: { ...plan, perDay } };
+  if (every === "once") return { at, plan };
+  const { timeZone: zone } = Intl.DateTimeFormat().resolvedOptions();
+  return { at, plan: { ...plan, zone, ...(perDay ? { perDay } : {}) } };
 }
 
 /** What comes out, a line a day. None as long as something is missing. */
