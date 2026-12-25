@@ -113,3 +113,13 @@ describe("sunlight mode on a phone in the dark theme", () => {
     expect(contrast(rgb(site.accent!), rgb(site.card!))).toBeLessThan(2);
   });
 });
+
+describe("a ball in the app", () => {
+  const looks = [...read("mobile/src/ui/ball.tsx").matchAll(/(\w+): \{ bg: "(\w+)", fg: "(\w+)" \}/g)];
+
+  it.each(["light", "dark", "sunlight"])("can be read, whatever came of it: %s", (name) => {
+    const colours = { ...phone("light"), ...phone(name) };
+    expect(looks.map(([, kind]) => kind)).toEqual(["dot", "run", "four", "six", "wicket", "extra"]);
+    expect(looks.filter(([, , bg, fg]) => contrast(rgb(colours[bg!]!), rgb(colours[fg!]!)) < 4.5).map(([, kind]) => kind)).toEqual([]);
+  });
+});

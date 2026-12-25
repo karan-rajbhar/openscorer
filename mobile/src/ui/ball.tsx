@@ -8,7 +8,7 @@ export type BallKind = "dot" | "run" | "four" | "six" | "wicket" | "extra";
 
 const LOOK: Record<BallKind, { bg: keyof Colors; fg: keyof Colors }> = {
   dot: { bg: "muted", fg: "mutedText" },
-  run: { bg: "border", fg: "foreground" },
+  run: { bg: "run", fg: "foreground" },
   four: { bg: "four", fg: "onFour" },
   six: { bg: "six", fg: "onSix" },
   wicket: { bg: "wicket", fg: "onWicket" },
