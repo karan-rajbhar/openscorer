@@ -17,6 +17,7 @@ import { ACCOUNT_USAGE } from "~/lib/firebase/rpc/allowance";
 import { recalculateTournamentStandings } from "~/lib/firebase/rpc/standings";
 import { serverClientFor } from "~/lib/firebase/server-client";
 import { finalByHand, roundAt } from "~/lib/tournament-scheduler";
+import { serializableFirestore } from "~/test/serializable-firestore";
 
 const at = vi.hoisted(() => ({ ds: null as unknown }));
 const ds = () => at.ds as MemoryDataSource;
@@ -153,13 +154,26 @@ describe("a league with a final", () => {
     expect([final.title, stageOf(final)]).toEqual(["Final: Team t2 vs Team t1", "Final"]);
     expect(winnerOf(after)).toEqual({ teamIds: ["t2"], words: "Winners" });
     expect(finalByHand(after.tournament, after.matches)).toMatchObject({ match: { id }, marked: true });
-    // Said twice (its answer was lost): once is enough.
+    // Said twice (its answer was lost): once is enough. The server may have stopped just before the table.
+    await ds().update("tournament_standings", after.table[0]!.id, { matches_played: 3 });
     expect(await markFinal(CUP, id, true)).toEqual({ error: null });
+    expect(await points()).toEqual(["t1 2 4", "t2 2 2", "t3 2 0"]);
 
     expect(await markFinal(CUP, id, false)).toEqual({ error: null });
     expect(await points()).toEqual(["t1 3 4", "t2 3 4", "t3 2 0"]);
     expect((await open()).matches.find((m) => m.id === id)).toMatchObject({ title: "Team t2 vs Team t1", stage: null });
     expect(await ds().getById("tournaments", CUP)).toMatchObject({ knockout_seeds: null, knockout_made_at: null });
+  });
+
+  it("was none after all: what the two played since counts again too", async () => {
+    const id = await finalAddedByHand();
+    await markFinal(CUP, id, true);
+    vi.setSystemTime(new Date(Date.UTC(2026, 6, 11)));
+    await ds().update("matches", await byHand("t1", "t2"), won("t1", "t2"));
+    expect(await points()).toEqual(["t1 2 4", "t2 2 2", "t3 2 0"]);
+    vi.setSystemTime(new Date(Date.UTC(2026, 6, 12)));
+    expect(await markFinal(CUP, id, false)).toEqual({ error: null });
+    expect(await points()).toEqual(["t1 4 6", "t2 4 4", "t3 2 0"]);
   });
 
   it("is no other match, and not one of a cup", async () => {
@@ -261,6 +275,21 @@ describe("a league with a final", () => {
     await recalculateTournamentStandings(ds(), CUP);
     expect(await sitePairs()).toEqual(["Team t1 v Team t3"]);
     expect(pairsOf(nextRoundOf(await open()))).toEqual(["Team t1 v Team t3"]);
+  });
+
+  it("is made or marked by two organisers at one moment, and the second is told what is so by then", async () => {
+    await played(["t1", "t2", "t3"]);
+    await overridePointsTableEntry(CUP, "t2", 0, "Went home", "eliminated");
+    // As for real: one after the other in the database too.
+    Object.assign(ds(), { firestore: serializableFirestore(ds()) });
+    const made = await Promise.all([createNextRound(CUP), createNextRound(CUP)]);
+    expect(made.map((m) => m.error).sort()).toEqual(["1 match of the current round still to finish.", null]);
+    expect(await knockout()).toMatchObject([{ title: "Final: Team t1 vs Team t3" }]);
+
+    const id = await finalAddedByHand();
+    vi.useRealTimers();
+    Object.assign(ds(), { firestore: serializableFirestore(ds()) });
+    expect(await Promise.all([markFinal(CUP, id, true), markFinal(CUP, id, true)])).toEqual([{ error: null }, { error: null }]);
   });
 
   it("still has all its matches made after a final that was made early", async () => {

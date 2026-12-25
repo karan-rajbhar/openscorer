@@ -82,16 +82,23 @@ export const byEntry = (a: Entered, b: Entered): number =>
  * round. Where two meet twice (`meetings`), the second half comes after the
  * first, home and away swapped. `turn` counts the rounds that are left, from
  * 1 and without gaps: whichever match is missing, the first is on the day the
- * organiser chose.
+ * organiser chose. Two who play the final have not met for that; every other
+ * match is there, though the table may leave it out (`tableMatches`): else it
+ * would be made once more each time.
  */
 export function missingFixtures(
   teamIds: string[],
-  matches: readonly { team1_id: string | null; team2_id: string | null }[],
+  matches: readonly {
+    team1_id: string | null;
+    team2_id: string | null;
+    stage?: string | null;
+  }[],
   meetings = 1,
 ): (ScheduledFixture & { turn: number })[] {
   /** Who was at home each time the two met. */
   const met = new Map<string, string[]>();
   for (const m of matches) {
+    if (m.stage === "knockout") continue;
     const pair = pairKey(String(m.team1_id), String(m.team2_id));
     met.set(pair, [...(met.get(pair) ?? []), String(m.team1_id)]);
   }

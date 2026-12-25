@@ -2,7 +2,7 @@ import type { CupMatch, TournamentPage } from "../data/tournament";
 import { isBracketFormat, meetingsOf } from "~/app/tournaments/rules";
 import type { MatchToPlan } from "~/lib/timetable";
 import { leagueToPlan } from "~/lib/timetable-page";
-import { bracketMatches, missingFixtures, planNextRound, tableMatches, type LeagueOf, type NextRound } from "~/lib/tournament-scheduler";
+import { bracketMatches, missingFixtures, planNextRound, type LeagueOf, type NextRound } from "~/lib/tournament-scheduler";
 
 /** What comes next in a tournament, told from its matches. No phone code: tested in `src/lib/app-tournaments`. */
 
@@ -16,7 +16,7 @@ export function nextRoundOf({ tournament, entries, matches, table }: TournamentP
 }
 
 /** The league's matches that nobody has made yet, both of a pair where everyone meets everyone twice. */
-const toMakeOf = (teamIds: string[], matches: Pick<CupMatch, "team1_id" | "team2_id">[], league: LeagueOf) => missingFixtures(teamIds, tableMatches(league, matches), meetingsOf(league.tournament_format));
+const toMakeOf = (teamIds: string[], matches: Pick<CupMatch, "team1_id" | "team2_id">[], league: LeagueOf) => missingFixtures(teamIds, matches, meetingsOf(league.tournament_format));
 
 /** As the server will make them: how many, over how many rounds, and each with its round. */
 export function fixturesToMake(teamIds: string[], matches: Pick<CupMatch, "team1_id" | "team2_id">[], league: LeagueOf = {}): { matches: number; rounds: number; toPlan: MatchToPlan[] } {

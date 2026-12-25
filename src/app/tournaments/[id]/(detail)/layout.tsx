@@ -321,7 +321,7 @@ export default async function TournamentLayout({
   const unmade = league
     ? missingFixtures(
         [...confirmedRegistrations].sort(byEntry).map((r) => r.team_id),
-        counted,
+        typedMatches,
         meetings,
       )
     : [];

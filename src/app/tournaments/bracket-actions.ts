@@ -166,6 +166,19 @@ async function open(
   };
 }
 
+/**
+ * Does `work` when it is the request's turn, with the tournament as it is by
+ * then: the one before it may have begun its knockout.
+ */
+const inItsTurn = <T>(
+  { db, tournament: { id } }: Opened,
+  work: (its: Opened) => Promise<T>,
+): Promise<T | { data: null; error: string | null }> =>
+  inTurn(db, `matches-${id}`, async () => {
+    const { data: its, error } = await open(id);
+    return its ? work(its) : { data: null, error };
+  });
+
 async function load({
   db,
   userId,
@@ -459,8 +472,8 @@ export async function createNextRound(
     const asked = plan && checked(timetablePlanInput, plan);
     if (asked && "error" in asked) return { data: null, error: asked.error };
     // As a league's matches (`generateTournamentFixtures`).
-    return await inTurn(its.db, `matches-${tournamentId}`, () =>
-      makeRound(its, options, firstMatchAt, asked?.value),
+    return await inItsTurn(its, (now) =>
+      makeRound(now, options, firstMatchAt, asked?.value),
     );
   } catch (err) {
     console.error("createNextRound failed:", err);
@@ -574,9 +587,7 @@ export async function putThrough(
     const { data: its, error } = await open(tournamentId);
     if (!its) return { error };
     // As that round is made (`createNextRound`): never with the other side.
-    return await inTurn(its.db, `matches-${tournamentId}`, () =>
-      choose(its, matchId, teamIds),
-    );
+    return await inItsTurn(its, (now) => choose(now, matchId, teamIds));
   } catch (err) {
     console.error("putThrough failed:", err);
     return { error: "Could not save your choice. Try again" };
@@ -658,9 +669,7 @@ export async function markFinal(
   try {
     const { data: its, error } = await open(tournamentId);
     if (!its) return { error };
-    return await inTurn(its.db, `matches-${tournamentId}`, () =>
-      mark(its, matchId, isFinal),
-    );
+    return await inItsTurn(its, (now) => mark(now, matchId, isFinal));
   } catch (err) {
     console.error("markFinal failed:", err);
     return { error: "Could not save that. Try again" };
@@ -684,8 +693,6 @@ async function mark(
   if (!found || found.match.id !== matchId) {
     return { error: "This match cannot be the final" };
   }
-  // Said before: the answer was lost.
-  if (found.marked === isFinal) return { error: null };
 
   const { title, team1_id, team2_id, team1_snapshot, team2_snapshot } =
     found.match;
@@ -718,11 +725,18 @@ async function mark(
           : { stage: null, round: null, title: title.replace(ROUND_NAME, "") },
       )
       .eq("id", matchId);
+  // It goes by both: without a final, what was made since counts again too.
+  const saveTable = () =>
+    db.rpc("recalculate_tournament_standings", {
+      p_tournament_id: tournament.id,
+    });
   // In this order, so that a second try goes on from a first that broke off:
-  // what is marked is told from both.
-  for (const save of isFinal
+  // what is marked is told from both. If it is so already, the first may not
+  // have come to the table.
+  const both = isFinal
     ? [saveTournament, saveMatch]
-    : [saveMatch, saveTournament]) {
+    : [saveMatch, saveTournament];
+  for (const save of [...(found.marked === isFinal ? [] : both), saveTable]) {
     const { error: failed } = await save();
     if (failed) return { error: failed.message };
   }
