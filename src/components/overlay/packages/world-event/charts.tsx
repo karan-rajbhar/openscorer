@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 import type { Innings, Match } from "~/lib/match-types";
 import { cn } from "~/lib/utils";
 import { winPredictorFromLive } from "~/lib/win-predictor";
-import { ballsPerOverOf, oversText } from "../../overlay-kit";
+import { ballsPerOverOf, oversText } from "../shared/facts";
 import type { LiveMatchState } from "../../types";
 import {
   axisMax,

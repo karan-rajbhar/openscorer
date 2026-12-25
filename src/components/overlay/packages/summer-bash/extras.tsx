@@ -1,62 +1,33 @@
 "use client";
 
 /**
- * Summer bash corner and crawl: the competition plate with the sponsors
- * one at a time under it (top right), and the ticker along the foot of
- * the frame under the score bug.
+ * Summer bash's corner (the sponsor whose turn it is, top right) and the
+ * ticker along the foot of the picture, under the score bar.
  */
 
-import { useEffect, useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { cn } from "~/lib/utils";
 import type { OverlayElementProps } from "../types";
-import { delay, Frame, neonStyle, s, SAFE_X, SAFE_Y } from "./kit";
+import { Frame, neonStyle, s, SAFE_X, SAFE_Y } from "./kit";
 
-export function Sponsors(p: OverlayElementProps["sponsors"]) {
-  const { sponsors, title, state } = p;
-  const [index, setIndex] = useState(0);
-  const count = sponsors.length;
-  useEffect(() => {
-    if (count <= 1) return;
-    const timer = setInterval(() => setIndex((i) => (i + 1) % count), 20_000);
-    return () => clearInterval(timer);
-  }, [count]);
-  if (!title && count === 0) return null;
-  const sponsor = count ? sponsors[index % count] : null;
+export function Sponsor({ sponsor, state }: OverlayElementProps["sponsors"]) {
   return (
-    <Frame
-      state={state}
-      className="fixed z-20 flex flex-col items-end gap-2"
-      style={{ top: SAFE_Y, right: SAFE_X }}
-    >
-      {title && (
-        <div
-          style={{ ...neonStyle("magenta"), "--k": "16px" } as CSSProperties}
-          className={cn(s.neon, s.slant, s.label, "flex h-11 max-w-md items-center px-8 text-[1.0625rem]")}
-        >
-          <span className="relative z-10 truncate">{title}</span>
-        </div>
-      )}
-      {sponsor && (
-        <div
-          key={sponsor.id}
-          style={{ ...neonStyle("magenta"), "--k": "16px", ...delay(160) } as CSSProperties}
-          className={cn(s.glass, s.slant, s.edgeBottom, s.inRight, "flex max-w-104 items-center gap-3 overflow-hidden py-2.5 pl-8 pr-8")}
-        >
-          <span className={s.streak} style={delay(600)} />
-          {sponsor.logoUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={sponsor.logoUrl} alt={sponsor.name} className="relative z-10 h-9 max-w-28 object-contain" />
+    <Frame state={state} className="fixed z-20" style={{ top: SAFE_Y, right: SAFE_X }}>
+      <div
+        style={{ ...neonStyle("magenta"), "--k": "16px" } as CSSProperties}
+        className={cn(s.glass, s.slant, s.edgeBottom, "flex max-w-120 items-center gap-4 overflow-hidden px-9 py-3")}
+      >
+        {sponsor.logoUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={sponsor.logoUrl} alt={sponsor.name} className="relative z-10 h-18 max-w-48 object-contain" />
+        )}
+        <span className="relative z-10 min-w-0 text-right leading-tight">
+          <span className={cn(s.semi, "block truncate text-[1.875rem] font-extrabold")}>{sponsor.name}</span>
+          {sponsor.tagline && (
+            <span className={cn(s.semi, "block truncate text-[1.5rem] font-semibold text-(--sb-mist)")}>{sponsor.tagline}</span>
           )}
-          <span className="relative z-10 min-w-0 text-right leading-tight">
-            <span className={cn(s.semi, "block truncate text-[1.25rem] font-extrabold")}>{sponsor.name}</span>
-            {sponsor.tagline && (
-              <span className={cn(s.semi, "block truncate text-[1rem] font-semibold text-(--sb-mist)")}>
-                {sponsor.tagline}
-              </span>
-            )}
-          </span>
-        </div>
-      )}
+        </span>
+      </div>
     </Frame>
   );
 }

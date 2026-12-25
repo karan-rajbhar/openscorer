@@ -15,15 +15,18 @@ import { cn } from "~/lib/utils";
 import { winPredictorFromLive } from "~/lib/win-predictor";
 import { usePlayerProfile } from "../../overlay-data";
 import {
+  ballsPerOverOf,
   economyText,
   oversText,
   overTokens,
+  playerInSlot,
+  type PlayerSlot as Slot,
+  sidesOf,
+  strapText,
+  type StrapText,
   strikeRateText,
   teamCode,
-} from "../../overlay-kit";
-import { playerInSlot, type PlayerSlot as Slot } from "../../profile-card";
-import { ballsPerOverOf, sidesOf } from "../../score-bug";
-import { strapText, type StrapText } from "../../strap-views";
+} from "../shared/facts";
 import type { ActiveLowerThirdStrap, LiveMatchState } from "../../types";
 import { AnimatedNumber } from "../motion";
 import type { BreakKind, OverlayElementProps } from "../types";

@@ -81,7 +81,7 @@ export function Root({
   const still = useStill();
   const vars =
     stage ??
-    (worldEventVars({ state, theme: "world-event", customColors: null }) as CSSProperties);
+    (worldEventVars({ state, colours: null }) as CSSProperties);
   return (
     <div
       {...rest}

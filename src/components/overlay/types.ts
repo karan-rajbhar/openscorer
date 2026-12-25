@@ -3,6 +3,7 @@
  */
 
 import type { LiveMatchStateRow } from "~/lib/firebase/types";
+import type { OwnColours } from "./overlay-themes";
 import type { StingKind } from "./packages/types";
 
 /**
@@ -38,17 +39,13 @@ export type LiveMatchState = Omit<
 > &
   Partial<Pick<LiveMatchStateRow, OptionalLiveFields>> & { match_id: string };
 
-export type LayoutMode = "bottom" | "top" | "compact" | "broadcast";
+/** Where the score bar sits: along the foot, along the head, or a card in the corner. */
+export type LayoutMode = "bottom" | "top" | "compact";
 /**
- * A theme id as URLs, commands and stored settings carry it: a package id
- * (`packages/manifest.ts`), or a legacy id `resolveOverlayTheme` maps.
+ * A look's id as links, commands and stored settings carry it: one of
+ * `packages/manifest.ts`, or a former one `resolveOverlayTheme` maps.
  */
 export type OverlayTheme = string;
-
-export interface CustomThemeColors {
-  primary: string; // e.g. "#1e3a8a"
-  accent: string; // e.g. "#f59e0b"
-}
 
 export type PresentationCardType =
   | "none"
@@ -152,7 +149,8 @@ export type BroadcastViewId =
   | "42" // Win predictor
   | "43" // Leaderboard
   | "44" // Next fixture
-  | "45"; // Fall of wickets
+  | "45" // Fall of wickets
+  | "46"; // Our sponsors
 
 export interface ProducerCommand {
   /**
@@ -173,6 +171,8 @@ export interface ProducerCommand {
     | "TOGGLE_TICKER"
     | "SET_TICKER_TEXT"
     | "SET_SPONSORS"
+    | "SET_COLOURS"
+    /** What a control room left open since before SET_COLOURS sends. */
     | "SET_CUSTOM_COLORS"
     | "SET_MARGIN_OFFSET"
     | "TOGGLE_AUDIO"
@@ -187,7 +187,10 @@ export interface ProducerCommand {
   visible?: boolean;
   /** A theme id (see `~/components/overlay/overlay-themes`). */
   theme?: string;
-  customColors?: CustomThemeColors;
+  /** SET_COLOURS: two colours in place of the look's own; null: its own again. */
+  colours?: OwnColours | null;
+  /** SET_CUSTOM_COLORS. */
+  customColors?: OwnColours;
   layout?: LayoutMode;
   stingType?: "four" | "six" | "wicket" | "milestone" | "free_hit";
   sponsorText?: string;
@@ -214,7 +217,7 @@ export interface ProducerCommand {
 
 // ---- snapshots the control room sends (no overlay reads) -----------------
 
-/** A points table (`standings-cards.tsx`): the producer's tournament view. */
+/** A points table: the producer's tournament view. */
 export interface PointsTableSnapshot {
   /** "Group A", "Points table". */
   title: string;

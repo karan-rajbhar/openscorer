@@ -9,7 +9,7 @@
 
 import { cn } from "~/lib/utils";
 import { withAlpha } from "../../overlay-themes";
-import { ballsPerOverOf, teamCode } from "../../overlay-kit";
+import { ballsPerOverOf, teamCode } from "../shared/facts";
 import type { OverlayElementProps } from "../types";
 import {
   axisMax,

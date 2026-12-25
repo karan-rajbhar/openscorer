@@ -13,15 +13,20 @@ import type { Innings, Match } from "~/lib/match-types";
 import { cn } from "~/lib/utils";
 import { winPredictorFromLive } from "~/lib/win-predictor";
 import {
+  ballsPerOverOf,
+  cardInningsLabel as inningsLabel,
   economyText,
+  extrasParts,
+  inningsTeamName,
   oversText,
   overTokens,
+  playingXi,
+  type Side,
+  sidesOf,
   strikeRateText,
   teamCode,
-} from "../../overlay-kit";
-import { playingXi, tossWinnerName } from "../../presentation-card-views";
-import { ballsPerOverOf, sidesOf, type Side } from "../../score-bug";
-import { extrasParts, inningsLabel, inningsTeamName } from "../../scorecard-cards";
+  tossWinnerName,
+} from "../shared/facts";
 import type { LiveMatchState } from "../../types";
 import { AnimatedNumber } from "../motion";
 import type { BreakKind, OverlayElementProps } from "../types";

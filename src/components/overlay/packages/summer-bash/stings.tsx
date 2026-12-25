@@ -12,7 +12,7 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import { cn } from "~/lib/utils";
-import { teamCode } from "../../overlay-kit";
+import { teamCode } from "../shared/facts";
 import type { LiveMatchState } from "../../types";
 import type { OverlayElementProps, StingKind } from "../types";
 import { delay, Frame, neonStyle, s, sideOfName, sideStyle, type NeonKey, type SideKey } from "./kit";

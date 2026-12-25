@@ -5,7 +5,7 @@ import type { Match } from "~/lib/match-types";
 import { cn } from "~/lib/utils";
 import { OverlayStage } from "./overlay-stage";
 import type { LiveMatchState } from "./types";
-import type { OverlayLayers, OverlayLayersResult } from "./use-overlay-state";
+import type { OverlayLayers } from "./use-overlay-state";
 
 const FRAME_W = 1920;
 const FRAME_H = 1080;
@@ -13,18 +13,12 @@ const FRAME_H = 1080;
 interface OverlayPreviewProps {
   state: LiveMatchState | null;
   match: Match | null;
-  /**
-   * What is on air; from `useOverlayLayers`, it also takes an event card or
-   * lower third off when its time is up, as on the OBS output.
-   */
-  layers: OverlayLayers &
-    Partial<Pick<OverlayLayersResult, "dismissSting" | "dismissStrap">>;
+  /** What is on air (`useOverlayLayers`, as on the OBS output). */
+  layers: OverlayLayers;
   /** Accessible name, e.g. "Overlay preview: what is on air". */
   label: string;
   className?: string;
 }
-
-const noop = () => {};
 
 /**
  * The overlay's 1920x1080 frame drawn at the width of its box, over a
@@ -72,14 +66,7 @@ export function OverlayPreview({
             transform: `scale(${scale})`,
           }}
         >
-          <OverlayStage
-            state={state}
-            match={match}
-            layers={layers}
-            onDismissSting={layers.dismissSting ?? noop}
-            onDismissStrap={layers.dismissStrap ?? noop}
-            preview
-          />
+          <OverlayStage state={state} match={match} layers={layers} preview />
         </div>
       )}
     </div>

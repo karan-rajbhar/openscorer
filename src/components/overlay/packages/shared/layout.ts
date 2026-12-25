@@ -49,3 +49,10 @@ export const FULL_FRAME: CSSProperties = {
   inset: 0,
   padding: `${SAFE.y}px ${SAFE.x}px`,
 };
+
+/** How many of `count` sponsors (at most twelve) stand side by side on the wall. */
+export function wallColumns(count: number): number {
+  if (count <= 3) return Math.max(1, count);
+  if (count === 4) return 2;
+  return count <= 9 ? 3 : 4;
+}

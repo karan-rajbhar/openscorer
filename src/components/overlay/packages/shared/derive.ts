@@ -4,8 +4,8 @@
  * anywhere else. Pure (no React), shared by every package; each package
  * draws them its own way.
  *
- * Re-exports the overlay's small formatters too, so a package needs one
- * import for its data.
+ * Re-exports what `facts.ts` says of a match too, so a look needs one import
+ * for its data.
  */
 
 import {
@@ -19,23 +19,23 @@ import { winPredictorFromLive, type WinEstimate } from "~/lib/win-predictor";
 import type { LiveMatchState } from "../../types";
 
 export {
-  economyText,
-  overTokens,
-  oversText,
-  strikeRateText,
-  teamCode,
-} from "../../overlay-kit";
-export {
   ballsPerOverOf,
+  economyText,
+  inningsBreakOf,
   overlayPhaseOf,
   oversLimitOf,
+  oversText,
+  overTokens,
   sidesOf,
+  strapText,
+  strikeRateText,
+  summaryInningsOf,
+  teamCode,
   tossLineOf,
   type OverlayPhase,
   type Side,
-} from "../../score-bug";
-export { inningsBreakOf, summaryInningsOf } from "../../scorecard-cards";
-export { strapText, type StrapText } from "../../strap-views";
+  type StrapText,
+} from "./facts";
 
 // ---- balls and overs ----------------------------------------------------------
 

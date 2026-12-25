@@ -10,7 +10,7 @@
  * Original artwork throughout: no event, league or broadcaster marks.
  */
 
-import { ballsPerOverOf } from "../../overlay-kit";
+import { ballsPerOverOf } from "../shared/facts";
 import type { BroadcastPackage, ElementMotion, MotionSpec, PackageElements } from "../types";
 import {
   WorldEventBowlingCard,
@@ -34,7 +34,7 @@ import {
   WorldEventWinPredictor,
   WorldEventWorm,
 } from "./charts";
-import { WorldEventSponsors, WorldEventTicker } from "./corner";
+import { WorldEventSponsor, WorldEventTicker } from "./corner";
 import {
   WorldEventBatterLowerThird,
   WorldEventBowlerLowerThird,
@@ -49,13 +49,13 @@ import {
   WorldEventWinStrap,
 } from "./lower-thirds";
 import { WorldEventScoreBug } from "./score-bug";
-import { WorldEventPointsTable, WorldEventLeaderboard, WorldEventNextFixture } from "./standings";
+import { WorldEventLeaderboard, WorldEventNextFixture, WorldEventPointsTable, WorldEventSponsorWall } from "./standings";
 import { WorldEventSting } from "./sting";
 import { packageFonts } from "../shared/fonts";
 import { figtree } from "./fonts";
 import { worldEventPalette, worldEventVars } from "./theme";
 
-/** Every element, in this package's look (none falls back to Standard). */
+/** Every element, in this package's look. */
 export const WORLD_EVENT_ELEMENTS: PackageElements = {
   scoreBug: WorldEventScoreBug,
   batterLowerThird: WorldEventBatterLowerThird,
@@ -104,7 +104,8 @@ export const WORLD_EVENT_ELEMENTS: PackageElements = {
     ),
   breakStrap: WorldEventBreakStrap,
   message: WorldEventMessage,
-  sponsors: WorldEventSponsors,
+  sponsors: WorldEventSponsor,
+  sponsorWall: WorldEventSponsorWall,
   ticker: WorldEventTicker,
   runsPerOver: WorldEventRunsPerOver,
   worm: WorldEventWorm,
@@ -221,7 +222,6 @@ const ticker: ElementMotion = {
 
 export const WORLD_EVENT_PACKAGE: BroadcastPackage = {
   id: "world-event",
-  kind: "broadcast",
   palette: worldEventPalette,
   vars: worldEventVars,
   fonts: packageFonts({ display: figtree }, "'Helvetica Neue', Arial, sans-serif"),
@@ -229,6 +229,7 @@ export const WORLD_EVENT_PACKAGE: BroadcastPackage = {
     scoreBug: bug,
     sting,
     sponsors: corner,
+    sponsorWall: card,
     ticker,
     batterLowerThird: lower,
     bowlerLowerThird: lower,

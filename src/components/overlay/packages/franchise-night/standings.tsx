@@ -8,7 +8,7 @@
 
 import { useEffect, useState } from "react";
 import { cn } from "~/lib/utils";
-import { teamCode } from "../../overlay-kit";
+import { teamCode } from "../shared/facts";
 import type { OverlayElementProps } from "../types";
 import {
   CardFrame,
@@ -27,6 +27,7 @@ import {
   wedge,
 } from "./kit";
 import { avatarOf } from "../shared/derive";
+import { wallColumns } from "../shared/layout";
 import { FN, matchTones, teamTone, type TeamTone } from "./theme";
 
 /** The league's own colour for cards that belong to no one side. */
@@ -249,6 +250,26 @@ export function FranchiseNextFixture(p: OverlayElementProps["nextFixture"]) {
       >
         v
       </span>
+    </CardFrame>
+  );
+}
+
+/** All the sponsors at once: each logo as large as its place, else the name. */
+export function FranchiseSponsorWall(p: OverlayElementProps["sponsorWall"]) {
+  return (
+    <CardFrame label="Our sponsors" kicker={p.state.tournament_name ?? "With thanks to"} title="Our sponsors" tone={LEAGUE} width={1500}>
+      <div className="grid gap-5 py-4" style={{ gridTemplateColumns: `repeat(${wallColumns(p.sponsors.length)}, minmax(0, 1fr))` }}>
+        {p.sponsors.map((s, i) => (
+          <div key={s.id} className="fn-a-pop flex h-44 min-w-0 flex-col items-center justify-center gap-2 px-6 text-center" style={{ background: "#ffffff", color: "#10131d", clipPath: chamfer(12), ...delay(120 + i * 60) }}>
+            {s.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={s.logoUrl} alt={s.name} className="max-h-32 max-w-full object-contain" />
+            ) : (
+              <span className={cn(DISPLAY, "line-clamp-2 leading-tight")} style={{ fontSize: "2.25rem" }}>{s.name}</span>
+            )}
+          </div>
+        ))}
+      </div>
     </CardFrame>
   );
 }

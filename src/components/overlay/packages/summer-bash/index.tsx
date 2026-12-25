@@ -12,11 +12,9 @@
  * - Slanted HUD segments, racing stripes and light streaks; angled wipes,
  *   a punch on every score change and big, long stings (`motion.ts`,
  *   `summer-bash.module.css`).
- *
- * Every element is its own: none falls back to Standard.
  */
 
-import { ballsPerOverOf } from "../../overlay-kit";
+import { ballsPerOverOf } from "../shared/facts";
 import type { BroadcastPackage, PackageElements } from "../types";
 import { SummerBashScoreBug } from "./bug";
 import {
@@ -31,13 +29,14 @@ import {
   PointsTableCard,
   ResultCard,
   ScorecardCard,
+  SponsorWall,
   SummaryCard,
   ThisOverCard,
   TossCard,
 } from "./cards";
 import { RunRates, RunsPerOver, WagonWheel, Worm } from "./charts";
 import { summerBashPalette, summerBashVars } from "./colours";
-import { Sponsors, Ticker } from "./extras";
+import { Sponsor, Ticker } from "./extras";
 import { SUMMER_BASH_FONTS } from "./fonts";
 import { SUMMER_BASH_MOTION } from "./motion";
 import { PlayerOfTheMatch, PlayerProfile } from "./players";
@@ -109,7 +108,8 @@ export const SUMMER_BASH_ELEMENTS: PackageElements = {
     ),
   breakStrap: BreakStrap,
   message: Message,
-  sponsors: Sponsors,
+  sponsors: Sponsor,
+  sponsorWall: (p) => <SponsorWall state={p.state} sponsors={p.sponsors} />,
   ticker: Ticker,
   runsPerOver: RunsPerOver,
   worm: Worm,
@@ -119,7 +119,6 @@ export const SUMMER_BASH_ELEMENTS: PackageElements = {
 
 export const SUMMER_BASH: BroadcastPackage = {
   id: SUMMER_BASH_ID,
-  kind: "broadcast",
   palette: summerBashPalette,
   vars: summerBashVars,
   fonts: SUMMER_BASH_FONTS,

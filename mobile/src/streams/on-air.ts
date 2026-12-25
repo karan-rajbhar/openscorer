@@ -1,6 +1,6 @@
 /** What a stream shows beside the score, and what the page of it sends. No phone code: tested from `src/lib/app-streams`. */
 import { AUTO_RULE_IDS } from "~/components/overlay/auto-graphics";
-import { OVERLAY_THEMES, resolveOverlayTheme } from "~/components/overlay/overlay-themes";
+import { resolveOverlayTheme } from "~/components/overlay/overlay-themes";
 import type { SponsorItem } from "~/components/overlay/types";
 import type { CommandRecord, OverlayCommand } from "~/components/overlay/use-overlay-producer";
 import type { Sponsor } from "~/lib/firebase/types";
@@ -25,9 +25,6 @@ export function asSent(doc: Doc, last: Pick<CommandRecord, "status" | "command">
 }
 
 export const lookOf = (doc: Doc): string => resolveOverlayTheme(doc?.scene.theme);
-
-/** "Custom" wants two colours, which only the website asks for: it is here where it is in use. */
-export const looksFor = (now: string) => OVERLAY_THEMES.filter((look) => look.id !== "custom" || now === "custom");
 
 /** The cards after a four or a wicket and the like. Replays are not among them: those want OBS to be set up. */
 export function byThemselves(doc: Doc): "all" | "some" | "none" {

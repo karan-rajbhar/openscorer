@@ -7,11 +7,11 @@ import {
 import type { LiveEvent } from "~/lib/firebase/types";
 import type { Innings, Match } from "~/lib/match-types";
 import { autoGraphics } from "./auto-graphics";
-import { economyText } from "./overlay-kit";
+import { economyText, strapText } from "./packages/shared/facts";
 import { bowlerNow, partnershipOf } from "./packages/shared/derive";
 import { ResultCard } from "./presentation-card-views";
 import { ScoreBug } from "./score-bug";
-import { StrapView, strapText } from "./strap-views";
+import { StrapView } from "./strap-views";
 import type { LiveMatchState } from "./types";
 
 /** A 100-ball match: 20 overs of 5. */

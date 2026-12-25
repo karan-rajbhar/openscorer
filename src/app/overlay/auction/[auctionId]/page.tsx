@@ -5,7 +5,7 @@ import {
   delayMsOf,
   safeZoneOf,
 } from "~/components/overlay/auction/view-model";
-import { resolveOverlayTheme } from "~/components/overlay/overlay-themes";
+import { resolveAuctionTheme } from "~/components/overlay/overlay-themes";
 import { TransparentPage } from "~/components/overlay/transparent-page";
 import type { SponsorItem } from "~/components/overlay/types";
 import { serverDataSource } from "~/lib/firebase/server-ds";
@@ -135,7 +135,7 @@ export default async function AuctionOverlayPage({
   if (!ID.test(auctionId)) return <TransparentPage />;
 
   const look = {
-    theme: resolveOverlayTheme(query.theme),
+    theme: resolveAuctionTheme(query.theme),
     backdrop: backdropOf(query.bg),
     showSafeZone: safeZoneOf(query.safe),
   };

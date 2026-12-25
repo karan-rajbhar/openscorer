@@ -13,7 +13,7 @@ import { useColors } from "@/ui/theme";
 import { OVERLAY_THEMES } from "~/components/overlay/overlay-themes";
 import { LAYOUTS } from "~/lib/overlay/desk";
 import { groundsOf } from "./links";
-import { byThemselves, looksFor, lookOf, sponsorsRow, switchThem, TEST_SAYS, testLine } from "./on-air";
+import { byThemselves, lookOf, sponsorsRow, switchThem, TEST_SAYS, testLine } from "./on-air";
 import { STREAMERS } from "./streamers";
 import { TEST, type Desk } from "./use-desk";
 
@@ -92,7 +92,7 @@ export function Looks({ desk: { now, sending, tell } }: { desk: Desk }) {
   const look = lookOf(now);
   return (
     <List>
-      {looksFor(look).map(({ id, label, description }) => (
+      {OVERLAY_THEMES.map(({ id, label, description }) => (
         <Row key={id} testID={`look-${id}`} title={label} note={description} noteLines={0} chosen={id === look} end={sending === label ? <ActivityIndicator color={colors.brand} /> : undefined} onPress={() => id !== look && void tell({ type: "SET_THEME", theme: id }, label)} />
       ))}
     </List>

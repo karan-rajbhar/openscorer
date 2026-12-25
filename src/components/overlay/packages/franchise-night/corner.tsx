@@ -1,11 +1,10 @@
 "use client";
 
 /**
- * Franchise night's corner plate (the event's name and the sponsors, one
- * at a time) and the crawl along the bottom edge.
+ * Franchise night's corner plate (the sponsor whose turn it is) and the crawl
+ * along the bottom edge.
  */
 
-import { useEffect, useState } from "react";
 import { cn } from "~/lib/utils";
 import type { OverlayElementProps } from "../types";
 import {
@@ -19,61 +18,31 @@ import {
   TEXT,
   chamfer,
   deepGlass,
-  glass,
   goldFill,
 } from "./kit";
 import { FN } from "./theme";
 
-/** Every 20 seconds, the next sponsor. */
-const ROTATE_MS = 20_000;
-
-export function FranchiseSponsors(p: OverlayElementProps["sponsors"]) {
-  const [index, setIndex] = useState(0);
-  const count = p.sponsors.length;
-  useEffect(() => {
-    if (count <= 1) return;
-    const t = setInterval(() => setIndex((i) => (i + 1) % count), ROTATE_MS);
-    return () => clearInterval(t);
-  }, [count]);
-  const sponsor = count ? p.sponsors[index % count] : null;
-  if (!p.title && !sponsor) return null;
+export function FranchiseSponsor({ sponsor }: OverlayElementProps["sponsors"]) {
   return (
-    <FnRoot className="fixed z-20 flex flex-col items-end gap-2" style={{ right: SAFE.x, top: SAFE.y }}>
-      {p.title && (
-        <div style={LIFT}>
-          <div className="fn-a-wipe flex h-12 max-w-120 items-center gap-3 px-5" style={{ ...glass(), clipPath: chamfer(10) }}>
-            <span aria-hidden="true" className="block h-6 w-[5px] shrink-0" style={goldFill()} />
-            <span className={cn(DISPLAY, "truncate")} style={{ fontSize: "1.5rem", letterSpacing: "0.03em" }}>
-              {p.title}
+    <FnRoot className="fixed z-20" style={{ right: SAFE.x, top: SAFE.y }}>
+      <div style={LIFT} className="fn-a-slide-r">
+        <div className="flex max-w-120 min-w-0 items-center gap-4 px-5 py-3" style={{ clipPath: chamfer(10), background: "linear-gradient(180deg, #ffffff 0%, #eef0f6 100%)", color: "#10131d" }}>
+          {sponsor.logoUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={sponsor.logoUrl} alt={sponsor.name} className="h-18 max-w-48 object-contain" />
+          )}
+          <span className="min-w-0 text-right leading-tight">
+            <span className={cn(DISPLAY, "block truncate")} style={{ fontSize: "1.875rem" }}>
+              {sponsor.name}
             </span>
-          </div>
-        </div>
-      )}
-      {sponsor && (
-        <div key={sponsor.id} style={LIFT} className="fn-a-slide-r">
-          <div className="flex max-w-104 items-stretch" style={{ clipPath: chamfer(10) }}>
-            <span className={cn(TEXT, "flex items-center px-3 font-semibold uppercase")} style={{ ...goldFill(), fontSize: "0.9375rem", letterSpacing: "0.08em", writingMode: "vertical-rl", transform: "rotate(180deg)" }}>
-              Partner
-            </span>
-            <div className="flex min-w-0 items-center gap-3 px-4 py-2" style={{ background: "linear-gradient(180deg, #ffffff 0%, #eef0f6 100%)", color: "#10131d" }}>
-              {sponsor.logoUrl && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={sponsor.logoUrl} alt={sponsor.name} className="h-10 max-w-32 object-contain" />
-              )}
-              <span className="min-w-0 text-right leading-tight">
-                <span className={cn(DISPLAY, "block truncate")} style={{ fontSize: "1.375rem" }}>
-                  {sponsor.name}
-                </span>
-                {sponsor.tagline && (
-                  <span className={cn(TEXT, "block truncate font-semibold")} style={{ fontSize: "1rem", color: "#4b5068" }}>
-                    {sponsor.tagline}
-                  </span>
-                )}
+            {sponsor.tagline && (
+              <span className={cn(TEXT, "block truncate font-semibold")} style={{ fontSize: "1.5rem", color: "#4b5068" }}>
+                {sponsor.tagline}
               </span>
-            </div>
-          </div>
+            )}
+          </span>
         </div>
-      )}
+      </div>
     </FnRoot>
   );
 }

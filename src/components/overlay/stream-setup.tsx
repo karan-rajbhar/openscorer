@@ -23,7 +23,7 @@ import {
 } from "~/lib/overlay/stream-help";
 import { cn } from "~/lib/utils";
 import { ChannelPicker } from "~/components/streaming/channel-picker";
-import { ballsPerOverOf } from "./overlay-kit";
+import { ballsPerOverOf } from "./packages/shared/facts";
 import { OverlayPreview } from "./overlay-preview";
 import { OVERLAY_THEMES, resolveOverlayTheme } from "./overlay-themes";
 import type { LiveMatchState } from "./types";

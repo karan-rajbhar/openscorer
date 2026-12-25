@@ -12,7 +12,7 @@
  */
 
 import { winPredictorFromLive } from "~/lib/win-predictor";
-import { ballsPerOverOf } from "../../score-bug";
+import { ballsPerOverOf } from "../shared/facts";
 import type {
   BroadcastPackage,
   ElementMotion,
@@ -34,12 +34,13 @@ import {
   ThisOverCard,
 } from "./cards";
 import { ChartElement, FranchiseWagonWheel } from "./charts";
-import { FranchiseSponsors, FranchiseTicker } from "./corner";
+import { FranchiseSponsor, FranchiseTicker } from "./corner";
 import { FranchiseScoreBug } from "./score-bug";
 import {
   FranchiseLeaderboard,
   FranchiseNextFixture,
   FranchisePointsTable,
+  FranchiseSponsorWall,
 } from "./standings";
 import { FranchiseSting } from "./sting";
 import {
@@ -203,7 +204,6 @@ const CRAWL: ElementMotion = {
 
 export const FRANCHISE_NIGHT: BroadcastPackage = {
   id: "franchise-night",
-  kind: "broadcast",
   palette: (ctx) => franchisePalette(ctx.state),
   vars: (ctx) => franchiseVars(ctx.state),
   fonts: packageFonts({ display: saira }, "'Arial Narrow', sans-serif"),
@@ -240,6 +240,7 @@ export const FRANCHISE_NIGHT: BroadcastPackage = {
     runRates: CARD,
     wagonWheel: CARD,
     sponsors: CORNER,
+    sponsorWall: CARD,
     ticker: CRAWL,
   },
   elements: {
@@ -289,7 +290,8 @@ export const FRANCHISE_NIGHT: BroadcastPackage = {
     worm: (p) => <ChartElement {...p} kind="worm" />,
     runRates: (p) => <ChartElement {...p} kind="run_rate" />,
     wagonWheel: FranchiseWagonWheel,
-    sponsors: FranchiseSponsors,
+    sponsors: FranchiseSponsor,
+    sponsorWall: FranchiseSponsorWall,
     ticker: FranchiseTicker,
   },
 };

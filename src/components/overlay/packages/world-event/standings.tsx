@@ -8,12 +8,12 @@
  */
 
 import { cn } from "~/lib/utils";
-import { teamCode } from "../../overlay-kit";
+import { teamCode } from "../shared/facts";
 import type { LiveMatchState } from "../../types";
 import type { OverlayElementProps } from "../types";
 import { sideOfName } from "./data";
 import { CardFrame, Crest, delay, Root, Tab, useLocalTime } from "./kit";
-import { FULL_FRAME } from "../shared/layout";
+import { FULL_FRAME, wallColumns } from "../shared/layout";
 
 const TH = "we-label we-ink-muted px-3 py-2.5 text-right text-[16px]";
 const TD = "we-figl px-3 text-right text-[26px]";
@@ -186,5 +186,25 @@ export function WorldEventNextFixture(p: OverlayElementProps["nextFixture"]) {
         )}
       </section>
     </Root>
+  );
+}
+
+/** All the sponsors at once: each logo as large as its place, else the name. */
+export function WorldEventSponsorWall(p: OverlayElementProps["sponsorWall"]) {
+  return (
+    <CardFrame state={p.state} eyebrow={p.state.tournament_name ?? "With thanks to"} title="Our sponsors" width={1500} testId="we-sponsor-wall">
+      <div className="grid gap-5 p-8" style={{ gridTemplateColumns: `repeat(${wallColumns(p.sponsors.length)}, minmax(0, 1fr))` }}>
+        {p.sponsors.map((s, i) => (
+          <div key={s.id} className="we-lav we-a-pop flex h-[176px] min-w-0 flex-col items-center justify-center px-6 text-center" style={delay(120 + i * 60)}>
+            {s.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={s.logoUrl} alt={s.name} className="max-h-[128px] max-w-full object-contain" />
+            ) : (
+              <span className="we-name line-clamp-2 text-[36px] leading-tight">{s.name}</span>
+            )}
+          </div>
+        ))}
+      </div>
+    </CardFrame>
   );
 }

@@ -14,19 +14,17 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { Innings, Match } from "~/lib/match-types";
 import { cn } from "~/lib/utils";
 import {
+  ballsPerOverOf,
   economyText,
+  type OverlayPhase,
+  overlayPhaseOf,
   oversText,
   overTokens,
-  teamCode,
-} from "../../overlay-kit";
-import {
-  ballsPerOverOf,
-  overlayPhaseOf,
-  sidesOf,
-  tossLineOf,
-  type OverlayPhase,
   type Side,
-} from "../../score-bug";
+  sidesOf,
+  teamCode,
+  tossLineOf,
+} from "../shared/facts";
 import type { LiveMatchState } from "../../types";
 import { AnimatedNumber } from "../motion";
 import type { OverlayElementProps } from "../types";
@@ -975,7 +973,7 @@ function CompactCard({
 // ---- the element ------------------------------------------------------------------
 
 export function FranchiseScoreBug(p: BugProps) {
-  const { state, match, layout, sponsor, marginOffsetPx } = p;
+  const { state, match, layout, sponsorLine: sponsor, marginOffsetPx } = p;
   const phase = overlayPhaseOf(state);
   const bpo = ballsPerOverOf(match);
   const tones = matchTones(state);

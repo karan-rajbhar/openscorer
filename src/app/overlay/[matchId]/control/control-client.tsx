@@ -17,11 +17,8 @@ import {
   AUTO_RULE_IDS,
   AUTO_RULE_LABELS,
 } from "~/components/overlay/auto-graphics";
-import {
-  BROADCAST_VIEW_OPTIONS,
-  broadcastViewAvailable,
-} from "~/components/overlay/broadcast-suite-overlay";
-import { ballsPerOverOf, oversText } from "~/components/overlay/overlay-kit";
+import { viewAvailable, VIEWS } from "~/components/overlay/graphics";
+import { ballsPerOverOf, oversText } from "~/components/overlay/packages/shared/facts";
 import { useStageMatch } from "~/components/overlay/overlay-data";
 import { OverlayPreview } from "~/components/overlay/overlay-preview";
 import {
@@ -96,11 +93,14 @@ const VIEW_GROUPS: Array<{ title: string; views: BroadcastViewId[] }> = [
     views: ["20", "43", "44", "36", "37", "38", "39"],
   },
   { title: "Charts", views: ["21", "22", "41", "42"] },
-  { title: "Breaks", views: ["13", "15", "28", "29"] },
+  { title: "Breaks", views: ["13", "15", "28", "29", "46"] },
 ];
 
+/** What "Our own colours" starts from. */
+const OWN_COLOURS = { primary: "#12315f", accent: "#ffb020" };
+
 const viewLabel = (id: BroadcastViewId) =>
-  BROADCAST_VIEW_OPTIONS.find((o) => o.id === id)?.label ?? id;
+  VIEWS.find((o) => o.id === id)?.label ?? id;
 
 const MESSAGE_STYLES: Array<{
   id: "strap" | "single" | "double" | "baseline";
@@ -323,7 +323,7 @@ export function ControlClient({
   });
   const snapshots: OverlaySnapshots | null = layers.snapshots ?? null;
   const viewOk = (id: BroadcastViewId) =>
-    broadcastViewAvailable(id, { state, match, snapshots });
+    viewAvailable(id, { state, match, snapshots, sponsors: scene.sponsors });
 
   const [strapSeconds, setStrapSeconds] = useState(8);
   const [noticeText, setNoticeText] = useState("");
@@ -528,8 +528,6 @@ export function ControlClient({
     strapSeconds: useId(),
     lift: useId(),
     volume: useId(),
-    primary: useId(),
-    accent: useId(),
   };
 
   const simulate = (runs: number, wicket = false) =>
@@ -1243,55 +1241,47 @@ export function ControlClient({
                 ))}
               </div>
             </fieldset>
-            {theme === "custom" && (
-              <div className="mt-3 flex flex-wrap items-center gap-4 text-sm">
-                <label
-                  htmlFor={ids.primary}
-                  className="flex items-center gap-2"
-                >
-                  Main colour
-                  <input
-                    id={ids.primary}
-                    type="color"
-                    value={scene.customColors.primary}
-                    onChange={(e) =>
-                      void send(
-                        {
-                          type: "SET_CUSTOM_COLORS",
-                          customColors: {
-                            ...scene.customColors,
-                            primary: e.target.value,
+            <div className="mt-3 flex flex-wrap items-center gap-4 text-sm">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={!!scene.colours}
+                  onChange={(e) =>
+                    void send(
+                      {
+                        type: "SET_COLOURS",
+                        colours: e.target.checked ? OWN_COLOURS : null,
+                      },
+                      e.target.checked ? "Own colours" : "The look's colours",
+                    )
+                  }
+                />
+                Our own colours
+              </label>
+              {scene.colours &&
+                (["primary", "accent"] as const).map((which) => (
+                  <label key={which} className="flex items-center gap-2">
+                    {which === "primary" ? "Main" : "Highlight"}
+                    <input
+                      type="color"
+                      value={scene.colours![which]}
+                      onChange={(e) =>
+                        void send(
+                          {
+                            type: "SET_COLOURS",
+                            colours: {
+                              ...scene.colours!,
+                              [which]: e.target.value,
+                            },
                           },
-                        },
-                        "Custom colours",
-                      )
-                    }
-                    className="h-10 w-14 rounded border border-white/10 bg-transparent"
-                  />
-                </label>
-                <label htmlFor={ids.accent} className="flex items-center gap-2">
-                  Highlight colour
-                  <input
-                    id={ids.accent}
-                    type="color"
-                    value={scene.customColors.accent}
-                    onChange={(e) =>
-                      void send(
-                        {
-                          type: "SET_CUSTOM_COLORS",
-                          customColors: {
-                            ...scene.customColors,
-                            accent: e.target.value,
-                          },
-                        },
-                        "Custom colours",
-                      )
-                    }
-                    className="h-10 w-14 rounded border border-white/10 bg-transparent"
-                  />
-                </label>
-              </div>
-            )}
+                          "Own colours",
+                        )
+                      }
+                      className="h-10 w-14 rounded border border-white/10 bg-transparent"
+                    />
+                  </label>
+                ))}
+            </div>
 
             <form
               className="mt-4 space-y-2"

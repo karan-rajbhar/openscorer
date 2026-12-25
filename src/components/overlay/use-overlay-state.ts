@@ -171,6 +171,14 @@ export function useOverlayLayers({
     if (s.sound && !m) playStingSound(next.type, s.volume);
     setSting(next);
   }, []);
+  // An event card goes by itself.
+  const stingId = sting?.id;
+  const stingMs = sting?.durationMs || 4500;
+  useEffect(() => {
+    if (!stingId) return;
+    const id = setTimeout(() => setSting(null), stingMs);
+    return () => clearTimeout(id);
+  }, [stingId, stingMs]);
 
   // The producer's event card: each cue once; one already in the stored
   // state when the overlay loads only if it is a few seconds old.

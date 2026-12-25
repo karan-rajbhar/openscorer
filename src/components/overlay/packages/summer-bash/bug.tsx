@@ -11,16 +11,20 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { Innings, Match } from "~/lib/match-types";
 import { cn } from "~/lib/utils";
-import { economyText, overTokens, oversText, teamCode } from "../../overlay-kit";
 import {
   ballsPerOverOf,
+  economyText,
   inningsLabel,
-  oversLimitOf,
-  sidesOf,
-  tossLineOf,
+  inningsTeamName,
   type OverlayPhase,
-} from "../../score-bug";
-import { inningsTeamName, scoreOf } from "../../scorecard-cards";
+  oversLimitOf,
+  oversText,
+  overTokens,
+  scoreOf,
+  sidesOf,
+  teamCode,
+  tossLineOf,
+} from "../shared/facts";
 import type { LiveMatchState } from "../../types";
 import { chaseLine } from "../shared";
 import type { OverlayElementProps } from "../types";
@@ -893,7 +897,7 @@ function CompactCard({ state, phase, bpo }: BugProps) {
 // ---- the element ---------------------------------------------------------------
 
 export function SummerBashScoreBug(p: OverlayElementProps["scoreBug"]) {
-  const { state, match, layout, sponsor, marginOffsetPx } = p;
+  const { state, match, layout, sponsorLine: sponsor, marginOffsetPx } = p;
   const phase: OverlayPhase =
     state.innings_number === null || state.innings_number === undefined
       ? "pre"

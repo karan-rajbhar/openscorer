@@ -15,22 +15,30 @@ import type { Innings, Match, TeamPlayer } from "~/lib/match-types";
 import { cn } from "~/lib/utils";
 import { winPredictorFromLive } from "~/lib/win-predictor";
 import {
+  ballsPerOverOf,
+  cardInningsLabel as inningsLabel,
   economyText,
+  extrasParts,
   eyebrowOf,
-  overTokens,
+  inningsTeamName,
+  oversLimitOf,
   oversText,
+  overTokens,
+  playingXi,
+  scoreOf,
   strikeRateText,
+  summaryInningsOf,
   teamCode,
-} from "../../overlay-kit";
-import { playingXi, tossWinnerName } from "../../presentation-card-views";
-import { ballsPerOverOf, oversLimitOf } from "../../score-bug";
-import { extrasParts, inningsLabel, inningsTeamName, scoreOf, summaryInningsOf } from "../../scorecard-cards";
+  tossWinnerName,
+} from "../shared/facts";
 import type {
   FixtureSnapshot,
   LeaderboardSnapshot,
   LiveMatchState,
   PointsTableSnapshot,
+  SponsorItem,
 } from "../../types";
+import { wallColumns } from "../shared/layout";
 import type { OverlayElementProps } from "../types";
 import {
   AsideScore,
@@ -612,6 +620,28 @@ function startText(iso: string | null | undefined): string | null {
   });
 }
 
+/** All the sponsors at once: each logo as large as its place, else the name. */
+function SponsorWall({ state, sponsors }: { state: LiveMatchState; sponsors: SponsorItem[] }) {
+  return (
+    <CardPlace state={state}>
+      <Card width={1500} neon="magenta" eyebrow={state.tournament_name ?? "With thanks to"} title="Our sponsors">
+        <div className="grid gap-5" style={{ gridTemplateColumns: `repeat(${wallColumns(sponsors.length)}, minmax(0, 1fr))` }}>
+          {sponsors.map((sponsor, i) => (
+            <div key={sponsor.id} className={cn(s.rise, "flex h-44 min-w-0 flex-col items-center justify-center rounded-lg bg-white px-6 text-center text-(--sb-ink)")} style={delay(120 + i * 60)}>
+              {sponsor.logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={sponsor.logoUrl} alt={sponsor.name} className="max-h-32 max-w-full object-contain" />
+              ) : (
+                <span className={cn(s.semi, "line-clamp-2 text-[2.25rem] font-extrabold leading-tight")}>{sponsor.name}</span>
+              )}
+            </div>
+          ))}
+        </div>
+      </Card>
+    </CardPlace>
+  );
+}
+
 function NextFixtureCard({ state, fixture }: { state: LiveMatchState; fixture: FixtureSnapshot }) {
   if (!fixture?.team1 || !fixture.team2) return null;
   const when = startText(fixture.startsAt);
@@ -1101,6 +1131,7 @@ export {
   PointsTableCard,
   ResultCard,
   ScorecardCard,
+  SponsorWall,
   SummaryCard,
   ThisOverCard,
   TossCard,

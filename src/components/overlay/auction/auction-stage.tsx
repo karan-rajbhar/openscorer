@@ -338,7 +338,7 @@ function StageLayers({
   const { auction, live, pool } = data;
   return (
     <>
-      <CornerWatermark sponsors={sponsors} theme={theme} />
+      <CornerWatermark sponsors={sponsors} />
       {view !== "holding" && live?.status === "paused" && (
         <p
           className={cn(
@@ -396,14 +396,11 @@ export function AuctionStage({
     <FitStage backdrop={backdrop}>
       <OverlayPackageScope
         theme={theme}
-        customColors={null}
         state={null}
         respectReducedMotion={preview}
       >
         <LookContext.Provider value={packageKindOf(theme)}>
           <OverlayFrame
-            state={null}
-            theme={theme}
             data-auction-view={view ?? "none"}
             className="pointer-events-none fixed inset-0 overflow-hidden"
           >

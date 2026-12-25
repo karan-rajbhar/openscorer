@@ -10,8 +10,7 @@
 import { useMemo, type CSSProperties } from "react";
 import type { Innings, Match } from "~/lib/match-types";
 import { cn } from "~/lib/utils";
-import { ballsPerOverOf, eyebrowOf } from "../../overlay-kit";
-import { scoreOf } from "../../scorecard-cards";
+import { ballsPerOverOf, eyebrowOf, scoreOf } from "../shared/facts";
 import type { LiveMatchState } from "../../types";
 import {
   axisMax,

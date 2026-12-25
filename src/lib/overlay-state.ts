@@ -2,9 +2,8 @@
  * What the control room has put on a match's broadcast overlay, kept in one
  * document, `overlay_state/{matchId}`:
  *
- * - `scene`: what stays on air until changed: theme, score-bug layout,
- *   graphics-suite view or presentation card, ticker, sponsors, colours,
- *   sound;
+ * - `scene`: what stays on air until changed: the look and its colours,
+ *   where the score bar sits, a graphic or a card, ticker, sponsors, sound;
  * - `auto`: which graphics the overlay shows by itself (rule id ->
  *   `{ on, seconds }`);
  * - `strap`: the lower third on air, with when it went up (server ms);
@@ -28,7 +27,6 @@
 import type {
   ActiveLowerThirdStrap,
   BroadcastViewId,
-  CustomThemeColors,
   LowerThirdStrapType,
   OverlaySnapshots,
   PresentationCardType,
@@ -41,37 +39,42 @@ import {
   DEFAULT_AUTO_RULES as GRAPHICS_AUTO_RULES,
   resolveAutoRules,
 } from "~/components/overlay/auto-graphics";
-import { resolveOverlayTheme } from "~/components/overlay/overlay-themes";
+import {
+  DEFAULT_OVERLAY_THEME,
+  resolveOverlayTheme,
+  type OwnColours,
+} from "~/components/overlay/overlay-themes";
 
 export const OVERLAY_STATE_COLLECTION = "overlay_state";
 
 export type SceneLayout = "bottom" | "top" | "compact";
 
 export interface OverlayScene {
-  /** Graphics-suite view on air; null: the score bug. */
+  /** The graphic the producer put up (never beside a `card`); null: none. */
   view: BroadcastViewId | null;
-  /** Where the score bug sits. */
+  /** Where the score bar sits. */
   layout: SceneLayout;
-  /** Theme id (`~/components/overlay/overlay-themes`). */
+  /** The look (`~/components/overlay/overlay-themes`). */
   theme: string;
-  /** Score bug (and the suite views that replace it) shown at all. */
+  /** Two colours in place of the look's own; null: its own. */
+  colours: OwnColours | null;
+  /** The score bar shown at all. */
   showBug: boolean;
   /** Event-card sounds from the overlay (off: most streams have commentary). */
   sound: boolean;
   /** 0..1 */
   volume: number;
-  /** Lifts the bottom score bug (px of the 1920x1080 frame). */
+  /** Lifts the bar at the foot (px of the 1920x1080 picture). */
   marginOffsetPx: number;
   tickerVisible: boolean;
   tickerText: string;
-  /** Short sponsor line on the score bug. */
+  /** A short sponsor line on the score bar. */
   sponsor: string;
-  /** Sponsors rotating under the corner watermark. */
+  /** Sponsors, in turns in the corner and all together on their card. */
   sponsors: SponsorItem[];
   /** Moves on with each "next sponsor" (Stream Deck): who is shown first. */
   sponsorIndex: number;
-  customColors: CustomThemeColors;
-  /** Presentation card on air until taken off. */
+  /** The card the producer put up, until taken off (never beside a `view`). */
   card: PresentationCardType;
   /** The OBS scene replays play in ("": save the clip only). */
   replayScene: string;
@@ -84,7 +87,8 @@ export type HoldMode = "black" | "clean" | "card";
 export const DEFAULT_SCENE: OverlayScene = {
   view: null,
   layout: "bottom",
-  theme: "standard",
+  theme: DEFAULT_OVERLAY_THEME,
+  colours: null,
   showBug: true,
   sound: false,
   volume: 0.8,
@@ -94,7 +98,6 @@ export const DEFAULT_SCENE: OverlayScene = {
   sponsor: "",
   sponsors: [],
   sponsorIndex: 0,
-  customColors: { primary: "#242267", accent: "#a8abfa" },
   card: "none",
   replayScene: "Replay",
   hold: null,
@@ -222,6 +225,7 @@ const VIEW_IDS: readonly BroadcastViewId[] = [
   "43",
   "44",
   "45",
+  "46",
 ];
 
 const CARDS: readonly PresentationCardType[] = [
@@ -339,8 +343,8 @@ export function sponsorsFromLines(
   return out;
 }
 
-function colorsOf(v: unknown): CustomThemeColors | undefined {
-  const c = v as CustomThemeColors | undefined;
+function coloursOf(v: unknown): OwnColours | undefined {
+  const c = v as OwnColours | null | undefined;
   return c && HEX.test(c.primary) && HEX.test(c.accent)
     ? { primary: c.primary, accent: c.accent }
     : undefined;
@@ -519,9 +523,14 @@ export function scenePatchOf(
       const t = text(cmd.tickerText);
       return t === undefined ? null : { tickerText: t.trim() };
     }
+    case "SET_COLOURS": {
+      if (cmd.colours === null) return { colours: null };
+      const colours = coloursOf(cmd.colours);
+      return colours ? { colours } : null;
+    }
     case "SET_CUSTOM_COLORS": {
-      const customColors = colorsOf(cmd.customColors);
-      return customColors ? { customColors } : null;
+      const colours = coloursOf(cmd.customColors);
+      return colours ? { colours } : null;
     }
     case "SET_MARGIN_OFFSET":
       return typeof cmd.marginOffsetPx === "number" &&
@@ -545,7 +554,7 @@ export function scenePatchOf(
         ? { view: cmd.broadcastView, card: "none" }
         : null;
     case "SHOW_CARD":
-      return isOneOf(CARDS, cmd.card) ? { card: cmd.card } : null;
+      return isOneOf(CARDS, cmd.card) ? { card: cmd.card, view: null } : null;
     case "HIDE_CARD":
       return { card: "none" };
     case "SET_REPLAY_SCENE": {
@@ -732,9 +741,16 @@ function parseScene(raw: unknown): Partial<OverlayScene> {
   if (typeof r.sponsorIndex === "number" && Number.isFinite(r.sponsorIndex)) {
     out.sponsorIndex = Math.max(0, Math.floor(r.sponsorIndex));
   }
-  const colors = colorsOf(r.customColors);
-  if (colors) out.customColors = colors;
+  // The former "Custom" look was its two colours: they go on.
+  const colours =
+    r.colours === null
+      ? null
+      : (coloursOf(r.colours) ??
+        (r.theme === "custom" ? coloursOf(r.customColors) : undefined));
+  if (colours !== undefined) out.colours = colours;
   if (isOneOf(CARDS, r.card)) out.card = r.card;
+  // One at a time, whatever was stored before that was so.
+  if (out.card && out.card !== "none") out.view = null;
   const replayScene = text(r.replayScene, 80);
   if (replayScene !== undefined) out.replayScene = replayScene;
   if (r.hold === null || isOneOf(HOLDS, r.hold)) out.hold = r.hold;
@@ -758,8 +774,6 @@ export function sceneOf(
 ): OverlayScene {
   const scene: OverlayScene = { ...DEFAULT_SCENE };
   if (isOneOf(LAYOUTS, params.layout)) scene.layout = params.layout;
-  // The old graphics-suite link: its scorebar instead of the score bug.
-  if (params.layout === "broadcast") scene.view = "1";
   if (params.theme) scene.theme = resolveOverlayTheme(params.theme);
   const sponsor = text(params.sponsor, 80)?.trim();
   if (sponsor) scene.sponsor = sponsor;

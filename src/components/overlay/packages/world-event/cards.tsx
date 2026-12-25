@@ -12,9 +12,16 @@ import type { ReactNode } from "react";
 import { formatFowOvers } from "~/lib/cricket";
 import type { BattingPerformance, Innings, Match } from "~/lib/match-types";
 import { cn } from "~/lib/utils";
-import { ballsPerOverOf, economyText, overTokens, oversText, strikeRateText } from "../../overlay-kit";
-import { tossWinnerName } from "../../presentation-card-views";
-import { extrasParts, inningsLabel } from "../../scorecard-cards";
+import {
+  ballsPerOverOf,
+  cardInningsLabel as inningsLabel,
+  economyText,
+  extrasParts,
+  oversText,
+  overTokens,
+  strikeRateText,
+  tossWinnerName,
+} from "../shared/facts";
 import type { LiveMatchState } from "../../types";
 import type { OverlayElementProps } from "../types";
 import {

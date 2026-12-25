@@ -15,9 +15,17 @@ import type { PlayerCareerStatsRow } from "~/lib/firebase/types";
 import { cn } from "~/lib/utils";
 import { winPredictorFromLive } from "~/lib/win-predictor";
 import { usePlayerProfile } from "../../overlay-data";
-import { ballsPerOverOf, economyText, overTokens, oversText, strikeRateText } from "../../overlay-kit";
-import { inningsStats, playerInSlot, type PlayerSlot } from "../../profile-card";
-import { strapText } from "../../strap-views";
+import {
+  ballsPerOverOf,
+  economyText,
+  inningsStats,
+  oversText,
+  overTokens,
+  playerInSlot,
+  type PlayerSlot,
+  strapText,
+  strikeRateText,
+} from "../shared/facts";
 import type { ActiveLowerThirdStrap, LayoutMode, LiveMatchState, SeriesFigures } from "../../types";
 import type { BreakKind, OverlayElementProps } from "../types";
 import { avatarOf, chaseLine, projectedTotals } from "../shared/derive";

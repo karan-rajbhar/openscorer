@@ -12,7 +12,7 @@ import {
 } from "~/app/overlay/[matchId]/demo-data";
 import type { Match } from "~/lib/match-types";
 import { contrastRatio } from "../../overlay-themes";
-import { overlayPhaseOf } from "../../score-bug";
+import { overlayPhaseOf } from "../shared/facts";
 import type { LiveMatchState } from "../../types";
 import { resolveOverlayPackage } from "../registry";
 import type { ElementBaseProps, StingKind } from "../types";

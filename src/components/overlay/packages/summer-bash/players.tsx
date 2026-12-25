@@ -8,9 +8,8 @@
  */
 
 import type { PlayerCareerStatsRow } from "~/lib/firebase/types";
-import { ballsPerOverOf, oversText } from "../../overlay-kit";
+import { ballsPerOverOf, oversText, playerInSlot } from "../shared/facts";
 import { usePlayerProfile } from "../../overlay-data";
-import { playerInSlot } from "../../profile-card";
 import type { SeriesFigures } from "../../types";
 import { avatarOf, playerTeamOf } from "../shared";
 import type { OverlayElementProps } from "../types";

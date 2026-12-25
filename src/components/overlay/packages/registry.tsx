@@ -1,77 +1,61 @@
 "use client";
 
 /**
- * The overlay's packages by theme id, and {@link OverlayPackageScope}: the
- * stage root that puts a package on air (its palette, variables and fonts
- * on the root; its components and motion for every `OverlayElement`
- * inside, Standard's where it has none).
+ * The looks by id, and {@link OverlayPackageScope}: the root that puts one
+ * on air (its palette, variables and fonts on the root; its components and
+ * motion for every `OverlayElement` inside).
  *
- * Adding a package: build it in `packages/<id>/` as a `BroadcastPackage`,
- * add it to {@link OVERLAY_PACKAGES} and its name to `manifest.ts`.
+ * Adding a look: build it in `packages/<id>/` as a `BroadcastPackage`, add
+ * it to {@link OVERLAY_PACKAGES} and its name to `manifest.ts`.
  */
 
 import { useMemo, type ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import {
-  overlayPalette,
+  DEFAULT_OVERLAY_THEME,
   overlayThemeVars,
   resolveOverlayTheme,
+  STANDARD_PALETTE,
+  type OwnColours,
 } from "../overlay-themes";
 import type { LiveMatchState } from "../types";
 import { OverlayStageContext } from "./element";
+import { FRANCHISE_NIGHT } from "./franchise-night";
+import { AUCTION_LOOK } from "./manifest";
 import { MotionPreferenceContext } from "./motion";
 import { StageStyleContext } from "./palette-context";
-import { HUNDRED_BALL } from "./hundred-ball";
-import { STANDARD_ELEMENTS } from "./standard";
 import { SUMMER_BASH } from "./summer-bash";
-import { testClassicPackage } from "./test-classic";
 import type { BroadcastPackage, PaletteContext } from "./types";
-import type { CustomColours } from "../overlay-themes";
-import { FRANCHISE_NIGHT } from "./franchise-night";
 import { WORLD_EVENT_PACKAGE } from "./world-event";
 
-/** The plain packages' palette: the theme's, with this match's team colours. */
-function plainPalette(ctx: PaletteContext) {
-  return overlayPalette(ctx.theme, {
-    custom: ctx.customColors,
-    team1: ctx.state?.team_colors?.team1,
-    team2: ctx.state?.team_colors?.team2,
-  });
-}
-
-const plain = (id: string): BroadcastPackage => ({
-  id,
-  kind: "plain",
-  palette: plainPalette,
-  elements: {},
-});
-
-/** Every package by id (the plain four share Standard's components). */
+/** Every look of a match's stream by id. */
 export const OVERLAY_PACKAGES: Record<string, BroadcastPackage> = {
-  standard: plain("standard"),
-  light: plain("light"),
-  team: plain("team"),
-  custom: plain("custom"),
   [FRANCHISE_NIGHT.id]: FRANCHISE_NIGHT,
-  [HUNDRED_BALL.id]: HUNDRED_BALL,
   [WORLD_EVENT_PACKAGE.id]: WORLD_EVENT_PACKAGE,
-  "test-classic": testClassicPackage,
   [SUMMER_BASH.id]: SUMMER_BASH,
 };
 
-/** The package a theme id selects (legacy and unknown ids: Standard). */
+/** The colours and type of a look, without its elements. */
+type LookStyle = Pick<BroadcastPackage, "id" | "palette" | "vars" | "fonts">;
+
+/** The app's navy: an auction's big screen, which draws its own parts. */
+const AUCTION_STANDARD: LookStyle = {
+  id: AUCTION_LOOK.id,
+  palette: () => STANDARD_PALETTE,
+};
+
+/** The look a theme id selects (former and unknown ids: the nearest one). */
 export function resolveOverlayPackage(
   theme: string | null | undefined,
 ): BroadcastPackage {
   return (
-    (theme ? OVERLAY_PACKAGES[theme] : undefined) ??
     OVERLAY_PACKAGES[resolveOverlayTheme(theme)] ??
-    OVERLAY_PACKAGES.standard!
+    OVERLAY_PACKAGES[DEFAULT_OVERLAY_THEME]!
   );
 }
 
-/** The root style a package gets for this match and scene. */
-export function packageStyle(pkg: BroadcastPackage, ctx: PaletteContext) {
+/** The root style a look gets for this match and scene. */
+export function packageStyle(pkg: LookStyle, ctx: PaletteContext) {
   return {
     ...overlayThemeVars(pkg.palette(ctx)),
     ...(pkg.vars?.(ctx) ?? {}),
@@ -82,27 +66,30 @@ export function packageStyle(pkg: BroadcastPackage, ctx: PaletteContext) {
 }
 
 /**
- * Puts the package for `theme` on air for its children: the stage (OBS
- * output and previews) and the gallery.
+ * Puts the look for `theme` on air for its children: the stage (OBS output
+ * and previews), the gallery and an auction's big screen, the one place
+ * where "standard" is still a look.
  */
 export function OverlayPackageScope({
   theme,
-  customColors,
+  colours = null,
   state,
   respectReducedMotion = false,
   className,
   children,
 }: {
   theme: string;
-  customColors: CustomColours | null;
+  /** The producer's own colours in place of the look's. */
+  colours?: OwnColours | null;
   state: LiveMatchState | null;
   /** Previews: honour prefers-reduced-motion (the OBS output never does). */
   respectReducedMotion?: boolean;
   className?: string;
   children: ReactNode;
 }) {
-  const pkg = resolveOverlayPackage(theme);
-  const style = packageStyle(pkg, { state, theme, customColors });
+  const pkg = theme === AUCTION_LOOK.id ? null : resolveOverlayPackage(theme);
+  const look = pkg ?? AUCTION_STANDARD;
+  const style = packageStyle(look, { state, colours });
   const styleKey = JSON.stringify(style);
   // Stable while the colours do not change (consumers re-render less).
   const stageStyle = useMemo(
@@ -110,10 +97,7 @@ export function OverlayPackageScope({
     [styleKey],
   );
   const stage = useMemo(
-    () => ({
-      elements: { ...STANDARD_ELEMENTS, ...pkg.elements },
-      motion: pkg.motion ?? {},
-    }),
+    () => (pkg ? { elements: pkg.elements, motion: pkg.motion ?? {} } : null),
     [pkg],
   );
   const motionPref = useMemo(
@@ -125,9 +109,9 @@ export function OverlayPackageScope({
       <OverlayStageContext.Provider value={stage}>
         <MotionPreferenceContext.Provider value={motionPref}>
           <div
-            data-package={pkg.id}
+            data-package={look.id}
             style={stageStyle}
-            className={cn("contents", pkg.fonts?.className, className)}
+            className={cn("contents", look.fonts?.className, className)}
           >
             {children}
           </div>

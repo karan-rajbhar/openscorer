@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { cn } from "~/lib/utils";
-import { OV, OverlayFrame, type OverlayThemeProps } from "./overlay-kit";
+import { OV, OverlayFrame } from "./overlay-kit";
 import type { SponsorItem } from "./types";
 
-interface CornerWatermarkProps extends OverlayThemeProps {
+interface CornerWatermarkProps {
   title?: string | null;
   logoUrl?: string | null;
   sponsors?: SponsorItem[];
@@ -14,8 +14,8 @@ interface CornerWatermarkProps extends OverlayThemeProps {
 }
 
 /**
- * Top-right corner: the competition (logo and name) and, under it, the
- * sponsors one at a time (every `intervalSecs`, at least 5 s).
+ * The top right corner of an auction's big screen: the competition (logo and
+ * name) and, under it, the sponsors one at a time (every `intervalSecs`, at least 5 s).
  */
 export function CornerWatermark({
   title,
@@ -23,8 +23,6 @@ export function CornerWatermark({
   sponsors = [],
   intervalSecs = 20,
   visible = true,
-  theme,
-  customColors,
 }: CornerWatermarkProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const sponsorsLength = sponsors.length;
@@ -45,9 +43,6 @@ export function CornerWatermark({
 
   return (
     <OverlayFrame
-      state={null}
-      theme={theme}
-      customColors={customColors}
       className="pointer-events-none fixed right-12 top-10 z-20 flex flex-col items-end gap-2"
     >
       {title && (

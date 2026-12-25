@@ -15,13 +15,15 @@ import { winPredictorFromLive } from "~/lib/win-predictor";
 import {
   ballsPerOverOf,
   economyText,
-  overTokens,
+  inningsStats,
   oversText,
+  overTokens,
+  playerInSlot,
+  strapText,
+  type StrapText,
   strikeRateText,
   teamCode,
-} from "../../overlay-kit";
-import { inningsStats, playerInSlot } from "../../profile-card";
-import { strapText, type StrapText } from "../../strap-views";
+} from "../shared/facts";
 import type {
   ActiveLowerThirdStrap,
   LayoutMode,

@@ -8,7 +8,7 @@ import {
   useFreshMatch,
   useStageMatch,
 } from "~/components/overlay/overlay-data";
-import { ballsPerOverOf } from "~/components/overlay/overlay-kit";
+import { ballsPerOverOf } from "~/components/overlay/packages/shared/facts";
 import { OverlayStage } from "~/components/overlay/overlay-stage";
 import type { LiveMatchState } from "~/components/overlay/types";
 import {
@@ -43,15 +43,15 @@ interface OverlayClientProps {
   delaySeconds?: number;
   /** Safe-zone guides (`?safe=true`); G toggles them. */
   showSafeZone?: boolean;
-  /** As large as its window, not 1920x1080 (`?fit=1`): a phone's streaming app gives it less. */
-  fit?: boolean;
   /** The link names no match. */
   notFound?: boolean;
 }
 
 /**
- * The OBS browser source: a transparent 1920x1080 page with the match's
- * score and what the control room puts on air. It follows two documents,
+ * The OBS browser source: a transparent page with the match's score and what
+ * the control room puts on air, drawn for 1920x1080 and as large as its
+ * window: a phone's streaming app gives it less, and so does an OBS source
+ * left at the size OBS starts with. It follows two documents,
  * 1 read each per change: `live_state/{matchId}` (every ball) and
  * `overlay_state/{matchId}` (every producer command), plus the live
  * scorecard only while a scorecard is on screen, and reads the match again
@@ -67,7 +67,6 @@ export function OverlayClient({
   serverNow,
   delaySeconds = 0,
   showSafeZone: initialSafeZone = false,
-  fit = false,
   notFound = false,
 }: OverlayClientProps) {
   const isRealMatch = UUID_REGEX.test(matchId);
@@ -140,16 +139,15 @@ export function OverlayClient({
     return () => window.removeEventListener("keydown", onKey);
   }, [dismissSting, dismissStrap]);
 
-  const stage = (
-    <OverlayStage
-      state={ready ? state : null}
-      match={currentMatch}
-      layers={layers}
-      notFound={notFound && !state}
-      showSafeZone={showSafeZone}
-      onDismissSting={dismissSting}
-      onDismissStrap={dismissStrap}
-    />
+  return (
+    <FitStage>
+      <OverlayStage
+        state={ready ? state : null}
+        match={currentMatch}
+        layers={layers}
+        notFound={notFound && !state}
+        showSafeZone={showSafeZone}
+      />
+    </FitStage>
   );
-  return fit ? <FitStage>{stage}</FitStage> : stage;
 }

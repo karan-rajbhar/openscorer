@@ -13,9 +13,8 @@ import type {
   TeamPlayer,
 } from "~/lib/match-types";
 import { surnameOf as shortSurname } from "~/lib/surname";
-import { battingSide, teamCode } from "../../overlay-kit";
+import { battingSide, sidesOf, teamCode } from "../shared/facts";
 import type { ChaseLine } from "../shared/derive";
-import { sidesOf } from "../../score-bug";
 import type { LiveMatchState } from "../../types";
 
 export interface SideInfo {

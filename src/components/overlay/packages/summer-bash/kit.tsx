@@ -15,9 +15,9 @@ import {
 } from "react";
 import { deliveryLabelKind } from "~/lib/cricket";
 import { cn } from "~/lib/utils";
-import { OverlayFrame } from "../../overlay-kit";
 import type { LayoutMode, LiveMatchState } from "../../types";
 import { AnimatedNumber, MotionPreferenceContext } from "../motion";
+import { useStageStyle } from "../palette-context";
 import { AvatarSlot, CrestSlot, lowerThirdBottom, SAFE } from "../shared";
 import s from "./summer-bash.module.css";
 
@@ -87,20 +87,20 @@ export function Frame({
   children: ReactNode;
 } & React.HTMLAttributes<HTMLDivElement>) {
   const still = useStill();
+  const stage = useStageStyle();
   return (
-    <OverlayFrame
-      state={state}
+    <div
       {...rest}
-      style={style}
+      style={{ ...stage, ...style }}
       className={cn(
-        "pointer-events-none text-white",
+        "pointer-events-none select-none text-white",
         s.text,
         still && s.still,
         className,
       )}
     >
       {children}
-    </OverlayFrame>
+    </div>
   );
 }
 

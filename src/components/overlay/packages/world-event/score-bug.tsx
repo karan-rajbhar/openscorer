@@ -15,8 +15,13 @@
 import type { ReactNode } from "react";
 import type { Innings, Match } from "~/lib/match-types";
 import { cn } from "~/lib/utils";
-import { overTokens, oversText } from "../../overlay-kit";
-import { ballsPerOverOf, inningsLabel, tossLineOf } from "../../score-bug";
+import {
+  ballsPerOverOf,
+  inningsLabel,
+  oversText,
+  overTokens,
+  tossLineOf,
+} from "../shared/facts";
 import { chaseLine } from "../shared/derive";
 import type { LiveMatchState } from "../../types";
 import type { OverlayElementProps } from "../types";
@@ -625,5 +630,5 @@ export function WorldEventScoreBug(p: BugProps) {
   if (phase === "pre") return <PreBar state={state} match={p.match} bottom={bottom} />;
   if (phase === "break") return <BreakBar state={state} match={p.match} bpo={bpo} bottom={bottom} />;
   if (phase === "done") return <ResultBar state={state} match={p.match} bpo={bpo} bottom={bottom} />;
-  return <LiveBar state={state} bpo={bpo} bottom={bottom} sponsor={p.sponsor} />;
+  return <LiveBar state={state} bpo={bpo} bottom={bottom} sponsor={p.sponsorLine} />;
 }

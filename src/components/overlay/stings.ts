@@ -13,9 +13,27 @@ import {
   playSixExplosion,
   playWicketTone,
 } from "./sound-effects";
+import type { StingKind } from "./packages/types";
 import type { ActiveEventSting, LiveMatchState } from "./types";
 
 export type StingType = ActiveEventSting["type"];
+
+const MILESTONE_KIND: Record<string, StingKind> = {
+  fifty: "fifty",
+  hundred: "hundred",
+  "double hundred": "hundred",
+  "150": "hundred",
+  "three wickets": "three_for",
+  "five wickets": "five_for",
+  "hat-trick": "hat_trick",
+};
+
+/** What a card celebrates, for looks that draw each kind its own way. */
+export function stingKindOf(sting: ActiveEventSting): StingKind {
+  if (sting.kind) return sting.kind;
+  if (sting.type !== "milestone") return sting.type;
+  return MILESTONE_KIND[sting.title.trim().toLowerCase()] ?? "milestone";
+}
 
 const DURATION_MS: Record<StingType, number> = {
   four: 3800,

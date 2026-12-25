@@ -1,11 +1,14 @@
 "use client";
 
 /**
- * {@link OverlayElement}: one element of the overlay, drawn by the stage's
- * package (or Standard where the package has none), with the package's
- * motion: an enter transition on mount, an exit before it leaves (it stays
- * mounted until the exit ends), and an update transition whenever its
- * `motionKey` changes while on air.
+ * One thing on the picture, drawn by the stage's look with that look's
+ * motion:
+ *
+ * - {@link OverlayElement}: one element, while it is `present`: an enter
+ *   transition when it comes, an exit before it leaves (it stays mounted
+ *   until that has played), an update whenever its `motionKey` changes.
+ * - {@link OnAir}: one place on the picture that holds one graphic at a
+ *   time: what is there leaves before the next one comes.
  */
 
 import {
@@ -17,8 +20,8 @@ import {
   useState,
   type ComponentType,
 } from "react";
+import type { Graphic } from "../graphics";
 import { MotionPreferenceContext, playMotion } from "./motion";
-import { STANDARD_ELEMENTS } from "./standard";
 import type {
   ElementMotion,
   OverlayElementId,
@@ -27,17 +30,15 @@ import type {
 } from "./types";
 
 export interface OverlayStageContextValue {
-  /** Every element's component: the package's over Standard's. */
   elements: PackageElements;
   motion: Partial<Record<OverlayElementId, ElementMotion>>;
 }
 
-export const OverlayStageContext = createContext<OverlayStageContextValue>({
-  elements: STANDARD_ELEMENTS,
-  motion: {},
-});
+/** The stage's look; null where there is none (an auction's big screen). */
+export const OverlayStageContext =
+  createContext<OverlayStageContextValue | null>(null);
 
-/** Stacking of the canvas's layers when an element animates in its own layer. */
+/** Stacking of the canvas's layers. */
 const LAYER: Partial<Record<OverlayElementId, number>> = {
   scoreBug: 20,
   sponsors: 20,
@@ -46,6 +47,7 @@ const LAYER: Partial<Record<OverlayElementId, number>> = {
 };
 
 const DEFAULT_LAYER = 40;
+const NO_MOTION: ElementMotion = {};
 
 interface OverlayElementArgs<E extends OverlayElementId> {
   id: E;
@@ -55,48 +57,23 @@ interface OverlayElementArgs<E extends OverlayElementId> {
   props?: OverlayElementProps[E];
   /** A change while on air plays the element's update motion. */
   motionKey?: string | number | null;
+  /** It has left the picture. */
+  onGone?: () => void;
 }
 
 export function OverlayElement<E extends OverlayElementId>({
   id,
   present,
   props,
-  motionKey,
+  motionKey = null,
+  onGone,
 }: OverlayElementArgs<E>) {
-  const { elements, motion } = useContext(OverlayStageContext);
-  const Comp = elements[id] as ComponentType<OverlayElementProps[E]>;
-  const spec = motion[id];
-  if (!spec) {
-    return present && props ? <Comp {...props} /> : null;
-  }
-  return (
-    <MotionLayer
-      id={id}
-      Comp={Comp}
-      spec={spec}
-      present={present}
-      props={props}
-      motionKey={motionKey ?? null}
-    />
-  );
-}
-
-function MotionLayer<E extends OverlayElementId>({
-  id,
-  Comp,
-  spec,
-  present,
-  props,
-  motionKey,
-}: {
-  id: E;
-  Comp: ComponentType<OverlayElementProps[E]>;
-  spec: ElementMotion;
-  present: boolean;
-  props: OverlayElementProps[E] | undefined;
-  motionKey: string | number | null;
-}) {
+  const stage = useContext(OverlayStageContext);
   const { respectReducedMotion } = useContext(MotionPreferenceContext);
+  const Comp = stage?.elements[id] as
+    | ComponentType<OverlayElementProps[E]>
+    | undefined;
+  const spec = stage?.motion[id] ?? NO_MOTION;
   const ref = useRef<HTMLDivElement>(null);
   // Mounted from the moment it is on air until its exit has played.
   const [mounted, setMounted] = useState(present && !!props);
@@ -120,24 +97,32 @@ function MotionLayer<E extends OverlayElementId>({
   }, [motionKey, mounted, present, spec.update, respectReducedMotion]);
 
   // Exit, then unmount.
+  const gone = useRef(onGone);
+  useEffect(() => {
+    gone.current = onGone;
+  });
   useEffect(() => {
     if (present || !mounted) return;
+    const leave = () => {
+      setMounted(false);
+      gone.current?.();
+    };
     const anim = playMotion(ref.current, spec.exit, respectReducedMotion);
     if (anim) {
       let done = false;
       anim.onfinish = () => {
         done = true;
-        setMounted(false);
+        leave();
       };
       return () => {
         if (!done) anim.cancel();
       };
     }
-    const t = setTimeout(() => setMounted(false), 0);
+    const t = setTimeout(leave, 0);
     return () => clearTimeout(t);
   }, [present, mounted, spec.exit, respectReducedMotion]);
 
-  if (!mounted || !shown) return null;
+  if (!Comp || !mounted || !shown) return null;
   return (
     <div
       ref={ref}
@@ -147,5 +132,32 @@ function MotionLayer<E extends OverlayElementId>({
     >
       <Comp {...shown} />
     </div>
+  );
+}
+
+/**
+ * One place on the picture. Another graphic (another `key`) waits until the
+ * one there has left; the same one with new props is redrawn as it stands.
+ */
+export function OnAir({
+  graphic,
+  motionKey,
+}: {
+  graphic: Graphic | null;
+  motionKey?: string | number | null;
+}) {
+  const [here, setHere] = useState(graphic);
+  if (!here && graphic) setHere(graphic);
+  if (!here) return null;
+  const stays = graphic?.key === here.key;
+  return (
+    <OverlayElement
+      key={here.key}
+      id={here.element}
+      present={stays}
+      props={stays ? graphic!.props : undefined}
+      motionKey={motionKey}
+      onGone={() => setHere(null)}
+    />
   );
 }

@@ -10,7 +10,7 @@
 import { useMemo } from "react";
 import type { Innings, Match } from "~/lib/match-types";
 import { useInningsBallLog, useScorecardInnings } from "../../overlay-data";
-import { inningsTeamName } from "../../scorecard-cards";
+import { inningsTeamName } from "./facts";
 import type { LiveMatchState } from "../../types";
 import { overTable, wagonWheelShots, type OverPoint, type Shot } from "./charts";
 
