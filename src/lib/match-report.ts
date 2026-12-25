@@ -700,7 +700,7 @@ const counted = (n: number, one: string, many: string) =>
 function impactHighlight({ stats: s, breakdown }: PlayerImpactScore): string {
   const parts: string[] = [];
   if (s.runs > 0 || breakdown.batting > 0) {
-    parts.push(`${s.runs} runs (${s.balls}b)`);
+    parts.push(`${counted(s.runs, "run", "runs")} (${s.balls}b)`);
   }
   if (s.wickets > 0 || breakdown.bowling > 0) {
     parts.push(

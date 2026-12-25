@@ -646,7 +646,7 @@ export function SetSquares({
             <span aria-hidden="true">{label}</span>
             <span className="sr-only">
               {kind === "run" || kind === "extra" || kind === "event"
-                ? `${t} ${SPOKEN[kind]}`.trim()
+                ? `${t} ${t === "1" ? "run" : SPOKEN[kind]}`.trim()
                 : SPOKEN[kind]}
             </span>
           </li>

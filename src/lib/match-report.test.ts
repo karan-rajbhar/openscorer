@@ -413,6 +413,22 @@ describe("match-report export helpers", () => {
       expect(r.innings[0]!.bowlers).toEqual([]);
     });
 
+    it("says one run as one", () => {
+      const r = buildMatchReport({
+        ...sampleMatch,
+        innings: [
+          {
+            ...innings1,
+            batting_performances: innings1.batting_performances!.map((b) =>
+              b.user_id === "u2" ? { ...b, runs_scored: 1, balls_faced: 1, fours: 0, sixes: 0 } : b,
+            ),
+          },
+          innings2,
+        ],
+      });
+      expect(r.impact.find((l) => l.name === "Rohit Sharma")?.highlight).toMatch(/^1 run \(1b\)/);
+    });
+
     it("gives each player the match page's points, fielding and the winning side included", () => {
       const fall = (n: number, out: string, type: string, fielder: string, name: string) => ({
         id: `fow2-${n}`,

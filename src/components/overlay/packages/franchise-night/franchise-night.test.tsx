@@ -50,6 +50,14 @@ describe("the package", () => {
   });
 });
 
+describe("this over's balls", () => {
+  it("stay clear of the bowler and the other side: the names give way", () => {
+    render(bug(DEMO_MATCH_STATE));
+    expect(screen.getByRole("list", { name: "This over" }).parentElement).toHaveClass("min-w-fit");
+    expect(screen.getByLabelText("At the crease")).not.toHaveClass("shrink-0");
+  });
+});
+
 describe("team colours", () => {
   it("uses the match's colours, with strong defaults for a side without", () => {
     const tones = matchTones(DEMO_MATCH_STATE);
