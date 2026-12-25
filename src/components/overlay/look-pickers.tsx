@@ -75,18 +75,27 @@ function Option({
   );
 }
 
-/** The looks there are, each drawn with the stream's own parts in the colours chosen. */
+/**
+ * The looks there are, each drawn with the stream's own parts in the colours
+ * chosen. `small`: for a card of half a column, where two still stand side by side.
+ */
 export function LookPicker({
   value,
   colours,
+  small = false,
   onPick,
-}: PickerProps<string> & { colours: OwnColours | null }) {
+}: PickerProps<string> & { colours: OwnColours | null; small?: boolean }) {
   return (
     <div
       role="group"
       aria-label="The look"
       // As many side by side as there is room for, however many there are.
-      className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))]"
+      className={cn(
+        "grid gap-3",
+        small
+          ? "grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))]"
+          : "grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))]",
+      )}
     >
       {OVERLAY_THEMES.map(({ id, label, description }) => (
         <Option

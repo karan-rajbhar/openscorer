@@ -4,8 +4,9 @@
  *
  * - `normal`: the demo match.
  * - `long`: names as long as they can be typed (a team 60 letters, a code
- *   5), three-figure scores, an over of ten deliveries, and both sides in
- *   pale colours. The figures do not add up: only their width counts.
+ *   5), three-figure scores, an over of ten deliveries, cards with eleven
+ *   batters and eight bowlers, and both sides in pale colours. The figures
+ *   do not add up: only their width counts.
  * - `alone`: the last batter bats on alone.
  * - `photos`: every player with a photo, both sides with a crest and in
  *   near enough the same dark blue, sponsors with a logo (all drawn here:
@@ -160,11 +161,35 @@ const longState = (state: LiveMatchState): LiveMatchState => {
   };
 };
 
+/** Those who waited have been in before the two at the crease, and three more have bowled. */
+function fullCard(inn: Innings, match: Match): Innings {
+  const { batting_performances: bat = [], bowling_performances: bowl = [], fall_of_wickets: fell = [], partnerships: stands = [] } = inn;
+  const squads = [match.team1, match.team2].map((t) => t?.team_players ?? []);
+  const side = squads.findIndex((squad) => squad.some((p) => p.user_id === bat[0]?.user_id));
+  const rest = (of: number, done: Array<{ user_id: string }>) => squads[of]!.filter((p) => !done.some((d) => d.user_id === p.user_id));
+  const out = bat.filter((b) => b.is_out);
+  const late = rest(side, bat).map((p, i) => ({ ...out[i]!, id: `late-${p.id}`, user_id: p.user_id, user: p.user }));
+  const bowlers = rest(1 - side, bowl).slice(0, 8 - bowl.length).map((p) => ({ ...bowl[1]!, id: `late-${p.id}`, user_id: p.user_id, user: p.user }));
+  const wicket = (i: number) => fell.length + i + 1;
+  return {
+    ...inn,
+    total_wickets: fell.length + late.length,
+    batting_performances: [...out, ...late, ...bat.filter((b) => !b.is_out)].map((b, i) => ({ ...b, batting_position: i + 1 })),
+    bowling_performances: [...bowl, ...bowlers],
+    fall_of_wickets: [...fell, ...late.map((b, i) => ({ ...fell[i]!, id: b.id, wicket_number: wicket(i), runs_at_fall: 180 + 30 * i, overs_at_fall: 24 + 6 * i, batsman_out_id: b.user_id, batsman: b.user }))],
+    partnerships: [
+      ...stands.slice(0, fell.length),
+      ...late.map((b, i) => ({ ...stands[i]!, batsman1_id: b.user_id, batsman2_id: bat.find((x) => !x.is_out)!.user_id, wicket_number: wicket(i) })),
+      ...stands.slice(fell.length),
+    ],
+  };
+}
+
 const longMatch = (match: Match): Match => {
   const told = eachText(match, LONG);
   return {
     ...told,
-    innings: told.innings?.map((inn) => ({
+    innings: told.innings?.map((played) => fullCard(played, told)).map((inn) => ({
       ...inn,
       total_runs: 318 + inn.innings_number,
       batting_performances: inn.batting_performances?.map((b, i) => (i < 2 ? { ...b, runs_scored: 148 - i * 44, balls_faced: 102 + i * 16, fours: 14, sixes: 11 } : b)),

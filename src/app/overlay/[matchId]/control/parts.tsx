@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
 import type { CommandRecord, useOverlayProducer } from "~/components/overlay/use-overlay-producer";
+import type { DeskKind } from "~/lib/overlay/desk";
 import { cn } from "~/lib/utils";
 
 /** The look of the control room: dark, whatever the site is, as it stands beside the stream's picture. */
@@ -19,6 +20,17 @@ export const TYPED =
   "min-h-11 w-full rounded-lg border border-white/10 bg-black/40 px-3 text-base text-white placeholder:text-slate-500 focus:border-white/40 focus:outline-hidden sm:text-sm";
 export const PICKED =
   "min-h-11 rounded-lg border border-white/10 bg-slate-900 px-2 text-sm text-white";
+
+/** Where on the picture something goes: all over it, a line at its foot, or a moment that plays. The words stand beside it. */
+export function KindDrawing({ kind }: { kind: DeskKind }) {
+  return (
+    <svg viewBox="0 0 18 12" aria-hidden="true" className="h-3 w-4.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5">
+      <rect x="0.75" y="0.75" width="16.5" height="10.5" rx="2" fill={kind === "full" ? "currentColor" : "none"} />
+      {kind === "line" && <path d="M3.5 8.5h11" strokeWidth="2" />}
+      {kind === "moment" && <path d="M7 3.5v5l4.5-2.5z" fill="currentColor" stroke="none" />}
+    </svg>
+  );
+}
 
 export function Panel({
   title,

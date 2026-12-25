@@ -230,6 +230,7 @@ const SCORECARD_VIEWS = new Set<string>([
   "29",
   "40",
   "41",
+  "48",
   "45",
 ]);
 const SCORECARD_CARDS = new Set<string>([
@@ -275,7 +276,7 @@ export function useDelayed<T>(value: T, delayMs: number): T {
 /**
  * The page's match with the live scorecard applied while a scorecard
  * graphic is on air (the overlay and the control room's preview alike), or
- * comes next by itself (`soon`, from `useOverlayLayers`).
+ * comes next (`soon`, from `useOverlayLayers`).
  * With `delayMs` (`?delay=`) each change of the scorecard is held that
  * long, like the score; the first one read shows at once, so it must be the
  * server's and not the one of the last graphic.
