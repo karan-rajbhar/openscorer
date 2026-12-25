@@ -81,6 +81,7 @@ describe("matchShareSummary", () => {
       innings_summary: [],
       result_description: "Match awarded to Metropolitan Strikers: A side did not turn up",
     });
+    expect(s.status).toBe("Awarded");
     expect(s.footer).toBe("Match awarded to Metropolitan Strikers: A side did not turn up");
     expect(s.description).toBe(s.footer);
     expect(s.sides.map((x) => x.note)).toEqual(["", ""]);

@@ -7,6 +7,7 @@
 
 import {
   chaseLine,
+  displayStatusOf,
   formatMatchResult,
   goingOn,
   matchFormatLabel,
@@ -73,6 +74,7 @@ const STATUS_LABEL: Record<string, string> = {
   completed: "Result",
   scheduled: "Scheduled",
   abandoned: "Abandoned",
+  awarded: "Awarded",
   cancelled: "Cancelled",
 };
 
@@ -181,7 +183,13 @@ export function matchShareSummary(match: ShareMatch): MatchShareSummary {
   const format = [matchFormatLabel(match), match.venue]
     .filter(Boolean)
     .join(" · ");
-  const status = STATUS_LABEL[match.status ?? ""] ?? "Match";
+  const status =
+    STATUS_LABEL[
+      displayStatusOf({
+        status: match.status ?? "",
+        winning_team_id: match.winning_team_id,
+      })
+    ] ?? "Match";
   const chase = live && latest ? chaseOf(match, latest, bpo, sides) : null;
   const descriptionParts = [
     lines.join(", "),
