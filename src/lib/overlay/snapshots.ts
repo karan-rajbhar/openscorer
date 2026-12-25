@@ -1,8 +1,7 @@
 /**
  * Snapshots for the overlay's tournament cards (points table, leaders,
- * next match, tournament figures): built on the server for the control
- * room, which sends them in a `SET_SNAPSHOTS` command (the overlay reads
- * nothing for them). Pure: the server action loads the data.
+ * next match, tournament figures), built on the server for the stream and
+ * for the control room. Pure: `load-tables.ts` loads the data.
  */
 
 import type {
@@ -178,12 +177,14 @@ export function nextFixtureSnapshot(
 export function overlaySnapshots(parts: {
   pointsTable: PointsTableSnapshot | null;
   leaderboard: LeaderboardSnapshot | null;
+  mostWickets?: LeaderboardSnapshot | null;
   nextFixture: FixtureSnapshot | null;
   series: Record<string, SeriesFigures> | null;
 }): OverlaySnapshots {
   const out: OverlaySnapshots = {};
   if (parts.pointsTable) out.pointsTable = parts.pointsTable;
   if (parts.leaderboard) out.leaderboard = parts.leaderboard;
+  if (parts.mostWickets) out.mostWickets = parts.mostWickets;
   if (parts.nextFixture) out.nextFixture = parts.nextFixture;
   if (parts.series) out.series = parts.series;
   return out;

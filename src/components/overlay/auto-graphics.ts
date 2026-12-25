@@ -1,32 +1,24 @@
 /**
- * Automatic mode: which graphics a new `live_state` version calls for.
+ * What a stream shows by itself: the producer's rules (`AutoRules`, stored in
+ * `overlay_state.auto` as `Record<AutoRuleId, { on, seconds }>`), and which
+ * graphics a new live row calls for at once ({@link autoGraphics}).
  *
- * Pure: `(previous row, next row, rules) → graphics`, in the order to show
- * them, each with its offset (`at`, ms) and duration. The overlay calls it
- * once per new version and schedules the result; `overlay_state.auto`
- * holds the producer's rules in the shared shape
- * `Record<AutoRuleId, { on: boolean; seconds: number }>`.
+ * Those moments come from `live_state.events` (what the delivery or crease
+ * change did), and from the toss being set. Undo and edits publish no events,
+ * so they fire nothing. What comes between the moments (before the match, in
+ * the breaks, between the overs, after the end) follows from the time
+ * (`show/turns.ts`); `show/director.ts` puts both on air, one at a time.
  *
- * Driven by `live_state.events` (what the delivery or crease change did)
- * plus two structural changes the rows show: the toss being set and the
- * match ending. Undo and edits publish no events, so they fire nothing.
- *
- * Wiring (overlay-client): keep the previous row in a ref; on each new
- * `live.state`, `autoGraphics(prev, next, overlayState.auto)` and for each
- * item `setTimeout(at)` then: "sting" → setActiveSting, "strap" →
- * setActiveStrap, "card" → setActiveCard (clear after `durationMs`),
- * "view" → setBroadcastView (back to "1" after `durationMs`), "replay" →
- * `obsBridge.replay(item)` (`obs-bridge.ts`).
+ * Pure, and free of anything of the web: the phone app reads the rules too.
  */
 
 import { formatDismissalType } from "~/lib/cricket";
 import type { LiveEvent } from "~/lib/firebase/types";
+import { oversWords } from "~/lib/overlay/strap-text";
 import type {
   ActiveEventSting,
   ActiveLowerThirdStrap,
-  BroadcastViewId,
   LiveMatchState,
-  PresentationCardType,
 } from "./types";
 
 export const AUTO_RULE_IDS = [
@@ -191,7 +183,7 @@ export function resolveAutoRules(
 
 interface Timed {
   rule: AutoRuleId;
-  /** Offset from now, ms. */
+  /** Offset from now, ms: its turn when nothing else is on air. */
   at: number;
   durationMs: number;
 }
@@ -199,8 +191,7 @@ interface Timed {
 export type AutoGraphic =
   | (Timed & { kind: "sting"; sting: ActiveEventSting })
   | (Timed & { kind: "strap"; strap: ActiveLowerThirdStrap })
-  | (Timed & { kind: "card"; card: PresentationCardType })
-  | (Timed & { kind: "view"; view: BroadcastViewId })
+  | (Timed & { kind: "card"; card: "toss" })
   | (Timed & { kind: "replay"; reason: "four" | "six" | "wicket" });
 
 /** Same delivery, crease and score: a snapshot seen again fires nothing. */
@@ -354,6 +345,12 @@ function stingFor(
   }
 }
 
+/** "2-14 off 3 overs". */
+const bowlingText = (
+  f: Pick<LiveEvent, "wickets" | "runs" | "balls">,
+  ballsPerOver: number,
+) => `${f.wickets ?? 0}-${f.runs ?? 0} off ${oversWords(f.balls, ballsPerOver)}`;
+
 function strapFor(
   e: LiveEvent,
   state: LiveMatchState,
@@ -361,6 +358,11 @@ function strapFor(
   ballsPerOver: number,
 ): { rule: AutoRuleId; strap: Omit<ActiveLowerThirdStrap, "durationMs"> } | null {
   switch (e.type) {
+    case "wicket":
+      // Without a title the look says who and how from the live row.
+      return state.last_wicket
+        ? { rule: "batter_out", strap: { id, type: "last_wicket", title: "" } }
+        : null;
     case "new_batter":
       return {
         rule: "new_batter",
@@ -369,11 +371,13 @@ function strapFor(
           type: "new_batter",
           badge: "New batter",
           title: e.name ?? "New batter",
-          subtitle: `In at ${state.total_runs ?? 0}/${state.total_wickets ?? 0}`,
+          subtitle:
+            state.total_balls || state.total_runs
+              ? `In at ${state.total_runs ?? 0}/${state.total_wickets ?? 0}`
+              : "Opens the batting",
         },
       };
-    case "new_bowler": {
-      const balls = e.balls ?? 0;
+    case "new_bowler":
       return {
         rule: "new_bowler",
         strap: {
@@ -381,16 +385,13 @@ function strapFor(
           type: "new_bowler",
           badge: "Bowling",
           title: e.name ?? "Bowler",
-          subtitle:
-            balls > 0
-              ? `${e.wickets ?? 0}-${e.runs ?? 0} off ${Math.floor(balls / ballsPerOver)}.${balls % ballsPerOver} overs`
-              : "Into the attack",
+          subtitle: e.balls ? bowlingText(e, ballsPerOver) : "Into the attack",
         },
       };
-    }
     case "over_end": {
       const runs = e.runs ?? 0;
       const wkts = e.wickets ?? 0;
+      const figures = e.bowling && bowlingText(e.bowling, ballsPerOver);
       return {
         rule: "over_end",
         strap: {
@@ -398,7 +399,7 @@ function strapFor(
           type: "over_end",
           badge: `End of over ${e.number ?? ""}`.trim(),
           title: `${runs} ${runs === 1 ? "run" : "runs"}${wkts ? `, ${wkts} ${wkts === 1 ? "wicket" : "wickets"}` : ""}`,
-          subtitle: e.name ? `Bowler ${e.name}` : undefined,
+          subtitle: [e.name, figures].filter(Boolean).join(" ") || undefined,
         },
       };
     }
@@ -425,11 +426,12 @@ const REPLAY_RULE: Partial<Record<LiveEvent["type"], AutoRuleId>> = {
 };
 
 /**
- * The graphics a new live row calls for under `rules`, in show order:
- * stings one after another, then straps, then a full card (innings break,
- * result, toss). Replays start at once (the replay buffer is saved while
- * the moment is still in it). Overs are counted in the match's
- * `ballsPerOver` (the live row does not carry it).
+ * The graphics a new live row calls for under `rules`, in show order: event
+ * cards one after another, then lower thirds, and the toss's card. Replays
+ * start at once (the replay buffer is saved while the moment is still in it).
+ * Overs are counted in the match's `ballsPerOver` (the live row does not
+ * carry it). The last ball of an innings has only its event cards: the break
+ * and the result come in their turn.
  */
 export function autoGraphics(
   prev: LiveMatchState | null,
@@ -443,27 +445,23 @@ export function autoGraphics(
   const events = next.events ?? [];
   const types = new Set(events.map((e) => e.type));
   const tag = `${next.innings_number ?? 0}-${next.last_ball_seq ?? 0}-${next.total_balls ?? 0}`;
+  const idOf = (type: string, i: number) => `auto-${type}-${tag}-${i}`;
   const out: AutoGraphic[] = [];
   let at = 0;
-
-  // A hat-trick says more than the three-wicket haul it may complete.
-  const skip = (e: LiveEvent) =>
-    (e.type === "bowler_milestone" && types.has("hat_trick")) ||
-    (e.type === "over_end" && (types.has("innings_end") || types.has("match_end")));
+  /** One after another: when it comes, and for how long. */
+  const timed = (rule: AutoRuleId): Timed => {
+    const durationMs = r[rule].seconds * 1000;
+    at += durationMs;
+    return { rule, at: at - durationMs, durationMs };
+  };
 
   for (const [i, e] of events.entries()) {
-    if (skip(e)) continue;
-    const s = stingFor(e, next, `auto-${e.type}-${tag}-${i}`);
+    // A hat-trick says more than the three-wicket haul it may complete.
+    if (e.type === "bowler_milestone" && types.has("hat_trick")) continue;
+    const s = stingFor(e, next, idOf(e.type, i));
     if (!s || !r[s.rule].on) continue;
-    const durationMs = r[s.rule].seconds * 1000;
-    out.push({
-      kind: "sting",
-      rule: s.rule,
-      at,
-      durationMs,
-      sting: { ...s.sting, durationMs },
-    });
-    at += durationMs;
+    const time = timed(s.rule);
+    out.push({ kind: "sting", ...time, sting: { ...s.sting, durationMs: time.durationMs } });
   }
 
   for (const e of events) {
@@ -478,51 +476,16 @@ export function autoGraphics(
     });
   }
 
+  if (types.has("innings_end") || types.has("match_end")) return out;
   for (const [i, e] of events.entries()) {
-    if (skip(e)) continue;
-    const s = strapFor(e, next, `auto-${e.type}-${tag}-${i}`, ballsPerOver);
+    const s = strapFor(e, next, idOf(e.type, i), ballsPerOver);
     if (!s || !r[s.rule].on) continue;
-    const durationMs = r[s.rule].seconds * 1000;
-    out.push({
-      kind: "strap",
-      rule: s.rule,
-      at,
-      durationMs,
-      strap: { ...s.strap, durationMs },
-    });
-    at += durationMs;
+    const time = timed(s.rule);
+    out.push({ kind: "strap", ...time, strap: { ...s.strap, durationMs: time.durationMs } });
   }
 
-  const ended =
-    types.has("match_end") ||
-    (prev.status !== "completed" && next.status === "completed");
-  if (ended && r.match_result.on) {
-    out.push({
-      kind: "card",
-      rule: "match_result",
-      at,
-      durationMs: r.match_result.seconds * 1000,
-      card: "result",
-    });
-  } else if (types.has("innings_end") && r.innings_break.on) {
-    out.push({
-      kind: "view",
-      rule: "innings_break",
-      at,
-      durationMs: r.innings_break.seconds * 1000,
-      view: "14",
-    });
-  }
-
-  const tossSet = !prev.toss_winner_team_id && !!next.toss_winner_team_id;
-  if (tossSet && r.toss.on) {
-    out.push({
-      kind: "card",
-      rule: "toss",
-      at,
-      durationMs: r.toss.seconds * 1000,
-      card: "toss",
-    });
+  if (!prev.toss_winner_team_id && next.toss_winner_team_id && r.toss.on) {
+    out.push({ kind: "card", ...timed("toss"), card: "toss" });
   }
   return out;
 }

@@ -90,6 +90,7 @@ export const VIEWS: ReadonlyArray<{
   { id: "42", label: "Win predictor card", size: "full" },
   { id: "20", label: "Points table", size: "full" },
   { id: "43", label: "Leaderboard", size: "full" },
+  { id: "47", label: "Most wickets", size: "full" },
   { id: "44", label: "Next match", size: "full" },
   { id: "29", label: "Player of the match", size: "full" },
   { id: "46", label: "Our sponsors", size: "full" },
@@ -192,6 +193,8 @@ export function viewAvailable(
       return winPredictorAvailable(state);
     case "43":
       return !!snapshots?.leaderboard?.rows.length;
+    case "47":
+      return !!snapshots?.mostWickets?.rows.length;
     case "44":
       return !!snapshots?.nextFixture;
     case "46":
@@ -295,6 +298,8 @@ export function viewGraphic(
       return put("pointsTable", { ...base, table: snapshots!.pointsTable! });
     case "43":
       return put("leaderboard", { ...base, board: snapshots!.leaderboard! });
+    case "47":
+      return put("leaderboard", { ...base, board: snapshots!.mostWickets! });
     case "44":
       return put("nextFixture", { ...base, fixture: snapshots!.nextFixture! });
     case "21":

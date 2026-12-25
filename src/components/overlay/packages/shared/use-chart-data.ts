@@ -9,7 +9,7 @@
 
 import { useMemo } from "react";
 import type { BallEvent, Innings, Match } from "~/lib/match-types";
-import { useInningsBallLog, useScorecardInnings } from "../../overlay-data";
+import { useChartInnings, useInningsBallLog, useScorecardInnings } from "../../overlay-data";
 import { inningsTeamName } from "./facts";
 import type { LiveMatchState } from "../../types";
 import { overTable, wagonWheelShots, type OverPoint, type Shot } from "./charts";
@@ -31,8 +31,7 @@ export function useInningsSeries(
   state: LiveMatchState,
   match: Match | null | undefined,
 ): InningsSeries[] | null {
-  const { innings } = useScorecardInnings(match);
-  const main = useMemo(() => innings.filter((i) => i.innings_number <= 2), [innings]);
+  const { innings: main } = useChartInnings(match);
   const log = useInningsBallLog(state, main, true);
   return useMemo(() => {
     if (!log) return null;

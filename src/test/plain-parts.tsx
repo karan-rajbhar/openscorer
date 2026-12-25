@@ -41,7 +41,7 @@ export const PLAIN_PARTS: LookParts = {
                 {figure.label} <b style={{ fontSize: 56 }}>{figure.value}</b> {figure.note}
               </p>
             )}
-            {sponsor && <PLAIN_PARTS.Sponsor sponsor={sponsor} width={260} height={90} />}
+            {sponsor && size !== "slim" && <PLAIN_PARTS.Sponsor sponsor={sponsor} width={260} height={90} />}
           </header>
           {children}
           {(foot || star) && (
@@ -63,7 +63,7 @@ export const PLAIN_PARTS: LookParts = {
     const row = { display: "grid", gridTemplateColumns: gridColumns(columns), columnGap: 16, alignItems: "center", padding: "3px 12px" };
     return (
       <div role="table" aria-label={label} style={{ fontSize: dense ? 28 : 34 }}>
-        <div role="row" style={{ ...row, fontSize: 24 }}>
+        <div role="row" style={{ ...row, fontSize: 24, ...(columns.every((c) => !c.label) && { display: "none" }) }}>
           {columns.map((c) => (
             <span key={c.id} role="columnheader" aria-label={c.says} style={{ textAlign: c.align }}>
               {c.label}
@@ -149,7 +149,7 @@ export const PLAIN_PARTS: LookParts = {
   Share: ({ part, left, right }) => (
     <div style={{ display: "flex", color: "#fff" }}>
       {[left, right].map((s, i) => (
-        <span key={i} style={{ flex: `${i ? 100 - part : part} 1 0`, minWidth: 320, opacity: i && left.side === right.side ? 0.7 : 1, background: lead(s.side), padding: 8, whiteSpace: "nowrap" }}>
+        <span key={i} style={{ flex: `${i ? 100 - part : part} 1 0`, minWidth: 320, opacity: i && left.side === right.side ? 0.85 : 1, background: lead(s.side), padding: 8, whiteSpace: "nowrap" }}>
           {s.label} {s.value}
         </span>
       ))}

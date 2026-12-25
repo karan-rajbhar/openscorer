@@ -5,14 +5,20 @@
 import { describe, expect, it } from "vitest";
 import { DEMO_MATCH_DETAILS } from "~/app/overlay/[matchId]/demo-data";
 import { drawElement } from "~/test/draw-element";
+import { withPlainLook } from "~/test/plain-look";
+import { plainLook } from "~/test/plain-parts";
+import type { ActiveEventSting, LiveMatchState } from "../types";
 import type { GalleryOptions } from "./gallery";
 import { galleryMatch } from "./gallery-data";
-import { PACKAGE_MANIFEST } from "./manifest";
+import { PIECES } from "./pieces";
+import { OVERLAY_PACKAGES } from "./registry";
+import { avatarOf } from "./shared/derive";
 import type { OverlayElementId } from "./types";
 
 const RIV = /Riverside Rangers|\bRIV\b/i;
 const HAW = /Harbour Hawks|\bHAW\b/i;
 const WON = /won by 18 runs/i;
+const HOW_OUT = /\bb(owled)?\b\.? .*Moss/i;
 
 /** A look may shorten a first name, and write a score or a team its way. */
 const SAID: Array<[OverlayElementId, Partial<GalleryOptions>, RegExp[]]> = [
@@ -30,6 +36,7 @@ const SAID: Array<[OverlayElementId, Partial<GalleryOptions>, RegExp[]]> = [
   ["partnership", { variant: "card" }, [/Iyer/i, /Carter/i, /\b4\b/]],
   ["partnership", { variant: "split" }, [/Iyer/i, /Carter/i]],
   ["chase", {}, [/19/, /\b8\b/, /157/]],
+  ["thisOver", { variant: "strap" }, [/end of over 18/i]],
   ["thisOver", { variant: "card" }, [/Khan/i]],
   ["sting", { kind: "four" }, [/four/i, /Iyer/i, /34/]],
   ["sting", { kind: "wicket" }, [/wicket|out/i, /Fernandes/i, /31/]],
@@ -55,8 +62,11 @@ const SAID: Array<[OverlayElementId, Partial<GalleryOptions>, RegExp[]]> = [
   ["winPredictor", {}, [/estimate/i, RIV, HAW]],
   ["winPredictor", { variant: "strap" }, [/estimate/i, RIV, HAW]],
   ["projectedScore", {}, [/estimate/i, /101/]],
+  ["projectedScore", { variant: "strap" }, [/estimate/i]],
+  ["comparison", {}, [RIV, HAW, /138/, /147/, /9 ahead/]],
   ["breakStrap", { kind: "drinks" }, [/drinks/i]],
   ["breakStrap", { kind: "rain_delay", variant: "card" }, [/rain/i]],
+  ["breakStrap", { kind: "innings_break", state: "break" }, [/innings break/i, /157/]],
   ["message", { variant: "double" }, [/Play resumes at 3\.40pm/i, /Lunch is being taken/i]],
   ["message", { variant: "single" }, [/Play resumes at 3\.40pm/i]],
   ["message", { variant: "baseline" }, [/Play resumes at 3\.40pm/i]],
@@ -69,37 +79,97 @@ const SAID: Array<[OverlayElementId, Partial<GalleryOptions>, RegExp[]]> = [
   ["wagonWheel", {}, [/Iyer/i]],
 ];
 
-describe.each(PACKAGE_MANIFEST.map((p) => p.id))("on %s", (look) => {
-  it.each(SAID)("%s %o says what it is about", (id, options, what) => {
+const PLAIN = plainLook(PIECES);
+
+describe.each([...Object.values(OVERLAY_PACKAGES), PLAIN])("on $id", ({ id: look, elements }) => {
+  if (look === PLAIN.id) withPlainLook(PLAIN);
+
+  // The plain look has the shared pieces only, not what each look draws by hand.
+  it.each(SAID.filter(([id]) => id in elements))("%s %o says what it is about", (id, options, what) => {
     const { words, html } = drawElement(look, id, options);
     for (const it of what) expect(words).toMatch(it);
     // Nobody can press anything on a stream.
     expect(html).not.toContain("<button");
   });
 
-  it("the bar before the match says who plays, and no score or toss there is not", () => {
-    const pre = galleryMatch("pre", "normal").state;
-    const { words } = drawElement(look, "scoreBug", { state: "pre" }, { state: { ...pre, toss_winner_team_id: null, toss_decision: null } });
-    expect(words).toMatch(RIV);
-    expect(words).toMatch(HAW);
-    expect(words).not.toMatch(/\b0 ?\/ ?0\b|toss/i);
+  describe.runIf("scoreBug" in elements)("the bar", () => {
+    it("before the match says who plays, and no score or toss there is not", () => {
+      const pre = galleryMatch("pre", "normal").state;
+      const { words } = drawElement(look, "scoreBug", { state: "pre" }, { state: { ...pre, toss_winner_team_id: null, toss_decision: null } });
+      expect(words).toMatch(RIV);
+      expect(words).toMatch(HAW);
+      expect(words).not.toMatch(/\b0 ?\/ ?0\b|toss/i);
+    });
+
+    it("after the match says who won, both scores and nothing left to need", () => {
+      const { words } = drawElement(look, "scoreBug", { state: "result" });
+      expect(words).toMatch(HAW);
+      expect(words).toMatch(WON);
+      expect(words).toMatch(/138/);
+      expect(words).toMatch(/156/);
+      expect(words).not.toMatch(/\bneed/i);
+    });
+
+    it("has the overs of a chase that rain cut short", () => {
+      const cut = { dls_overs: 12, target_runs: 98, runs_needed: 38, balls_remaining: 32, total_runs: 60, total_balls: 40 };
+      const state = { ...galleryMatch("live", "normal").state, ...cut };
+      expect(drawElement(look, "scoreBug", {}, { state }).words).toMatch(/\b12\b/);
+    });
+
+    it.each(["bottom", "top"] as const)("at the %s says a free hit and the powerplay, for as long as they are on", (layout) => {
+      const { state } = galleryMatch("first", "normal");
+      const words = (more: Partial<LiveMatchState>) => drawElement(look, "scoreBug", { state: "first", layout }, { state: { ...state, ...more } }).words;
+      const on = words({ free_hit: true, powerplay: { end_over: 20 } });
+      expect(on).toMatch(/free hit/i);
+      expect(on).toMatch(/power ?play|\bPP?\b/i);
+      const off = words({ free_hit: false, powerplay: null });
+      expect(off).not.toMatch(/free hit/i);
+      expect(off).not.toMatch(/power ?play|\bPP?\b/i);
+    });
+
+    it.each(["bottom", "top", "compact"] as const)("at the %s says that it is a super over", (layout) => {
+      const { state } = galleryMatch("first", "normal");
+      const over = { ...state, innings_number: 3, dls_overs: null, overs_per_innings: 1, total_runs: 7, total_wickets: 1, total_balls: 3, this_over_balls: "1 6 W" };
+      const { words } = drawElement(look, "scoreBug", { state: "first", layout }, { state: over });
+      expect(words).toMatch(/super over/i);
+      expect(words).toMatch(/\b7\D{1,3}1\b/);
+    });
   });
 
-  it("the bar after the match says who won, both scores and nothing left to need", () => {
-    const { words } = drawElement(look, "scoreBug", { state: "result" });
-    expect(words).toMatch(HAW);
-    expect(words).toMatch(WON);
-    expect(words).toMatch(/138/);
-    expect(words).toMatch(/156/);
-    expect(words).not.toMatch(/\bneed/i);
+  describe.runIf("sting" in elements)("an event card", () => {
+    it("shows somebody who has a photo", () => {
+      const { state, match } = galleryMatch("live", "photos");
+      const out = match.team1!.team_players!.find((p) => p.user?.full_name === "Leo Fernandes")!.user!.avatar_url!;
+      expect(drawElement(look, "sting", { data: "photos", kind: "wicket" }).html).toContain(out);
+      expect(drawElement(look, "sting", { data: "photos", kind: "fifty" }).html).toContain(avatarOf(match, state.striker_id)!);
+    });
+
+    it("says how somebody was out", () => {
+      expect(drawElement(look, "sting", { kind: "wicket" }).words).toMatch(HOW_OUT);
+    });
+
+    it("of an innings' last ball is about that ball, though the score is already the next side's", () => {
+      const { state, match } = galleryMatch("break", "normal");
+      const hitter = [...match.team1!.team_players!, ...match.team2!.team_players!].find((p) => p.user?.full_name === "Noah Pereira")!;
+      const about = { player_id: hitter.user_id, name: "Noah Pereira", runs: 17, balls: 9, fours: 1, sixes: 2, wickets: null };
+      const sting: ActiveEventSting = { id: "last", type: "six", title: "Six", durationMs: 4_200, about };
+      const { words } = drawElement(look, "sting", { kind: "six" }, { state, sting });
+      expect(words).toMatch(/Pereira/i);
+      expect(words).toMatch(/\b17\b/);
+      expect(words).not.toMatch(/Iyer/i);
+    });
   });
 
-  it("a chase that rain cut short has its own overs and target", () => {
-    const cut = { dls_overs: 12, target_runs: 98, runs_needed: 38, balls_remaining: 32, total_runs: 60, total_balls: 40 };
-    const state = { ...galleryMatch("live", "normal").state, ...cut };
-    expect(drawElement(look, "scoreBug", {}, { state }).words).toMatch(/\b12\b/);
-    const between = { ...galleryMatch("break", "normal").state, dls_overs: 12, target_runs: 98, runs_needed: 98 };
-    expect(drawElement(look, "inningsBreak", {}, { state: between }).words).toMatch(/98/);
+  it("a lower third shows somebody who has a photo, and says how they were out", () => {
+    const { state, match } = galleryMatch("live", "photos");
+    expect(drawElement(look, "batterLowerThird", { data: "photos" }).html).toContain(avatarOf(match, state.striker_id)!);
+    expect(drawElement(look, "newBowler", { data: "photos" }).html).toContain(avatarOf(match, state.bowler_id)!);
+    expect(drawElement(look, "batterLowerThird", { variant: "last_out" }).words).toMatch(HOW_OUT);
+  });
+
+  it("the break before a chase that rain cut short has its target", () => {
+    const state = { ...galleryMatch("break", "normal").state, dls_overs: 12, target_runs: 98, runs_needed: 98 };
+    expect(drawElement(look, "inningsBreak", {}, { state }).words).toMatch(/98/);
   });
 
   it("the break before a super over's chase is about the super over", () => {

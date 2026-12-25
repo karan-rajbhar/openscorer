@@ -31,13 +31,20 @@ type OptionalLiveFields =
 
 /**
  * The live scoreboard as overlays read it (`live_state/{matchId}`): the
- * server's {@link LiveMatchStateRow}, for a known match.
+ * server's {@link LiveMatchStateRow}, for a known match, and when it was
+ * written (ISO): what a stream shows by itself follows from these times.
  */
 export type LiveMatchState = Omit<
   LiveMatchStateRow,
   "match_id" | OptionalLiveFields
 > &
-  Partial<Pick<LiveMatchStateRow, OptionalLiveFields>> & { match_id: string };
+  Partial<Pick<LiveMatchStateRow, OptionalLiveFields>> & {
+    match_id: string;
+    /** The last change of any kind. */
+    updated_at?: string | null;
+    /** The last ball, undo or correction; a new batter or bowler keeps it. */
+    last_change_at?: string | null;
+  };
 
 /** Where the score bar sits: along the foot, along the head, or a card in the corner. */
 export type LayoutMode = "bottom" | "top" | "compact";
@@ -153,7 +160,8 @@ export type BroadcastViewId =
   | "43" // Leaderboard
   | "44" // Next fixture
   | "45" // Fall of wickets
-  | "46"; // Our sponsors
+  | "46" // Our sponsors
+  | "47"; // Most wickets
 
 export interface ProducerCommand {
   /**
@@ -224,7 +232,7 @@ export interface ProducerCommand {
   timestamp: number;
 }
 
-// ---- snapshots the control room sends (no overlay reads) -----------------
+// ---- the tournament's data: read by the overlay, or sent by a control room ----
 
 /** A points table: the producer's tournament view. */
 export interface PointsTableSnapshot {
@@ -287,10 +295,12 @@ export interface SeriesFigures {
   best?: string | null;
 }
 
-/** Everything the control room may hand the overlay for its cards. */
+/** Everything of the tournament that a stream may show. */
 export interface OverlaySnapshots {
   pointsTable?: PointsTableSnapshot | null;
+  /** Most runs, or the list the control room sent in its place. */
   leaderboard?: LeaderboardSnapshot | null;
+  mostWickets?: LeaderboardSnapshot | null;
   nextFixture?: FixtureSnapshot | null;
   /** Tournament figures by player id. */
   series?: Record<string, SeriesFigures> | null;

@@ -293,7 +293,10 @@ describe("OverlayClient", () => {
     const fetchMock = vi.fn<(url: string) => Promise<Response>>(async () =>
       Response.json({ live: null, match: DEMO_RESULT_MATCH, serverNow: NOW }),
     );
-    vi.stubGlobal("fetch", fetchMock);
+    // The tournament's tables are another matter (`use-tables.test.tsx`).
+    vi.stubGlobal("fetch", async (url: string) =>
+      url.endsWith("/tables") ? Response.json({ snapshots: {} }) : fetchMock(url),
+    );
     try {
       renderOverlay();
       // The producer has the player of the match on air.
@@ -352,12 +355,12 @@ describe("OverlayClient", () => {
       }),
     );
     wait(0);
-    expect(element("message")).toBeInTheDocument();
     expect(element("sting")).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "Escape" });
     wait(0);
-    expect(element("message")).toBeNull();
     expect(element("sting")).toBeNull();
+    // Nor does the line come up that was waiting under it.
+    expect(element("message")).toBeNull();
     expect(element("scoreBug")).toBeInTheDocument();
 
     const guides = () => screen.queryByRole("img", { name: /Safe-zone/ });

@@ -105,6 +105,7 @@ describe("a match report", () => {
     expect(ownWords({ ...sides, title: "Harbour Kites v Mill Owls" })).toBe("");
     expect(ownWords({ ...sides, title: "Final: Harbour Kites v The Old Mill" })).toBe("Final");
     expect(ownWords({ ...sides, title: "Sunday tennis ball" })).toBe("Sunday tennis ball");
+    expect(ownWords({ ...sides, title: "Kites and Owls, match 3 (night)" })).toBe("Kites and Owls, match 3 (night)");
   });
 
   it("is one page that says so when no ball was bowled", async () => {

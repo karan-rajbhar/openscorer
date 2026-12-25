@@ -20,6 +20,7 @@ import type { Filter } from "./filters";
 import {
   creaseEvents,
   deliveryEvents,
+  isBowlerWicket,
   type DeliveryContext,
 } from "./live-events";
 import {
@@ -353,7 +354,9 @@ function lastWicketOf(
     runs: card?.runs_scored ?? 0,
     balls: card?.balls_faced ?? 0,
     dismissal_type: last.dismissal_type ?? null,
-    bowler_name: parts.nameOf(last.bowler_id),
+    bowler_name: isBowlerWicket({ is_wicket: true, dismissal_type: last.dismissal_type ?? null })
+      ? parts.nameOf(last.bowler_id)
+      : null,
     wicket_number: last.wicket_number,
     score: last.runs_at_fall,
     overs: last.overs_at_fall,

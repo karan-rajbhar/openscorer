@@ -1,8 +1,10 @@
 "use client";
 
 /**
- * Data the overlay's cards read when the producer shows them, never per
- * ball: the overlay itself stays on the single `live_state` listener.
+ * Data the overlay's cards read when they are shown, never per ball: the
+ * overlay itself stays on the single `live_state` listener. What a card needs
+ * that comes by itself is read a little before (`soon`), so that it does not
+ * come in empty.
  *
  * - {@link useDocWhenShown}: one read of a document when a card appears;
  *   showing it again reuses that read unless the score moved since.
@@ -13,8 +15,8 @@
  *   innings and no overs), never per ball.
  * - {@link useStageMatch}: the page's match with every innings' scorecard
  *   from `live_scorecard/{matchId}`, followed (1 read, then 1 per change)
- *   only while a graphic showing scorecards is on air; the cards read
- *   their innings from it ({@link useScorecardInnings}).
+ *   only while a graphic showing scorecards is on air or comes next; the
+ *   cards read their innings from it ({@link useScorecardInnings}).
  * - {@link usePlayerProfile}: career figures and photo (2 reads per player
  *   per innings, cached).
  * - {@link useInningsBallLog}: the ball log for charts and the wagon wheel
@@ -238,6 +240,9 @@ const SCORECARD_CARDS = new Set<string>([
   "partnership",
 ]);
 
+/** Charts that come by themselves (`show/turns.ts`), drawn from every ball. */
+const CHART_VIEWS = new Set<string>(["21", "22"]);
+
 /** Whether what is on air shows innings figures. */
 export function showsScorecard(
   view: string | null | undefined,
@@ -270,7 +275,8 @@ export function useDelayed<T>(value: T, delayMs: number): T {
 
 /**
  * The page's match with the live scorecard applied while a scorecard
- * graphic is on air (the overlay and the control room's preview alike).
+ * graphic is on air (the overlay and the control room's preview alike), or
+ * comes next by itself (`soon`, from `useOverlayLayers`).
  * With `delayMs` (`?delay=`) each change of the scorecard is held that
  * long, like the score; the first one read shows at once, so it must be the
  * server's and not the one of the last graphic.
@@ -278,18 +284,31 @@ export function useDelayed<T>(value: T, delayMs: number): T {
 export function useStageMatch(
   matchId: string,
   match: Match | null,
-  onAir: { view: string | null | undefined; card: string | null | undefined },
+  { view, card, soon }: {
+    view?: string | null;
+    card?: string | null;
+    soon?: { view: string | null; card: string } | null;
+  },
   delayMs = 0,
 ): Match | null {
   const scorecard = useLiveScorecard(matchId, {
-    enabled: isLiveMatchId(matchId) && showsScorecard(onAir.view, onAir.card),
+    enabled:
+      isLiveMatchId(matchId) &&
+      (showsScorecard(view, card) || showsScorecard(soon?.view, soon?.card)),
     stored: false,
   });
   const doc = useDelayed(scorecard.doc, delayMs);
-  return useMemo(
+  const shown = useMemo(
     () => (match ? applyLiveScorecard(match, doc) : null),
     [match, doc],
   );
+  const { innings } = useChartInnings(shown);
+  useInningsBallLog(
+    { match_id: matchId },
+    innings,
+    !!doc && !!soon?.view && CHART_VIEWS.has(soon.view),
+  );
+  return shown;
 }
 
 /** Every innings of the match (as `useStageMatch` keeps it), in order. */
@@ -304,6 +323,19 @@ export function useScorecardInnings(
     [match],
   );
   return { innings };
+}
+
+/** The two innings a chart compares. */
+export function useChartInnings(
+  match: Match | null | undefined,
+): { innings: Innings[] } {
+  const { innings } = useScorecardInnings(match);
+  return {
+    innings: useMemo(
+      () => innings.filter((i) => i.innings_number <= 2),
+      [innings],
+    ),
+  };
 }
 
 export interface PlayerProfile {
@@ -375,7 +407,7 @@ const inningsFreshness = (i: Innings) =>
  * has moved since the last read. Null while loading.
  */
 export function useInningsBallLog(
-  state: LiveMatchState,
+  state: Pick<LiveMatchState, "match_id">,
   innings: Innings[],
   active: boolean,
 ): Map<string, BallEvent[]> | null {
