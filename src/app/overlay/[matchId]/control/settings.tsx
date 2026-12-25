@@ -235,6 +235,8 @@ export function Sound({ scene, send }: { scene: OverlayScene; send: Send }) {
   const [moved, setMoved] = useState<number | null>(null);
   const volume = moved ?? Math.round(scene.volume * 100);
   const set = (e: React.SyntheticEvent<HTMLInputElement>) => {
+    // Only passed with the Tab key, or a shortcut was pressed there.
+    if (moved === null) return;
     const to = Number(e.currentTarget.value);
     void send({ type: "TOGGLE_AUDIO", audioVolume: to / 100 }, `Volume ${to}%`).then((got) => got && setMoved(null));
   };

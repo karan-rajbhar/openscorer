@@ -562,6 +562,14 @@ describe("ControlClient", () => {
     expect(sentPayload()).toMatchObject({ stingType: "six" });
     fireEvent.keyDown(box, { key: "Escape" });
     expect(sentPayload()).toMatchObject({ type: "PANIC_CLEAR" });
+    // Nor does the volume, which is sent only when it was moved.
+    const volume = screen.getByLabelText("Volume");
+    fireEvent.keyDown(volume, { key: "4" });
+    fireEvent.keyUp(volume, { key: "4" });
+    expect(sentPayload()).toMatchObject({ stingType: "four" });
+    fireEvent.change(volume, { target: { value: "40" } });
+    fireEvent.keyUp(volume, { key: "ArrowLeft" });
+    expect(sentPayload()).toMatchObject({ audioVolume: 0.4 });
   });
 
   it("does with a shortcut what a click on its key does", () => {
