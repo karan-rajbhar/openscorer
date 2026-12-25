@@ -30,7 +30,7 @@ const PLACE = 236;
 const LETTERS = 400;
 
 const first = (forms: Forms) => (typeof forms === "string" ? forms : forms[0]);
-const isNeed = (forms: Forms | null | undefined) => !!forms && /\bneeds?\b/i.test(first(forms) ?? "");
+export const isNeed = (forms: Forms | null | undefined) => !!forms && /\bneeds?\b/i.test(first(forms) ?? "");
 
 /** The numbers of a sentence larger than its words. */
 export const numbered = (text: string) => text.split(/(\d[\d.-]*)/).map((part, i) => (i % 2 ? <b key={i}>{part}</b> : part));

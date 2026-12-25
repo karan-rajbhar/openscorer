@@ -5,6 +5,7 @@ import type { ChartInk, LookParts } from "../../parts";
 import { Crest, Facts, Portrait, Sponsor } from "./bits";
 import { Card } from "./card";
 import { Names, Table } from "./table";
+import { Balls, Line, Note, Share, Third } from "./third";
 
 const chart: ChartInk = {
   side1: "var(--air-side1-line)",
@@ -22,4 +23,4 @@ const chart: ChartInk = {
   large: 38,
 };
 
-export const PARTS: LookParts = { ...PLAIN_PARTS, Card, Table, Names, Facts, Crest, Portrait, Sponsor, chart };
+export const PARTS: LookParts = { ...PLAIN_PARTS, Card, Table, Names, Facts, Crest, Portrait, Sponsor, Third, Balls, Share, Note, Line, chart };
