@@ -4,7 +4,7 @@ const MAIL = `[${SUPPORT_EMAIL}](mailto:${SUPPORT_EMAIL})`;
 
 export const TERMS: LegalText = {
   title: "Terms",
-  lead: "The rules for OpenScorer and its phone app Scorer. You accept them when you sign in.",
+  lead: "The rules for OpenScorer, the website and the phone app. You accept them when you sign in.",
   sections: [
     {
       title: "The short version",
@@ -35,7 +35,7 @@ export const TERMS: LegalText = {
       title: "Whose is what you put in?",
       body: [
         "It stays yours: your photos, your words, your team's picture. Put in only what is yours, or what you were allowed to use.",
-        "You let us keep it and show it to everybody, free of charge: on our pages, in scorecards, in files people save and on streams. You also let others share it. We use it to run OpenScorer and Scorer, and for nothing else.",
+        "You let us keep it and show it to everybody, free of charge: on our pages, in scorecards, in files people save and on streams. You also let others share it. We use it to run OpenScorer, and for nothing else.",
         "That ends when you delete it. Matches stay when others played in them too. The [Privacy policy](/privacy) says what happens to your name then.",
       ],
     },
@@ -91,14 +91,14 @@ export const TERMS: LegalText = {
       title: "Can you count on it?",
       body: [
         "People type in the scores, and people make mistakes. We do not promise that a score is right. Whoever scores a match can correct it.",
-        "We do not promise that OpenScorer or Scorer always works either. If a match matters a lot, keep a paper scorebook as well.",
+        "We do not promise that OpenScorer always works either. If a match matters a lot, keep a paper scorebook as well.",
         "OpenScorer is free. As far as the law allows, we do not pay for damage that comes from a wrong score, from something that got lost or from a time when it did not work.",
       ],
     },
     {
       title: "Can this change, or end?",
       body: [
-        "OpenScorer, Scorer and these terms can change. The day at the top says when the terms last did. When something important changes, we ask you to accept them again.",
+        "OpenScorer and these terms can change. The day at the top says when the terms last did. When something important changes, we ask you to accept them again.",
         "You can stop at any time. We can block accounts that break these terms. If we ever have to end OpenScorer, we say so here first.",
       ],
     },
@@ -111,7 +111,7 @@ export const TERMS: LegalText = {
     {
       title: "How do you reach us?",
       body: [
-        `Write to ${MAIL}. ${OFFICER}, an independent developer in India, runs OpenScorer and Scorer.`,
+        `Write to ${MAIL}. ${OFFICER}, an independent developer in India, runs OpenScorer.`,
       ],
     },
   ],

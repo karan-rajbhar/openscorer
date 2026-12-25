@@ -36,7 +36,7 @@ const leave = () => (router.canGoBack() ? router.back() : router.replace("/"));
 export function Mark({ size = 72 }: { size?: number }) {
   const colors = useColors();
   return (
-    <Svg width={size} height={size} viewBox="0 0 32 32" accessibilityLabel="Scorer">
+    <Svg width={size} height={size} viewBox="0 0 32 32" accessibilityLabel="OpenScorer">
       <Rect width={32} height={32} rx={9} fill={colors.brand} />
       <G fill={colors.card}>
         <Rect x={8} y={10.5} width={4} height={15.5} rx={2} />

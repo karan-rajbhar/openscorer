@@ -1,6 +1,6 @@
 # The phone apps
 
-One Expo (React Native) project in `mobile/`, for Android and iOS. On a phone it is called **Scorer**; the site, and the accounts both use, are OpenScorer. App id `in.openscorer.app`, link scheme `openscorer://`.
+One Expo (React Native) project in `mobile/`, for Android and iOS. On a phone it is called OpenScorer, like the site (until 26 December 2026: Scorer; the file on the Releases page is still `Scorer.apk`, as installed apps look for the next one under that name). App id `in.openscorer.app`, link scheme `openscorer://`.
 
 ## Why it is built this way
 

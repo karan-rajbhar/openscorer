@@ -17,7 +17,7 @@ export const CONTACT: LegalText = {
     {
       title: "Who looks after complaints?",
       body: [
-        `${OFFICER}, who makes and runs OpenScorer and Scorer. India's rules for websites and apps call this the Grievance Officer.`,
+        `${OFFICER}, who makes and runs OpenScorer. India's rules for websites and apps call this the Grievance Officer.`,
         `Write to ${MAIL}.`,
       ],
     },

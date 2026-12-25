@@ -5,7 +5,7 @@ const MAIL = `[${SUPPORT_EMAIL}](mailto:${SUPPORT_EMAIL})`;
 /** Every sentence is about something the code does. `keeps-true.test.ts` watches what would make one of them wrong. */
 export const PRIVACY: LegalText = {
   title: "Privacy policy",
-  lead: "What OpenScorer and its phone app Scorer know about you, who can see it, and what you can do about it.",
+  lead: "What OpenScorer, the website and the phone app, knows about you, who can see it, and what you can do about it.",
   sections: [
     {
       title: "The short version",
@@ -21,7 +21,7 @@ export const PRIVACY: LegalText = {
     {
       title: "Who are we?",
       body: [
-        `OpenScorer is the website openscorer.in. Scorer is its app for phones. Both show the same matches. ${OFFICER}, an independent developer in India, makes and runs them.`,
+        `OpenScorer is the website openscorer.in and an app for phones. Both show the same matches. ${OFFICER}, an independent developer in India, makes and runs them.`,
         `Questions, wishes and complaints about your data go to ${MAIL}. ${OFFICER} answers them and is the Grievance Officer: see [Contact and complaints](/contact).`,
       ],
     },
@@ -214,7 +214,7 @@ export const PRIVACY: LegalText = {
     {
       title: "What if this text changes?",
       body: [
-        "The day at the top says when it last changed. When something important changes, we ask you to accept it the next time you open OpenScorer or Scorer.",
+        "The day at the top says when it last changed. When something important changes, we ask you to accept it the next time you open OpenScorer.",
         "What you may and may not do here is in the [Terms](/terms).",
       ],
     },

@@ -46,7 +46,7 @@ describe("deleting an account on the site", () => {
     // Twice in the page: one for phones, one for wider screens.
     expect(screen.getAllByRole("heading", { level: 1, name: "Delete your account" })).toHaveLength(2);
     // Named as in the store, and as the site is.
-    expect(screen.getByText(/the Scorer app and for openscorer\.in/)).toBeInTheDocument();
+    expect(screen.getByText(/the OpenScorer app and for openscorer\.in/)).toBeInTheDocument();
     for (const title of ["What goes", "What stays", "How to delete it"]) expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
     expect(screen.getByText(/up to 14 days/)).toBeInTheDocument();
     expect(screen.getByText(/"Former player", without a photo or a page/)).toBeInTheDocument();

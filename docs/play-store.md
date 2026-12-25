@@ -1,4 +1,4 @@
-# Scorer on Google Play
+# OpenScorer on Google Play
 
 What the owner does by hand, in this order, with the answers ready to copy. Google's rules were read at the source on 24 December 2026 and change now and then: where a form says something else than this page, the form is right.
 
@@ -24,7 +24,7 @@ On GitHub: Actions, "Android app", Run workflow, branch `main`, tick "For Google
 
 ## 2. The app in the Play Console
 
-Create app: name `Scorer: Cricket Scoring`, default language English (India), App, Free. The two declarations below it (the programme's policies, the export laws of the United States) are yours to accept.
+Create app: name `OpenScorer – Cricket Scorer`, default language English (India), App, Free. The two declarations below it (the programme's policies, the export laws of the United States) are yours to accept.
 
 ## 3. The key: before the first release
 
@@ -68,13 +68,13 @@ This can be changed until something is released to an open test or to everybody,
 
 ## 5. The page in the store
 
-- **App name**: `Scorer: Cricket Scoring`
+- **App name**: `OpenScorer – Cricket Scorer`
 - **Short description**: `Score cricket ball by ball. Live scorecards, tournaments and player auctions.`
 - **Category**: Sports. **Email**: support@openscorer.in. **Website**: `https://openscorer.in`
 - **Full description**:
 
 ```
-Scorer is a free scoring app for the cricket you play: a Sunday match, a club season, a tournament with an auction before it.
+OpenScorer is a free scoring app for the cricket you play: a Sunday match, a club season, a tournament with an auction before it.
 
 SCORE BALL BY BALL
 - One tap a ball: runs, extras, wickets, who caught it
@@ -101,7 +101,7 @@ YOURS
 Questions or a mistake to report: support@openscorer.in
 ```
 
-- **Pictures**, all ready: the icon is `public/icon-512.png` (512 × 512); the wide one ("feature graphic") `docs/store/wide-1024x500.jpg`; six of the app on a phone, `docs/store/1-score.jpg` to `6-auction.jpg`, in that order. They show made-up teams and players. For newer ones: 1080 × 2160 at most, as none may be more than twice as long as it is wide, and never a real person's name or photo without asking them.
+- **Pictures**, all ready: the icon is `docs/store/icon-512.png` (512 × 512, a full square: Google rounds it itself and makes see-through corners black, as those of `public/icon-512.png` are); the wide one ("feature graphic") `docs/store/wide-1024x500.jpg`; six of the app on a phone, `docs/store/1-score.jpg` to `6-auction.jpg`, in that order (sent all at once they arrive mixed: attach them from the asset library, ticked in order). They show made-up teams and players. For newer ones: 9:16, as Google asks (these are 1215 × 2160), and never a real person's name or photo without asking them.
 
 ## 6. Twelve testers for fourteen days
 
@@ -118,5 +118,5 @@ Who has the app from our Releases page keeps everything when they become testers
 
 - The page for Google sign-in (Google Auth Platform, Branding, in the Cloud console) wants the addresses of the policy and the terms too.
 - The app from the Releases page still offers the next file there: `src/app/api/app/version/route.ts` names the store's page then, and everybody ends up in the store.
-- "Tell somebody about Scorer" (`mobile/src/app/(tabs)/more.tsx`) sends the site's address: the store's goes in then.
+- "Tell somebody about OpenScorer" (`mobile/src/app/(tabs)/more.tsx`) sends the site's address: the store's goes in then.
 - Anything new that is collected or sent to somebody (push notifications, App Check, statistics) belongs into the privacy policy (`src/lib/legal`) and the data form **before** it is switched on.

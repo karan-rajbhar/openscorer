@@ -12,11 +12,11 @@ import { createServerClient } from "~/lib/firebase/server";
 export const metadata: Metadata = {
   title: DELETE_ACCOUNT.title,
   description:
-    "How to delete your account for the Scorer app and openscorer.in, what goes and what stays.",
+    "How to delete your account for the OpenScorer app and openscorer.in, what goes and what stays.",
 };
 
 const HOW = [
-  `Sign in with the Google account you use: on this page, or in the Scorer app under More, Settings, "${DELETE_ACCOUNT.title}".`,
+  `Sign in with the Google account you use: on this page, or in the OpenScorer app under More, Settings, "${DELETE_ACCOUNT.title}".`,
   `Type "${DELETE_WORD}" and tap "${DELETE_ACCOUNT.button}". It is done at once.`,
 ];
 

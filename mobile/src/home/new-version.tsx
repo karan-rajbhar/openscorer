@@ -21,7 +21,7 @@ export function NewVersion() {
   };
   return (
     <Card style={{ padding: 16, gap: 10 }}>
-      <T v="heading" accessibilityRole="header">A new version of Scorer</T>
+      <T v="heading" accessibilityRole="header">A new version of OpenScorer</T>
       <T c="muted">{newerSaid(newest, OWN_VERSION)}</T>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
         <Button testID="get-new-version" icon={Download} label="Get it" onPress={() => getApp(newest)} />

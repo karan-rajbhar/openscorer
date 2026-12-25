@@ -2,7 +2,7 @@
  * Google Play offers an app only to devices that have all it seems to need:
  * from the permission for the camera it takes that there must be one, from
  * the look at the connection that there is Wi-Fi, from the upright pages that
- * the screen stands. Scorer does without each of them.
+ * the screen stands. OpenScorer does without each of them.
  */
 const { withAndroidManifest } = require("expo/config-plugins");
 

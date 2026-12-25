@@ -80,7 +80,7 @@ export default function Home() {
       <View style={[COLUMN, { flexDirection: "row", alignItems: "center", gap: 12 }]}>
         <View style={{ flex: 1 }}>
           <T v="small" c="muted">{greeting(now.getHours())}</T>
-          <T v="title" numberOfLines={1} maxFontSizeMultiplier={1.15} accessibilityRole="header">{user?.user_metadata.full_name?.split(" ")[0] ?? "Scorer"}</T>
+          <T v="title" numberOfLines={1} maxFontSizeMultiplier={1.15} accessibilityRole="header">{user?.user_metadata.full_name?.split(" ")[0] ?? "OpenScorer"}</T>
         </View>
         <IconButton icon={Search} label="Search" look="outline" onPress={() => go("/search")} />
       </View>

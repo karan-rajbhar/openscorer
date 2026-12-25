@@ -62,7 +62,7 @@ export function useLockScreenSwitch(): { on: boolean; toggle: () => void } {
     void askToShow().then((allowed) => {
       useStore.setState({ wanted: true, allowed });
       if (!allowed) {
-        toast.error("Notifications are off for Scorer", {
+        toast.error("Notifications are off for OpenScorer", {
           action: { label: "Settings", onClick: () => void Linking.openSettings() },
         });
       }

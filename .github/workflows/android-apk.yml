@@ -176,7 +176,7 @@ jobs:
           VERSION: v1.0.${{ github.run_number }}
         run: |
           gh release create "$VERSION" Scorer.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Scorer for Android $VERSION" --generate-notes --latest \
+            --title "OpenScorer for Android $VERSION" --generate-notes --latest \
             --notes "Download **Scorer.apk** below on an Android phone and open it to install."
 
   # The same for the store's file. It is uploaded to Google by hand.

@@ -12,7 +12,7 @@ export async function tellNotSaved(): Promise<void> {
   });
   await Notifications.scheduleNotificationAsync({
     identifier: ID,
-    content: { title: "Some balls were not saved", body: "Open the match in Scorer to see which.", sound: false },
+    content: { title: "Some balls were not saved", body: "Open the match in OpenScorer to see which.", sound: false },
     trigger: { channelId: ID },
   });
 }

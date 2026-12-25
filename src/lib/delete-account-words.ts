@@ -13,7 +13,7 @@ export const DELETE_WORD = "delete";
 /** `goes` and `stays`: what, and what belongs to it. */
 export const DELETE_ACCOUNT = {
   title: "Delete your account",
-  lead: "This deletes your account for the Scorer app and for openscorer.in, at once and for good.",
+  lead: "This deletes your account for the OpenScorer app and for openscorer.in, at once and for good.",
   goes: [
     ["Your sign-in", "Your email address and phone number too"],
     ["Your profile", "Name, username, photo, city, and how you bat and bowl"],
