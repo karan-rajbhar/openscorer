@@ -38,6 +38,7 @@ export function shownFigures(s: Snapshot) {
     inn?.total_balls,
     bat(s.strikerId),
     bat(s.nonStrikerId),
+    inn?.lone_batter_id ?? null,
     s.bowlerId,
     bowl
       ? [bowl.overs_bowled, bowl.maidens, bowl.runs_conceded, bowl.wickets_taken]

@@ -104,15 +104,15 @@ function kindOf(screen: Screen, last: LastBall | null | undefined): string {
   if (screen.snapshot.match.status !== "live") return "the match's last ball";
   if (!last) return "the last innings' last ball";
   if (last.penalty_team_id) return "runs to the fielding side";
+  const alone = last.alone ? "alone: " : "";
+  const both = Boolean(last.batsman_id && last.non_striker_id);
   if (last.extra_type === "penalty" || last.extra_type === "bonus") {
-    return last.batsman_id && last.non_striker_id
-      ? "runs to the batting side"
-      : "runs with an end empty";
+    return both || alone ? `${alone}runs to the batting side` : "runs with an end empty";
   }
   if (!last.bowler_id) {
-    return last.non_striker_id ? "retirement" : "retirement with an end empty";
+    return both || alone ? `${alone}retirement` : "retirement with an end empty";
   }
-  return last.is_wicket ? "wicket" : (last.extra_type ?? "runs");
+  return alone + (last.is_wicket ? "wicket" : (last.extra_type ?? "runs"));
 }
 
 /** Random numbers that repeat (mulberry32), so a failure can be run again. */
@@ -139,12 +139,13 @@ function picks(seed: number) {
 function event(
   { chance, any }: ReturnType<typeof picks>,
   striker: string,
-  nonStriker: string,
+  nonStriker: string | null,
   fielders: string[],
+  outs = 0.15,
 ) {
   const extra = any([null, null, null, null, "wide", "no_ball", "bye", "leg_bye"]);
   const byes = extra === "no_ball" && chance(0.4) ? any(["bye", "leg_bye"]) : null;
-  const out = chance(0.15)
+  const out = chance(outs)
     ? extra
       ? "run_out"
       : any(["bowled", "caught", "lbw", "stumped", "run_out", "run_out", "hit_wicket", "obstructing", "retired_hurt"])
@@ -164,7 +165,7 @@ function event(
     p_fielder_id: out ? any(fielders) : null,
     p_dismissed_player_id:
       out === "run_out" || out === "obstructing" || out === "retired_hurt"
-        ? any([striker, nonStriker])
+        ? any([striker, nonStriker].filter(Boolean))
         : out ? striker : null,
   };
 }
@@ -190,6 +191,13 @@ async function play(
   };
   // Most balls in an over, wides and no-balls included: from two on.
   if (seed > 100) rules.max_balls_per_over = [2, 6, 8, 10][seed % 4];
+  // The last batter bats on alone, by the match's rule or on the scorer's word.
+  const batsOn = seed > 200;
+  if (batsOn) {
+    rules.max_balls_per_over = null;
+    rules.wickets_per_innings = any([1, 2, 3]);
+    rules.last_man_stands = chance(0.6);
+  }
   const { ds, ctx } = stage2Driver(
     replaceDeep(syntheticTables(rules), "M", M) as Seed,
   );
@@ -200,6 +208,7 @@ async function play(
     const crease = inn.batting!.filter((b) => b.is_current_batsman);
     const striker = crease.find((b) => b.is_striker)?.user_id;
     const nonStriker = crease.find((b) => !b.is_striker)?.user_id;
+    const alone = !nonStriker && striker !== undefined && inn.lone_batter_id === striker;
     const bowler = inn.bowling!.find((b) => b.is_current_bowler)?.user_id;
     const free = bats.filter(
       (id) => !inn.batting!.some((b) => b.user_id === id && (b.is_out || b.is_current_batsman)),
@@ -207,7 +216,7 @@ async function play(
     const log = ballLogOf(oversOf(ds));
     const deciding = tied && inn.innings_number <= 2;
 
-    if (!deciding && log.length && chance(0.17)) {
+    if (!deciding && log.length && chance(alone ? 0.3 : 0.17)) {
       const ball = any(log.slice(-12));
       const to = { p_match_id: M, p_innings_id: inn.id };
       const rare: Record<string, () => Promise<unknown>> = {
@@ -242,16 +251,21 @@ async function play(
         "this over's bowler": () => reassignOverBowler(ctx, { p_match_id: M, p_bowler_id: any(bowls) }),
         "another batter": () =>
           replaceBatter(ctx, { p_match_id: M, p_from_id: ball.batsman_id!, p_to_id: any(free) }),
-        "the other end": () => setCurrentBatsmen(ctx, M, nonStriker!, striker!),
+        "the other end": () => setCurrentBatsmen(ctx, M, nonStriker ?? striker!, alone ? null : striker!),
         "another bowler": () => setCurrentBowler(ctx, M, any(bowls)),
       };
       const what = any(Object.keys(rare));
       await rare[what]!();
       return what;
     }
-    if (!striker || !nonStriker) {
+    if (alone ? chance(0.05) : !striker || !nonStriker) {
+      const left = striker ?? nonStriker;
+      if (batsOn && !alone && left && chance(0.4)) {
+        await setCurrentBatsmen(ctx, M, left, null);
+        return "bats on alone";
+      }
       await setCurrentBatsmen(ctx, M, striker ?? any(free), nonStriker ?? any(free));
-      return "batters";
+      return alone ? "a late comer" : "batters";
     }
     if (!bowler) {
       await setCurrentBowler(ctx, M, any(bowls));
@@ -260,9 +274,9 @@ async function play(
     await recordBall(ctx, {
       p_match_id: M,
       p_bowler_id: bowler,
-      p_batsman_id: striker,
-      p_non_striker_id: nonStriker,
-      ...(deciding ? {} : event(pick, striker, nonStriker, bowls)),
+      p_batsman_id: striker!,
+      p_non_striker_id: nonStriker ?? null,
+      ...(deciding ? {} : event(pick, striker!, nonStriker ?? null, bowls, alone ? 0.04 : 0.15)),
     });
     return "ball";
   };
@@ -289,6 +303,8 @@ async function play(
  * overs later. From 101 on with a limit of balls an over.
  */
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 40, 101, 102, 103, 104];
+/** Matches where the last batter bats on alone for longest. */
+const ALONE = [215, 222, 223, 255];
 /** Those the phone takes in. */
 const TAKEN_IN = [
   "runs",
@@ -299,13 +315,20 @@ const TAKEN_IN = [
   "wicket",
   "retirement",
   "runs to the batting side",
+  "alone: runs",
+  "alone: wide",
+  "alone: no_ball",
+  "alone: bye",
+  "alone: leg_bye",
+  "alone: retirement",
+  "alone: runs to the batting side",
 ];
 
 describe("the undo the phone works out", () => {
   it("leaves what the server's leaves, after every step of random matches", async () => {
     /** By what is undone: how often it was worked out, and how often not. */
     const tally: Record<string, { worked: number; waits: number }> = {};
-    for (const seed of SEEDS) {
+    for (const seed of [...SEEDS, ...ALONE]) {
       await play(seed, async (ds, ctx, what) => {
         const copy = copyOf(ds);
         let shown = await screenOf(ds);
@@ -337,7 +360,7 @@ describe("the undo the phone works out", () => {
       });
     }
 
-    for (const kind of TAKEN_IN) expect(tally[kind]!.worked, kind).toBeGreaterThanOrEqual(5);
+    for (const kind of TAKEN_IN) expect(tally[kind]?.worked, kind).toBeGreaterThanOrEqual(5);
     const of = (what: "worked" | "waits", taken: boolean) =>
       Object.entries(tally).reduce(
         (sum, [kind, n]) => sum + (TAKEN_IN.includes(kind) === taken ? n[what] : 0),
@@ -346,7 +369,7 @@ describe("the undo the phone works out", () => {
     // A correction overs ago, runs awarded in the innings before.
     expect(of("waits", true) / of("worked", true)).toBeLessThan(0.05);
     expect(of("worked", false)).toBe(0);
-  }, 30_000);
+  }, 60_000);
 
   /** The next ball, by whoever bowls to whoever faces. */
   async function ball(
@@ -486,7 +509,8 @@ function correctionOf(
     const { over_number: overNumber } = chance(0.3) ? log.at(-1)! : ball;
     return of("correctOverBowler", { inningsId, overNumber, bowlerId: any(bowls) });
   }
-  if (chance(0.3)) {
+  // Nobody was at the other end from a ball to somebody alone.
+  if (chance(0.3) && !ball.alone) {
     const rest = log.slice(log.indexOf(ball));
     const until = any([
       null,
@@ -500,7 +524,7 @@ function correctionOf(
       strikerId: ball.batsman_id,
     });
   }
-  const now = event(pick, ball.batsman_id!, ball.non_striker_id!, bowls);
+  const now = event(pick, ball.batsman_id!, ball.non_striker_id ?? null, bowls);
   const edit = {
     ballId: ball.id!,
     runsScored: now.p_runs_scored,
@@ -568,7 +592,7 @@ describe("a correction the phone works out", () => {
   it("leaves what the server's leaves, after every step of random matches", async () => {
     /** By what is corrected: how often it was worked out, and how often not. */
     const tally: Record<string, { worked: number; waits: number }> = {};
-    for (const seed of SEEDS) {
+    for (const seed of [...SEEDS, ...ALONE]) {
       const pick = picks(seed + 1000);
       await play(seed, async (ds, ctx, what) => {
         const copy = copyOf(ds);
@@ -613,7 +637,7 @@ describe("a correction the phone works out", () => {
     const sum = (what: "worked" | "waits") => counts.reduce((n, count) => n + count[what], 0);
     // Mostly an over given to another, in an innings with runs awarded.
     expect(sum("waits") / sum("worked")).toBeLessThan(0.05);
-  }, 30_000);
+  }, 60_000);
 
   it.each([false, true])("waits when two change places and nobody can tell when a third came in (back in: %s)", async (back) => {
     const { ds, ctx } = stage2Driver(replaceDeep(syntheticTables({}), "M", M) as Seed);

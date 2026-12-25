@@ -345,9 +345,16 @@ export function docsAfterCorrection(
     const at = partnerships!.findIndex((p) => p.batsman1_id === id || p.batsman2_id === id);
     return at < 0 ? Infinity : at;
   };
-  // Retired with nobody at the other end: the log names them, no stand says when.
-  const alone = (b: BallByBallRow) => b.dismissed_player_id && !b.non_striker_id;
-  if (next.some(alone) || batting!.some((b) => b.dismissal_type && came(b.user_id) === Infinity)) {
+  // With nobody at the other end the log names them, and no stand says when:
+  // retired there, or on alone before their first stand.
+  const untold = (b: BallByBallRow, i: number) => {
+    if (b.non_striker_id || !b.alone) return !b.non_striker_id && b.dismissed_player_id;
+    const stand = partnerships![came(b.batsman_id!)];
+    const both: BallByBallRow["batsman_id"][] = stand ? [stand.batsman1_id, stand.batsman2_id] : [];
+    return !stand || next.slice(i).some((x) => both.includes(x.batsman_id) && both.includes(x.non_striker_id));
+  };
+  const played = (b: BattingEntry) => b.dismissal_type || (b.balls_faced ?? 0) > 0;
+  if (next.some(untold) || batting!.some((b) => played(b) && came(b.user_id) === Infinity)) {
     return null;
   }
   const inOrder = [...batting!].sort(

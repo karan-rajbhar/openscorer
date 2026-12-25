@@ -79,6 +79,7 @@ import {
   processDeliveryLocally,
   buildContextFromMatch,
   deliveryResultToScoringState,
+  withBatters,
   withPlayersIn,
   isInningsOver,
 } from "~/lib/offline-scoring-engine";
@@ -126,6 +127,7 @@ import {
 import { getFirebaseDb } from "~/lib/firebase/client";
 import { readDoc } from "~/lib/firebase/realtime";
 import { bySeq, overDocIdOfBall, type OversRow } from "~/lib/firebase/scorecard";
+import { isSuperOverInnings } from "~/lib/firebase/scoring/result";
 import type { InningsRow } from "~/lib/firebase/types";
 import {
   type ShownState,
@@ -164,6 +166,7 @@ import {
   undoneOnDevice,
   withoutUndone,
   matchWithInningsReopened,
+  matchWithLoneBatter,
 } from "./saving/on-device";
 
 /**
@@ -829,13 +832,15 @@ export function useScoring(
         wickets: number | null | undefined;
         striker: string | null;
         nonStriker: string | null;
+        /** Who bats on alone (`lone_batter_id`): nobody is asked for then. */
+        lone: string | null | undefined;
         bowler: string | null;
       },
       fromAction: boolean,
     ) => {
       if (at.status !== "live") return;
-      const need =
-        !at.striker || !at.nonStriker ? "batsman" : !at.bowler ? "bowler" : null;
+      const settled = at.striker && (at.nonStriker || at.striker === at.lone);
+      const need = !settled ? "batsman" : !at.bowler ? "bowler" : null;
       if (!need) {
         promptKeyRef.current = null;
         return;
@@ -867,6 +872,7 @@ export function useScoring(
       wickets: inn?.total_wickets,
       striker: snap.strikerId,
       nonStriker: snap.nonStrikerId,
+      lone: inn?.lone_batter_id,
       bowler: snap.bowlerId,
     };
   };
@@ -2108,6 +2114,7 @@ export function useScoring(
           total_runs: state.total_runs,
           total_wickets: state.total_wickets,
           total_balls: state.total_balls,
+          lone_batter_id: state.lone_batter_id,
           is_completed: state.innings_completed,
           batting_performances: updatedBatting,
           bowling_performances: updatedBowling,
@@ -2159,6 +2166,7 @@ export function useScoring(
           wickets: state.total_wickets,
           striker: state.needs_batsman ? null : state.striker_id,
           nonStriker: state.needs_batsman ? null : state.non_striker_id,
+          lone: state.lone_batter_id,
           bowler:
             state.needs_bowler || state.over_completed
               ? null
@@ -2337,10 +2345,15 @@ export function useScoring(
     }
   };
 
+  /** The last batter bats on alone: nobody is at the other end, and nobody is awaited. */
+  const batsAlone =
+    strikerId !== null &&
+    match?.innings?.find((i) => i.innings_number === match.current_innings)?.lone_batter_id === strikerId;
+
   const scoreOffline = (
     bowlerId: string,
     batsmanId: string,
-    nonStriker: string,
+    nonStriker: string | null,
     event: BallEvent,
     actionId?: string,
     /** Sent already, with no reply: the server may have it. */
@@ -2355,7 +2368,7 @@ export function useScoring(
       setIsProcessing(false);
       return { data: null, error: "Choose the bowler before scoring" };
     }
-    if (!batsmanId || !nonStriker) {
+    if (!batsmanId || !(nonStriker || batsAlone)) {
       toast.error("Choose the batters before scoring");
       setIsProcessing(false);
       return { data: null, error: "Choose the batters before scoring" };
@@ -2454,7 +2467,8 @@ export function useScoring(
   const handleScore = async (
     bowlerId: string,
     batsmanId: string,
-    nonStriker: string,
+    /** Null: the last batter bats on alone (`batsAlone`). */
+    nonStriker: string | null,
     event: BallEvent,
     /** `hold`: the scorer is asked where it went, once it counts (`~/lib/held-ball`). */
     { fromRedo = false, hold = false }: { fromRedo?: boolean; hold?: boolean } = {},
@@ -2960,14 +2974,18 @@ export function useScoring(
   /** Record again the ball undone last (offered until the next action). */
   const handleRedo = async () => {
     const ball = redoRef.current.at(-1);
-    if (!ball?.bowlerId || !ball.batsmanId || !ball.nonStrikerId) {
+    if (!ball?.bowlerId || !ball.batsmanId || !(ball.nonStrikerId || ball.alone)) {
       clearUndone();
       return { data: null, error: null };
     }
     const rest = redoRef.current.slice(0, -1);
     // Who came in, or was picked to bowl, before it was undone with it.
-    if (strikerId !== ball.batsmanId || nonStrikerId !== ball.nonStrikerId) {
-      const { error } = await handleConfirmBatsmen(ball.batsmanId, ball.nonStrikerId);
+    if (
+      strikerId !== ball.batsmanId ||
+      nonStrikerId !== ball.nonStrikerId ||
+      batsAlone !== Boolean(ball.alone)
+    ) {
+      const { error } = await putIn(ball.batsmanId, ball.nonStrikerId);
       if (error) return { data: null, error };
     }
     if (currentBowlerId !== ball.bowlerId) {
@@ -3234,16 +3252,7 @@ export function useScoring(
       if (!queueAction(matchId, "replaceBatter", payload, id, options)) {
         return false;
       }
-      const swap = (x: string | null) =>
-        x === payload.fromId ? payload.toId : x;
-      if (localCtxRef.current) {
-        localCtxRef.current.strikerId = swap(localCtxRef.current.strikerId);
-        localCtxRef.current.nonStrikerId = swap(
-          localCtxRef.current.nonStrikerId,
-        );
-      }
-      setStrikerId(swap);
-      setNonStrikerId(swap);
+      showWaiting();
       return true;
     });
 
@@ -3371,6 +3380,9 @@ export function useScoring(
           wicketsPerInnings: 2,
           deliveriesInOver: 0,
           figures: undefined,
+          lastBatsOn: false,
+          loneBatterId: null,
+          loneBatterOut: false,
         };
       }
 
@@ -3412,11 +3424,15 @@ export function useScoring(
     return null;
   };
 
-  const handleConfirmBatsmen = async (
-    sId: string | null,
+  /** Who bats now, `nsId` null: alone. */
+  const putIn = async (
+    sId: string,
     nsId: string | null,
   ): Promise<{ error: string | null; bowlerId?: string | null }> => {
-    if (!sId || !nsId) return { error: "Choose both batters" };
+    // A super over is over at its two wickets: nobody bats on alone there.
+    if (!nsId && isSuperOverInnings(match, match?.current_innings ?? 1)) {
+      return { error: "Choose both batters" };
+    }
     if (sId === nsId) {
       const err = "Striker and non-striker must be different players";
       toast.error(err);
@@ -3427,7 +3443,7 @@ export function useScoring(
       toast.error(err);
       return { error: err };
     }
-    const notOfSide = whyNotOfSide("batting", [sId, nsId]);
+    const notOfSide = whyNotOfSide("batting", nsId ? [sId, nsId] : [sId]);
     if (notOfSide) {
       toast.error(notOfSide);
       return { error: notOfSide };
@@ -3463,7 +3479,7 @@ export function useScoring(
       setStrikerId(sId);
       setNonStrikerId(nsId);
       if (localCtxRef.current) {
-        localCtxRef.current = withPlayersIn(localCtxRef.current, { strikerId: sId, nonStrikerId: nsId });
+        localCtxRef.current = withBatters(localCtxRef.current, sId, nsId);
       }
       setMatch((prev) => {
         if (!prev) return prev;
@@ -3511,7 +3527,7 @@ export function useScoring(
           }
           return { ...inn, batting_performances: bps };
         });
-        return { ...prev, innings };
+        return matchWithLoneBatter({ ...prev, innings }, nsId ? null : sId);
       });
       setPendingCount(getPendingCount(matchId));
       setIsProcessing(false);
@@ -3537,8 +3553,9 @@ export function useScoring(
       if (kept) {
         setStrikerId(sId);
         setNonStrikerId(nsId);
+        setMatch((prev) => prev && matchWithLoneBatter(prev, nsId ? null : sId));
         if (localCtxRef.current) {
-          localCtxRef.current = withPlayersIn(localCtxRef.current, { strikerId: sId, nonStrikerId: nsId });
+          localCtxRef.current = withBatters(localCtxRef.current, sId, nsId);
         }
       }
       setPendingCount(getPendingCount(matchId));
@@ -3551,6 +3568,15 @@ export function useScoring(
     // Who bowls by now: another phone may have chosen while this was saved.
     return { error: res.error, bowlerId: snapshotRef.current?.bowlerId };
   };
+
+  const handleConfirmBatsmen = async (
+    sId: string | null,
+    nsId: string | null,
+  ): ReturnType<typeof putIn> =>
+    sId && nsId ? putIn(sId, nsId) : { error: "Choose both batters" };
+
+  /** The last batter bats on alone, and the match is played so from now on. */
+  const handleBatsAlone = (id: string) => putIn(id, null);
 
   const handleConfirmBowler = async (bowlerId: string | null) => {
     if (!bowlerId) return { error: "Select a bowler" };
@@ -4025,6 +4051,7 @@ export function useScoring(
     bowlingTeamPlayers,
     strikerId,
     nonStrikerId,
+    batsAlone,
     currentBowlerId,
     lastOverBowlerIds,
     lastBalls: shownBalls,
@@ -4079,6 +4106,7 @@ export function useScoring(
     handleCorrectOverBowler,
     handleStartSuperOver,
     handleConfirmBatsmen,
+    handleBatsAlone,
     handleConfirmBowler,
     handleAddPlayerInline,
     handleEndInnings,

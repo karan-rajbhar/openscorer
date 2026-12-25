@@ -6,10 +6,11 @@
  */
 
 import type { ScoringState } from "~/app/matches/types";
-import { NON_BOWLER_DISMISSALS } from "~/lib/firebase/scoring/recompute";
+import { endsAfterBall, NON_BOWLER_DISMISSALS } from "~/lib/firebase/scoring/recompute";
 import {
   inningsLimits,
   isDecidingInnings,
+  lastBatsOn,
 } from "~/lib/firebase/scoring/result";
 import type { MatchesRow } from "~/lib/firebase/types";
 import { inningsPerSideOf } from "~/lib/multi-innings";
@@ -68,6 +69,39 @@ export interface LocalScoringContext {
   inningsPerSide?: 1 | 2;
   /** What those who are not in have in this innings: they may come back. */
   figures?: { batting: Figures; bowling: Figures };
+  /** The last batter bats on alone in this innings (`last_man_stands`). */
+  lastBatsOn?: boolean;
+  /** Who does (`InningsRow.lone_batter_id`), and whether they are out: that ends it. */
+  loneBatterId?: string | null;
+  loneBatterOut?: boolean;
+}
+
+/** Whether the one who is in bats on alone: nobody is waited for. */
+export const isAlone = (ctx: LocalScoringContext): boolean =>
+  Boolean(ctx.loneBatterId && ctx.strikerId === ctx.loneBatterId && !ctx.nonStrikerId);
+
+/** `ctx` once who is in has changed: who bats on alone now, as the engine has it (`loneBatterPatch`). */
+export function withLoneBatter<C extends LocalScoringContext>(ctx: C): C {
+  const { strikerId, nonStrikerId } = ctx;
+  const one = strikerId ?? nonStrikerId;
+  if (!one) return ctx;
+  if (strikerId && nonStrikerId) return ctx.loneBatterId ? { ...ctx, loneBatterId: null } : ctx;
+  const unasked = ctx.lastBatsOn && ctx.totalWickets >= ctx.wicketsPerInnings;
+  if (!ctx.loneBatterId && !unasked) return ctx;
+  const alone = { ...ctx, loneBatterId: one, loneBatterOut: false };
+  return strikerId ? alone : withPlayersIn(alone, { strikerId: one, nonStrikerId: null });
+}
+
+/** `ctx` with who was picked to bat. `nonStrikerId` null: the striker bats on alone, and so does the last one from now on. */
+export function withBatters<C extends LocalScoringContext>(
+  ctx: C,
+  strikerId: string,
+  nonStrikerId: string | null,
+): C {
+  const now = withPlayersIn(ctx, { strikerId, nonStrikerId });
+  return withLoneBatter(
+    nonStrikerId ? now : { ...now, lastBatsOn: true, loneBatterId: strikerId },
+  );
 }
 
 /** `ctx` with these players in, each with their own figures. Who leaves keeps theirs. */
@@ -156,16 +190,19 @@ export interface MatchLike {
   wide_counts_as_ball_faced?: boolean | null;
   wide_runs_to_batsman?: boolean | null;
   noball_extras_to_batsman?: boolean | null;
+  last_man_stands?: boolean | null;
   innings?: Array<{
     innings_number: number;
     total_runs: number;
     total_wickets: number;
     total_balls: number;
     target_runs?: number | null;
+    lone_batter_id?: string | null;
     batting_performances?: Array<{
       user_id: string;
       runs_scored: number;
       balls_faced: number;
+      is_out?: boolean | null;
     }>;
     bowling_performances?: Array<{
       user_id: string;
@@ -199,16 +236,22 @@ function endAtCap(ctx: LocalScoringContext, ball: BallInput): void {
   ctx.currentBall = ctx.ballsPerOver;
 }
 
+/** Whether the side is all out, as the engine has it (`inningsComplete`). */
+function isAllOut(ctx: LocalScoringContext): boolean {
+  if (ctx.loneBatterId) return Boolean(ctx.loneBatterOut);
+  const batsOn = ctx.lastBatsOn && (ctx.strikerId ?? ctx.nonStrikerId) !== null;
+  return ctx.totalWickets >= ctx.wicketsPerInnings && !batsOn;
+}
+
 /** Whether the innings is over: all out, its overs bowled, or the target reached. */
 export function isInningsOver(ctx: LocalScoringContext): boolean {
-  const isAllOut = ctx.totalWickets >= ctx.wicketsPerInnings;
   const isOversExhausted =
     ctx.oversPerInnings > 0 &&
     (ctx.totalBalls >= ctx.oversPerInnings * ctx.ballsPerOver ||
       (ctx.currentOver >= ctx.oversPerInnings && ctx.currentBall === 0));
   const isTargetChased =
     ctx.targetRuns !== null && ctx.totalRuns >= ctx.targetRuns;
-  return isAllOut || isOversExhausted || isTargetChased;
+  return isAllOut(ctx) || isOversExhausted || isTargetChased;
 }
 
 /**
@@ -247,14 +290,15 @@ export function processDeliveryLocally(ctx: LocalScoringContext, ball: BallInput
     };
   }
 
-  const newCtx = { ...ctx };
+  let newCtx = { ...ctx };
+  // Whoever bats on alone faces the next ball too.
+  const alone = isAlone(ctx);
   
   let isLegal = true;
   let runsToTotal = 0;
   let runsToBatsman = 0;
   let runsToBowler = 0;
   let ballsToBatsman = 1;
-  let swapStrike = false;
 
   const runsScored = ball.runsScored || 0;
   const extras = ball.extras || 0;
@@ -265,10 +309,6 @@ export function processDeliveryLocally(ctx: LocalScoringContext, ball: BallInput
     runsToBowler = extras;
     runsToBatsman = runsScored + (ctx.wideRunsToBatter ? extras : 0);
     ballsToBatsman = ctx.wideCountsAsFaced ? 1 : 0;
-    // The runs they ran on a wide (after the 1-run penalty) cross them
-    // when odd, as the server's engine has it.
-    const ran = runsScored > 0 ? runsScored : Math.max(0, extras - 1);
-    if (ran % 2 !== 0) swapStrike = true;
   } else if (ball.extraType === 'no_ball') {
     isLegal = false;
     // Byes off a no-ball: in `extras` after the penalty, not the bowler's.
@@ -282,13 +322,11 @@ export function processDeliveryLocally(ctx: LocalScoringContext, ball: BallInput
       runsScored + (ctx.noBallExtrasToBatter ? extras - byes : 0);
     // The striker received it (unless the match leaves no-balls out).
     ballsToBatsman = ctx.noBallCountsAsFaced === false ? 0 : 1;
-    if ((runsScored + byes) % 2 !== 0) swapStrike = true;
   } else if (ball.extraType === 'bye' || ball.extraType === 'leg_bye') {
     isLegal = true;
     runsToTotal = extras;
     runsToBowler = 0; // Byes and leg byes don't count against bowler
     runsToBatsman = 0;
-    if (extras % 2 !== 0) swapStrike = true;
   } else if (ball.extraType === 'penalty' || ball.extraType === 'bonus') {
     isLegal = false;
     runsToTotal = extras;
@@ -301,7 +339,6 @@ export function processDeliveryLocally(ctx: LocalScoringContext, ball: BallInput
     runsToTotal = runsScored;
     runsToBowler = runsScored;
     runsToBatsman = runsScored;
-    if (runsScored % 2 !== 0) swapStrike = true;
   }
 
   // Update total scores
@@ -332,34 +369,23 @@ export function processDeliveryLocally(ctx: LocalScoringContext, ball: BallInput
     }
   }
 
-  // Delivery strike rotation
-  if (swapStrike) {
-    const tempId = newCtx.strikerId;
-    const tempRuns = newCtx.strikerRuns;
-    const tempBalls = newCtx.strikerBalls;
-
-    newCtx.strikerId = newCtx.nonStrikerId;
-    newCtx.strikerRuns = newCtx.nonStrikerRuns;
-    newCtx.strikerBalls = newCtx.nonStrikerBalls;
-
-    newCtx.nonStrikerId = tempId;
-    newCtx.nonStrikerRuns = tempRuns;
-    newCtx.nonStrikerBalls = tempBalls;
-  }
-
-  // Clear crease for dismissed batsman
-  if (ball.isWicket) {
-    const dismissedId = ball.dismissedPlayerId ?? ctx.strikerId;
-    if (dismissedId && dismissedId === newCtx.nonStrikerId) {
-      newCtx.nonStrikerId = null;
-      newCtx.nonStrikerRuns = 0;
-      newCtx.nonStrikerBalls = 0;
-    } else {
-      newCtx.strikerId = null;
-      newCtx.strikerRuns = 0;
-      newCtx.strikerBalls = 0;
-    }
-  }
+  // Who is where after it, by the server engine's own rule
+  const ends = endsAfterBall(
+    {
+      batsman_id: ctx.strikerId,
+      non_striker_id: ctx.nonStrikerId,
+      alone,
+      runs_scored: ball.runsScored,
+      extras: ball.extras,
+      extra_type: ball.extraType,
+      no_ball_runs: ball.noBallRuns,
+      is_wicket: ball.isWicket ?? false,
+      dismissal_type: ball.dismissalType ?? null,
+    },
+    ball.isWicket ? (ball.dismissedPlayerId ?? ctx.strikerId) : null,
+  );
+  newCtx = withPlayersIn(newCtx, { strikerId: ends.striker, nonStrikerId: ends.nonStriker });
+  if (alone && ball.isWicket) newCtx.loneBatterOut = ball.dismissalType !== "retired_hurt";
 
   let overCompleted = false;
   let needsBowler = false;
@@ -373,23 +399,18 @@ export function processDeliveryLocally(ctx: LocalScoringContext, ball: BallInput
     needsBowler = true;
     
     // End of over strike rotation
-    const tempId = newCtx.strikerId;
-    const tempRuns = newCtx.strikerRuns;
-    const tempBalls = newCtx.strikerBalls;
-
-    newCtx.strikerId = newCtx.nonStrikerId;
-    newCtx.strikerRuns = newCtx.nonStrikerRuns;
-    newCtx.strikerBalls = newCtx.nonStrikerBalls;
-
-    newCtx.nonStrikerId = tempId;
-    newCtx.nonStrikerRuns = tempRuns;
-    newCtx.nonStrikerBalls = tempBalls;
+    newCtx = withPlayersIn(newCtx, {
+      strikerId: newCtx.nonStrikerId,
+      nonStrikerId: newCtx.strikerId,
+    });
   }
+  // (Whoever bats on alone faces on, whatever was turned.)
+  newCtx = withLoneBatter(newCtx);
 
   // Innings completion conditions
   let inningsCompleted = false;
   
-  if (newCtx.totalWickets >= newCtx.wicketsPerInnings) {
+  if (isAllOut(newCtx)) {
     inningsCompleted = true; // All out
   } else if (
     newCtx.oversPerInnings > 0 &&
@@ -402,7 +423,11 @@ export function processDeliveryLocally(ctx: LocalScoringContext, ball: BallInput
   }
 
   let needsBatsman = false;
-  if (!inningsCompleted && (ball.isWicket || newCtx.strikerId === null || newCtx.nonStrikerId === null)) {
+  if (
+    !inningsCompleted &&
+    !isAlone(newCtx) &&
+    (ball.isWicket || newCtx.strikerId === null || newCtx.nonStrikerId === null)
+  ) {
     needsBatsman = true;
   }
 
@@ -454,17 +479,17 @@ export function buildContextFromMatch(
   deliveriesInOver = 0,
 ): LocalScoringContext {
   const innings = match.innings?.find((i) => i.innings_number === match.current_innings);
-  const limits = inningsLimits(
-    {
-      balls_per_over: match.balls_per_over ?? null,
-      overs_per_innings: match.overs_per_innings,
-      wickets_per_innings: match.wickets_per_innings ?? null,
-      dls_revision: match.dls_revision ?? null,
-      innings_per_side: match.innings_per_side ?? null,
-      match_format: match.match_format ?? null,
-    },
-    match.current_innings ?? 1,
-  );
+  const rules = {
+    balls_per_over: match.balls_per_over ?? null,
+    overs_per_innings: match.overs_per_innings,
+    wickets_per_innings: match.wickets_per_innings ?? null,
+    dls_revision: match.dls_revision ?? null,
+    innings_per_side: match.innings_per_side ?? null,
+    match_format: match.match_format ?? null,
+    last_man_stands: match.last_man_stands ?? null,
+  };
+  const limits = inningsLimits(rules, match.current_innings ?? 1);
+  const loneBatterId = innings?.lone_batter_id ?? null;
 
   let strikerRuns = 0;
   let strikerBalls = 0;
@@ -497,7 +522,7 @@ export function buildContextFromMatch(
     }
   }
 
-  return {
+  return withLoneBatter({
     currentInnings: match.current_innings ?? 1,
     currentOver: match.current_over ?? 0,
     currentBall: match.current_ball ?? 0,
@@ -527,6 +552,11 @@ export function buildContextFromMatch(
     wideRunsToBatter: Boolean(match.wide_runs_to_batsman),
     noBallExtrasToBatter: Boolean(match.noball_extras_to_batsman),
     targetRuns: innings?.target_runs || null,
+    lastBatsOn: lastBatsOn(rules, match.current_innings ?? 1),
+    loneBatterId,
+    loneBatterOut: Boolean(
+      innings?.batting_performances?.find((b) => b.user_id === loneBatterId)?.is_out,
+    ),
     maxBallsPerOver: match.max_balls_per_over ?? null,
     deliveriesInOver,
     figures: {
@@ -540,7 +570,7 @@ export function buildContextFromMatch(
         ]),
       ),
     },
-  };
+  });
 }
 
 /**
@@ -585,6 +615,7 @@ export function deliveryResultToScoringState(
   const needsBowler = !inningsCompleted && (res.needsBowler ?? false);
   const needsBatsman =
     !inningsCompleted &&
+    !isAlone(res) &&
     ((res.needsBatsman ?? false) || res.strikerId === null || res.nonStrikerId === null);
   const overCompleted = res.overCompleted ?? false;
 
@@ -601,6 +632,7 @@ export function deliveryResultToScoringState(
     is_completed: isCompleted,
     striker_id: res.strikerId,
     non_striker_id: res.nonStrikerId,
+    lone_batter_id: res.loneBatterId ?? null,
     striker_name: striker?.user?.full_name ?? (res.strikerId ? "Striker" : null),
     non_striker_name: nonStriker?.user?.full_name ?? (res.nonStrikerId ? "Non-Striker" : null),
     striker_runs: res.strikerId ? res.strikerRuns : null,

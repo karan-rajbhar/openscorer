@@ -490,9 +490,11 @@ export function crossingRunsOf(ball: {
 /**
  * The ends after `ball` (by its batter `ball.batsman_id`), before an over's
  * end swaps them; `dismissedId` left the crease (null: that end is empty).
+ * The phone's own engine (`offline-scoring-engine`) goes by it too.
  */
 export function endsAfterBall(
-  ball: BallInput,
+  ball: Parameters<typeof crossingRunsOf>[0] &
+    Pick<BallInput, "batsman_id" | "non_striker_id" | "is_wicket" | "dismissal_type" | "alone">,
   dismissedId: string | null,
 ): Ends {
   const swap = crossingRunsOf(ball) % 2 === 1;
