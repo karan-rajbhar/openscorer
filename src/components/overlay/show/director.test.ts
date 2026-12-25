@@ -451,6 +451,20 @@ describe("the turns", () => {
     }
   });
 
+  it("are joined by a page whose signal is back: the match has ended meanwhile", () => {
+    const over = { status: "completed", result_description: "Harbour Hawks won by 4 wickets", last_ball_seq: 48 };
+    /** Hears so late of the last ball. */
+    const after = (seconds: number) => {
+      const s = stream();
+      s.wait(seconds);
+      s.set({ state: { ...IN_PLAY, ...over, updated_at: new Date(NOW).toISOString(), last_change_at: new Date(NOW).toISOString() } });
+      return seen(s, 25);
+    };
+    expect(after(30)).toEqual(["0 card:result", "23"]);
+    // Three seconds of it would only flicker.
+    expect(after(50)[0]).toBe("0");
+  });
+
   it("make way for a line of the producer's, and go on with the next", () => {
     const s = stream({ total_balls: 119, last_ball_seq: 125 });
     ball(s, [ev("innings_end")], breakRow);
