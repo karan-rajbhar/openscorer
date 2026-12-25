@@ -144,7 +144,7 @@ export function ControlClient({
         .find((k) => k.shortcut === pressed);
       if (e.key !== "Escape" && !key) return;
       e.preventDefault();
-      if (key) press(key);
+      if (key) document.getElementById(`key-${key.id}`)?.click();
       else clearAll();
     };
   });

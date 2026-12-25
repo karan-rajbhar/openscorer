@@ -7,6 +7,7 @@
 
 import { useId, useState, type ReactNode } from "react";
 import { Send as SendIcon } from "lucide-react";
+import { useAim } from "~/components/auction/use-aim";
 import type { OverlayCommand } from "~/components/overlay/use-overlay-producer";
 import { FULL_MS, KIND_SAYS, lineCommand, type deskOf, type DeskKey, type OnAir } from "~/lib/overlay/desk";
 import type { OverlayScene } from "~/lib/overlay-state";
@@ -27,6 +28,8 @@ export function OnAirRow({
   off?: string;
   onOff?: () => void;
 }) {
+  // The one above goes by itself, and this one is under the mouse.
+  const { onPressIn, mayGo } = useAim(what + name);
   return (
     <li
       className={cn(
@@ -43,7 +46,8 @@ export function OnAirRow({
         <button
           type="button"
           className="shrink-0 rounded-md px-2 py-1 text-white underline-offset-2 hover:underline"
-          onClick={onOff}
+          onPointerDown={onPressIn}
+          onClick={() => mayGo() === "go" && onOff()}
         >
           {off}
         </button>
@@ -171,16 +175,20 @@ export function ByHand({
  * ball, and the keys below are to stay under the mouse. A grey key's reason is
  * not grey: it is there to be read.
  */
-function Key({ of: { name, label, who, kind, shortcut, why, hide }, onPress }: { of: DeskKey; onPress: () => void }) {
+function Key({ of: { id, name, label, who, kind, shortcut, why, hide }, onPress }: { of: DeskKey; onPress: () => void }) {
+  // Gone by itself just as it was to be taken off, it must not go up again.
+  const { onPressIn, mayGo } = useAim(hide ? "off" : "on");
   const off = !hide && why !== null;
   const note = hide ? "On the picture: take it off" : (why ?? who);
   return (
     <button
+      id={`key-${id}`}
       type="button"
       disabled={off}
       aria-pressed={hide !== null}
       aria-keyshortcuts={shortcut ?? undefined}
-      onClick={onPress}
+      onPointerDown={onPressIn}
+      onClick={() => mayGo() === "go" && onPress()}
       className={cn(
         hide ? ON_AIR : QUIET,
         "h-11 flex-col items-stretch gap-0 px-2 py-0 text-left leading-4.5 disabled:border-white/5 disabled:bg-transparent disabled:opacity-100",
