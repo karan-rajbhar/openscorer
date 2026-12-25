@@ -47,6 +47,7 @@ function useAroundBar(layout: LayoutMode): RefObject<HTMLDivElement | null> {
     const [all, at] = [stage.getBoundingClientRect(), bar.getBoundingClientRect()];
     const lift = Math.round(((all.top - at.top) * 1080) / all.height);
     const text = stage.querySelector('[data-element="ticker"]') ? `M0 ${1080 - TICKER.height}H1920V1080H0Z` : "";
+    behind.current.dataset.bar = layout;
     behind.current.style.clipPath = `path(evenodd, "M0 0H1920V1080H0Z${outlineOf(layout, lift)}${text}")`;
   }, [layout]);
   return behind;
@@ -123,7 +124,7 @@ function Scene(props: OverlayElementProps["sting"]) {
           <Art at={bud} paint={paintRings} by={{ bloom, rings: [0, 2], bright: !wicket, place: bud }} className={wicket ? e.breaks : e.opensUp} />
           {near.length > 0 && <Art at={place} paint={paintNear} by={{ near, bloom }} className={cn(e.bursts, e.later)} style={from} />}
         </div>
-        {layout === "bottom" && <span className={cn(e.under, e.falls)} />}
+        <span className={cn(e.under, e.falls)} />
       </div>
       <div style={{ transform: `translateY(${down}px)` }}>
         <Cast lines={lines} x={middle} y={lines[0] === "6" ? 702 : 656} width={beside ? 1070 : person ? 700 : 1500} height={lines[0] === "6" ? 594 : 470} deep={lines[0] === "6" ? 34 : 24} className={wicket ? e.drops : e.lands} />

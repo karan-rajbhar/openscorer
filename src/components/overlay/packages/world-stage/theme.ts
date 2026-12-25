@@ -72,7 +72,7 @@ const SIDES: readonly [SideColours, SideColours] = [
 ];
 
 const WHITE = "#ffffff";
-const BLACK = "#05060f";
+const BLACK = "#03040a";
 
 /** A colour in the light (up to 1) or in the shade (down to -1) that stays itself: yellow falls towards amber, blue towards violet, nothing towards grey. */
 export function inLight(hex: string, v: number): string {
@@ -95,7 +95,7 @@ export function inLightFor(hex: string, v: number, letters: string): string {
 /** Letters on a colour: the wanted ones if they can be read, else white or dark. */
 export const lettersOn = (ground: string, wanted?: string, dark = OWN.ink): string => {
   if (wanted && contrast(wanted, ground) >= 4.5) return wanted;
-  if (contrast(WHITE, ground) >= contrast(dark, ground)) return WHITE;
+  if (contrast(WHITE, ground) >= 4.5) return WHITE;
   return contrast(dark, ground) >= 4.5 ? dark : BLACK;
 };
 
