@@ -22,9 +22,13 @@ const tell = () => watching.forEach((hear) => hear());
 export const heldBall = (matchId: string): QueuedRecordBall | null =>
   held.get(matchId)?.ball ?? null;
 
-/** Holds back `ball`, just put at the end of its queue. */
+/**
+ * Holds back `ball`, just put at the end of its queue. Not with its page
+ * closed by then: nobody is asked, and nobody would let it go.
+ */
 export function holdBack(ball: QueuedRecordBall): void {
   const { matchId } = ball;
+  if (!ownerOf(matchId)) return;
   clearTimeout(held.get(matchId)?.timer);
   held.set(matchId, { ball, timer: setTimeout(() => letGo(matchId), HOLD_MS) });
   tell();

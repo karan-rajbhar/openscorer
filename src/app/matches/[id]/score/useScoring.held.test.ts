@@ -540,6 +540,33 @@ describe("the page closed, or another one over it, with a ball held back", () =>
     expect(onServer()).toEqual(["4"]);
   });
 
+  // The page waits for what came before it, is closed, and then queues it.
+  it("scored as the page closed, is sent by the app like any other", async () => {
+    rememberScorer(M, ADMIN);
+    const stop = onQueueFree(() => void sendWaiting(phone));
+    const r = await ready();
+    await tap(r, 0);
+    await saved();
+    await settled();
+    signal(false);
+    await doing(() => r.current.handleReplaceBatter({ fromId: "a1", toId: "a5" }));
+    let fail = () => undefined as void;
+    net.gate = () => new Promise<void>((_, no) => (fail = () => no(new TypeError("Failed to fetch"))));
+    signal(true);
+    await waitFor(() => expect(sent.at(-1)).toEqual(["replaceBatter"]));
+    const { currentBowlerId, strikerId, nonStrikerId, handleScore } = r.current;
+    const scored = handleScore(currentBowlerId!, strikerId!, nonStrikerId!, { runsScored: 4 }, { hold: true });
+    await settled();
+    cleanup();
+    net.gate = good.gate;
+    fail();
+    await scored;
+    await waitFor(() => expect(waiting()).toEqual([]), { timeout: 5_000 });
+    stop();
+    expect(sent.at(-1)!.at(-1)).toBe("4");
+    expect(onServer()).toEqual(["0", "4"]);
+  });
+
   it("has the page opened next send it, where nothing else does", async () => {
     const r = await ready();
     signal(false);
