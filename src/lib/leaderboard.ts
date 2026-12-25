@@ -352,8 +352,8 @@ export function leaderboardFromPlayers(
     if (p.bi > 0 || p.wi > 0 || dismissals > 0) {
       const fieldPts = fieldingPoints(p);
       const summaryParts: string[] = [];
-      if (p.r > 0) summaryParts.push(`${p.r} runs`);
-      if (p.w > 0) summaryParts.push(`${p.w} wkts`);
+      if (p.r > 0) summaryParts.push(`${p.r} ${p.r === 1 ? "run" : "runs"}`);
+      if (p.w > 0) summaryParts.push(`${p.w} ${p.w === 1 ? "wkt" : "wkts"}`);
       if (dismissals > 0) summaryParts.push(`${dismissals} dism`);
       mvpList.push({
         userId,

@@ -111,6 +111,14 @@ describe("what is sent", () => {
     for (const left of ["days", "venue", "umpire1Name", "umpire2Name", "tournamentId", "clubId", "clubSide"] as const) expect(sent[left]).toBeUndefined();
   });
 
+  it("has the last batter bat on alone where the switch is on, and as the tournament has it in one of its matches", () => {
+    const box = rules({ wicketsPerInnings: 7, lastManStands: true });
+    expect(matchToMake(box, details(), lions, tigers, nowhere)).toMatchObject({ wicketsPerInnings: 7, lastManStands: true });
+    expect(detailWords(box, details()).title).toBe("Now · 7 wickets, the last batter bats on");
+    expect(withTournament(box, { match_format: "T20" }).lastManStands).toBe(false);
+    expect(withTournament(rules(), { match_format: "T20", last_man_stands: true }).lastManStands).toBe(true);
+  });
+
   it("is a Test without overs, over its days", () => {
     expect(matchToMake(withLength(rules(), "test", 20, 3), details(), lions, tigers, nowhere)).toMatchObject({ matchFormat: "Test", oversPerInnings: null, inningsPerSide: 2, days: 3 });
     expect(matchToMake(withLength(rules(), "two", 40, 2), details(), lions, tigers, nowhere)).toMatchObject({ matchFormat: "Custom", oversPerInnings: 40, inningsPerSide: 2, days: 2 });
@@ -141,6 +149,10 @@ describe("the quiet row", () => {
     });
     expect(detailWords(rules(), details({ later: true, title: "Final", umpire1: "Asha", umpire2: "Ravi" }))).toEqual({ title: "Later · 10 wickets", note: "Final, No ground, 2 umpires" });
     expect(extrasWords(rules())).toBe("6 balls an over, extras as usual");
+  });
+
+  it("is there to its end, on a small phone and in large letters too, where the last batter bats on", () => {
+    expect(detailWords(rules({ lastManStands: true }), details())).toEqual({ title: "Now · 10 wickets, the last batter bats on", titleLines: 0, note: "No ground, no umpires" });
   });
 });
 

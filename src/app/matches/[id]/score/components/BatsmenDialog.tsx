@@ -51,12 +51,20 @@ interface BatsmenDialogProps {
   /** The batters at the crease now (null: that end is empty). */
   strikerId: string | null;
   nonStrikerId: string | null;
+  /** Whoever is in bats on alone: nobody is awaited, a partner may come late. */
+  batsAlone?: boolean;
+  /**
+   * Whether the match lets its last batter bat on alone. False: offered once
+   * nobody is left to come in. Absent: never (a super over).
+   */
+  lastBatsOn?: boolean;
   dismissedPlayerIds?: Set<string>;
   /**
-   * Receives the pair to confirm. Nothing on the screen changes before:
-   * picks stay in the dialog until Confirm.
+   * Receives the pair to confirm (no non-striker: the striker bats on
+   * alone). Nothing on the screen changes before: picks stay in the dialog
+   * until Confirm.
    */
-  onConfirm: (pair: { strikerId: string; nonStrikerId: string }) => void;
+  onConfirm: (pair: { strikerId: string; nonStrikerId: string | null }) => void;
   isProcessing: boolean;
   /** Adds a player to the batting side; resolves to their id. */
   onCreatePlayer?: PickerAddPlayer["onAdd"];
@@ -119,7 +127,8 @@ function hasBatted(
  *   next in is suggested); the not-out batter stays, and "Swap ends" sets
  *   who faces the next ball;
  * - both at the crease (a batter's Change): either end can be changed, as
- *   long as the batter leaving has not batted yet (otherwise: retire).
+ *   long as the batter leaving has not batted yet (otherwise: retire). So
+ *   can whoever bats on alone.
  */
 export function BatsmenDialog({
   open,
@@ -132,6 +141,8 @@ export function BatsmenDialog({
   currentBowlerId,
   strikerId,
   nonStrikerId,
+  batsAlone = false,
+  lastBatsOn,
   focusEnd = null,
   dismissedPlayerIds,
   onConfirm,
@@ -143,9 +154,11 @@ export function BatsmenDialog({
   side,
   matchState,
 }: BatsmenDialogProps) {
+  /** Whoever bats on alone is being changed: there is one end only. */
+  const changingLone = batsAlone && focusEnd === "striker";
   /** The not-out batter after a wicket (their end is not to be replaced). */
   const survivor =
-    Boolean(strikerId) !== Boolean(nonStrikerId)
+    !changingLone && Boolean(strikerId) !== Boolean(nonStrikerId)
       ? (strikerId ?? nonStrikerId)
       : null;
 
@@ -195,7 +208,11 @@ export function BatsmenDialog({
       const fresh = { striker: strikerId, nonStriker: nonStrikerId };
       const empty = firstEmpty(fresh);
       setDraft(fresh);
-      setActiveSlot(strikerId && nonStrikerId && focusEnd ? focusEnd : empty);
+      setActiveSlot(
+        changingLone || (strikerId && nonStrikerId && focusEnd)
+          ? (focusEnd ?? empty)
+          : empty,
+      );
       setCorrecting(false);
       setRightId(null);
     }
@@ -268,7 +285,9 @@ export function BatsmenDialog({
     }
     const next = { ...draft, [key]: id };
     setDraft(next);
-    if (!newBatterSlot && !next[otherKey]) setActiveSlot(otherKey);
+    if (!newBatterSlot && !changingLone && !next[otherKey]) {
+      setActiveSlot(otherKey);
+    }
   };
 
   const swapEnds = () => {
@@ -282,7 +301,7 @@ export function BatsmenDialog({
   );
 
   const canConfirm =
-    Boolean(draft.striker && draft.nonStriker) &&
+    Boolean(draft.striker && (draft.nonStriker || changingLone)) &&
     draft.striker !== draft.nonStriker &&
     !isOpponent(draft.striker) &&
     !isOpponent(draft.nonStriker) &&
@@ -290,7 +309,7 @@ export function BatsmenDialog({
     !isProcessing;
 
   const confirm = () => {
-    if (!canConfirm || !draft.striker || !draft.nonStriker) return;
+    if (!canConfirm || !draft.striker) return;
     onConfirm({ strikerId: draft.striker, nonStrikerId: draft.nonStriker });
   };
 
@@ -339,11 +358,12 @@ export function BatsmenDialog({
   };
 
   const pickingFor = newBatterSlot ?? activeSlot;
-  const changing = Boolean(strikerId && nonStrikerId && focusEnd);
+  const changing =
+    changingLone || Boolean(strikerId && nonStrikerId && focusEnd);
   // Both in: the batter at the end being changed, when they have batted
   // (they retire instead of being replaced).
   const occupant =
-    strikerId && nonStrikerId
+    changingLone || (strikerId && nonStrikerId)
       ? pickingFor === "striker"
         ? strikerId
         : nonStrikerId
@@ -372,15 +392,19 @@ export function BatsmenDialog({
     if (!canReplace || !battedOccupant || !rightId || !onReplace) return;
     void onReplace(battedOccupant, rightId);
   };
+  const openers = !strikerId && !nonStrikerId;
+  /** Nobody is in, long after the start: whoever batted alone is off hurt. */
+  const begun = (battingPerformances ?? []).some((p) => hasBatted(p, false));
   // The task, in the title; the action, on the button.
   const title = survivor
     ? "Choose the new batter"
-    : !strikerId && !nonStrikerId
-      ? "Choose the opening batters"
+    : openers
+      ? begun
+        ? "Choose the batters"
+        : "Choose the opening batters"
       : changing
         ? `Change ${nameOf(focusEnd === "striker" ? strikerId : nonStrikerId) ?? "batter"}`
         : "Batters at the crease";
-  const openers = !strikerId && !nonStrikerId;
   const confirmLabel = fixing
     ? rightId
       ? `Replace with ${nameOf(rightId)}`
@@ -403,7 +427,7 @@ export function BatsmenDialog({
       : activeSlot === "striker"
         ? draft.nonStriker
           ? `Tap the striker. ${nameOf(draft.nonStriker)} stays marked as non-striker.`
-          : "Tap the striker (who faces the first ball), then the non-striker."
+          : `Tap the striker (who faces the ${begun ? "next" : "first"} ball), then the non-striker.`
         : draft.striker
           ? `Now tap the non-striker. ${nameOf(draft.striker)} stays marked as striker.`
           : "Tap the non-striker.";
@@ -430,9 +454,25 @@ export function BatsmenDialog({
       username: r.username ?? null,
       unavailable: r.disabledReason ?? "Batting now",
     }));
+  /** Who would bat on alone: whoever is in, or was picked first when nobody is. */
+  const last =
+    survivor ?? (openers && begun ? (draft.striker ?? draft.nonStriker) : null);
   // After a wicket with nobody left to come in: all out, unless a player
   // is added (local matches often add the next batter as he walks in).
-  const nobodyLeft = Boolean(survivor) && pickable.length === 0;
+  const nobodyLeft = Boolean(last) && !pickable.some((r) => r.id !== last);
+  const alone =
+    last && !batsAlone && (lastBatsOn || (lastBatsOn === false && nobodyLeft)) ? (
+      <Button
+        type="button"
+        // The rule and nobody left: this is what comes next.
+        variant={lastBatsOn && nobodyLeft ? "default" : "outline"}
+        className="h-auto min-h-11 w-full whitespace-normal text-balance py-2 font-semibold"
+        onClick={() => onConfirm({ strikerId: last, nonStrikerId: null })}
+        disabled={isProcessing}
+      >
+        {nameOf(last)} bats on alone
+      </Button>
+    ) : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -448,9 +488,13 @@ export function BatsmenDialog({
               : fixing
                 ? `Pick who was batting instead of ${nameOf(battedOccupant)}.`
                 : battedOccupant
-                  ? "Swap ends, correct a wrong pick, or retire them."
+                  ? changingLone
+                    ? "Correct a wrong pick, or retire them."
+                    : "Swap ends, correct a wrong pick, or retire them."
                   : changing
-                    ? "Tap who replaces them. The other batter stays."
+                    ? changingLone
+                      ? "Tap who replaces them."
+                      : "Tap who replaces them. The other batter stays."
                     : openers
                       ? openersHint
                       : "Tap a player to fill the highlighted end."}
@@ -458,35 +502,43 @@ export function BatsmenDialog({
         </DialogHeader>
         {matchState}
         <div className={cn("space-y-3", PICKER_TASK)}>
-          <div className="grid grid-cols-[1fr_auto_1fr] items-stretch gap-2">
-            {slotButton("striker", "Striker", draft.striker)}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              // As tall as the end cards; 44 px wide to tap (the grid's
-              // gaps take the rest).
-              className="h-auto w-11 self-stretch"
-              onClick={swapEnds}
-              disabled={!draft.striker && !draft.nonStriker}
-              aria-label="Swap ends"
-              title="Swap ends"
-            >
-              <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
-            </Button>
-            {slotButton("nonStriker", "Non-striker", draft.nonStriker)}
-          </div>
+          {!changingLone && (
+            <div className="grid grid-cols-[1fr_auto_1fr] items-stretch gap-2">
+              {slotButton("striker", "Striker", draft.striker)}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                // As tall as the end cards; 44 px wide to tap (the grid's
+                // gaps take the rest).
+                className="h-auto w-11 self-stretch"
+                onClick={swapEnds}
+                disabled={!draft.striker && !draft.nonStriker}
+                aria-label="Swap ends"
+                title="Swap ends"
+              >
+                <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
+              </Button>
+              {slotButton("nonStriker", "Non-striker", draft.nonStriker)}
+            </div>
+          )}
 
-          {nobodyLeft && (
+          {(nobodyLeft || (openers && begun)) && (
             <div
               role="status"
               className="space-y-2 rounded-lg border border-border bg-muted/50 p-3 text-sm"
             >
               <p>
-                Everyone in the squad has batted. Add the next batter below, or
-                end the innings if the side is all out.
+                {openers
+                  ? "If nobody can come in, end the innings."
+                  : `Everyone in the squad has batted. ${
+                      batsAlone
+                        ? "Add whoever came late below."
+                        : "Add the next batter below, or end the innings if the side is all out."
+                    }`}
               </p>
-              {onEndInnings && (
+              {nobodyLeft && lastBatsOn && alone}
+              {onEndInnings && !batsAlone && (
                 <Button
                   type="button"
                   variant="outline"
@@ -496,6 +548,14 @@ export function BatsmenDialog({
                 >
                   End innings (all out)
                 </Button>
+              )}
+              {nobodyLeft && !lastBatsOn && alone && (
+                <>
+                  {alone}
+                  <p className="text-xs text-muted-foreground">
+                    If your rules allow it. It then goes for both sides.
+                  </p>
+                </>
               )}
             </div>
           )}
@@ -615,6 +675,7 @@ export function BatsmenDialog({
               alsoNamed={notPickable}
             />
           )}
+          {!nobodyLeft && alone}
 
           {/* Pinned on phones: reachable however long the squad is */}
           <div className={PINNED_ACTION}>

@@ -49,6 +49,8 @@ function All({ m, onPart }: { m: NewMatch; onPart: (part: Part) => void }) {
       <Field testID="ground" label="Ground" value={d.venue} onChangeText={(venue) => m.setDetails({ venue })} placeholder="Where you play" maxLength={120} autoCapitalize="words" returnKeyType="done" />
       <List>
         <Stepper testID="wickets" title="Wickets a side" one="wicket" value={rules.wicketsPerInnings} {...LIMITS.wickets} onChange={(wicketsPerInnings) => m.setRules({ ...rules, wicketsPerInnings })} />
+        {/* Its matches take this from a tournament. */}
+        {m.tournament ? null : <SwitchRow testID="last-batter" title="The last batter bats on alone" on={rules.lastManStands} onToggle={() => m.setRules({ ...rules, lastManStands: !rules.lastManStands })} />}
       </List>
       <List>
         {m.tournaments.length > 0 ? <Row testID="part-tournament" icon={Trophy} title={TITLE.tournament} note={m.tournament?.name ?? "None"} onPress={() => onPart("tournament")} /> : null}

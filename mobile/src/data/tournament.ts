@@ -110,6 +110,7 @@ export interface TournamentPage {
     custom_overs?: number | null;
     match_days?: number | null;
     wickets_per_innings?: number | null;
+    last_man_stands?: boolean | null;
     season_id?: string | null;
     club_id: string | null;
     auction_status?: "setup" | "live" | "paused" | "finished" | null;
@@ -145,7 +146,7 @@ export function useTournamentPage(id: string) {
       const [stored, entries, matches] = await Promise.all([
         readTable(),
         read<Entry[]>(db.from("tournament_registrations").select("*, team:teams(id, name, short_name, logo_url, team_players(count), captain:users!teams_captain_id_fkey(full_name))").eq("tournament_id", id)),
-        readMatches(db.from("matches").select(`${MATCH_COLUMNS}, stage, round, group_name, created_at, wickets_per_innings, dls_revision, umpire1_name, umpire2_name`).eq("tournament_id", id).order("scheduled_at", { ascending: true })),
+        readMatches(db.from("matches").select(`${MATCH_COLUMNS}, stage, round, group_name, created_at, wickets_per_innings, last_man_stands, dls_revision, umpire1_name, umpire2_name`).eq("tournament_id", id).order("scheduled_at", { ascending: true })),
       ]);
       // A result whose update of the table failed: the server puts it in.
       const behind = hasMissedResult(stored ?? [], tableMatches(tournament, matches)) && (await catchUpTable(id).catch(() => false));

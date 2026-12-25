@@ -171,7 +171,9 @@ export function statsLine(player: Pick<PoolPlayer, "stats">): string {
   const parts = [
     `${stats.matches} ${stats.matches === 1 ? "match" : "matches"}`,
   ];
-  if (stats.runs > 0) parts.push(`${stats.runs} runs`);
+  if (stats.runs > 0) {
+    parts.push(`${stats.runs} ${stats.runs === 1 ? "run" : "runs"}`);
+  }
   if (stats.wickets > 0) {
     parts.push(
       `${stats.wickets} ${stats.wickets === 1 ? "wicket" : "wickets"}`,

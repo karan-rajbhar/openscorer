@@ -16,6 +16,10 @@ import { type UndoneBall } from "~/lib/scoring-undo";
 import {
   processDeliveryLocally,
   deliveriesIn,
+  isAlone,
+  isInningsOver,
+  withBatters,
+  withLoneBatter,
   withPlayersIn,
 } from "~/lib/offline-scoring-engine";
 import type {
@@ -33,18 +37,24 @@ import { changesBalls, isCorrection } from "./corrections";
 import { isSquadAddition } from "./queueing";
 
 /** A retirement on the local context (offline): the batter leaves the crease. */
-export function retireLocally(
-  ctx: LocalScoringContext,
+function retireLocally(
+  ctx: ReplayedContext,
   p: RetireBatterPayload,
-): LocalScoringContext {
-  return {
+): ReplayedContext {
+  // Retired hurt is not out; retired out is a wicket.
+  const isOut = p.type === "retired_out";
+  const after = withLoneBatter({
     ...withPlayersIn(ctx, {
       strikerId: ctx.strikerId === p.playerId ? null : ctx.strikerId,
       nonStrikerId: ctx.nonStrikerId === p.playerId ? null : ctx.nonStrikerId,
     }),
-    // Retired hurt is not out; retired out is a wicket.
-    totalWickets: ctx.totalWickets + (p.type === "retired_out" ? 1 : 0),
-  };
+    ...(isOut && {
+      totalWickets: ctx.totalWickets + 1,
+      out: { ...ctx.out, [p.playerId]: p.type },
+    }),
+  });
+  // The last of them: over, as after a ball. Nobody is to come in.
+  return isInningsOver(after) ? { ...after, inningsCompleted: true } : after;
 }
 
 /**
@@ -52,7 +62,7 @@ export function retireLocally(
  * side count at once; runs to the fielding side are credited by the server
  * to that side's own innings.
  */
-export function penaltyLocally(
+function penaltyLocally(
   ctx: LocalScoringContext,
   p: AwardPenaltyPayload,
   match: DeviceInningsMatch | null,
@@ -96,6 +106,8 @@ export function endInningsLocally(
     targetRuns: next.target,
     deliveriesInOver: 0,
     figures: undefined,
+    out: undefined,
+    loneBatterId: null,
   };
 }
 
@@ -191,6 +203,14 @@ export function matchWithSuperOver(prev: Match): Match {
   };
 }
 
+/** The match with `id` batting on alone in the innings in play (null: two are in), and by its rules from then on. */
+export function matchWithLoneBatter(prev: Match, id: string | null): Match {
+  const innings = prev.innings?.map((i) =>
+    i.innings_number === prev.current_innings ? { ...i, lone_batter_id: id } : i,
+  );
+  return { ...prev, innings, ...(id && { last_man_stands: true }) };
+}
+
 /** Shown by the offline engine alone: neither predicted nor a correction of balls. */
 export const inOfflineMode = (a: QueuedAction): boolean =>
   !a.instant && !isCorrection(a) && !isSquadAddition(a);
@@ -252,18 +272,23 @@ const REPLAY_STEPS: {
   [T in QueuedAction["type"]]?: ReplayStep<Extract<QueuedAction, { type: T }>>;
 } = {
   recordBall: (ctx, { payload: p }) => {
+    // Null: bowled to the last batter, on alone.
+    const alone = p.nonStrikerId === null;
     const after = processDeliveryLocally(
-      withPlayersIn(ctx, {
-        strikerId: p.batsmanId || ctx.strikerId,
-        nonStrikerId: p.nonStrikerId || ctx.nonStrikerId,
-        bowlerId: p.bowlerId || ctx.bowlerId,
-      }),
+      withPlayersIn(
+        { ...ctx, loneBatterId: alone ? p.batsmanId : ctx.loneBatterId },
+        {
+          strikerId: p.batsmanId || ctx.strikerId,
+          nonStrikerId: alone ? null : p.nonStrikerId || ctx.nonStrikerId,
+          bowlerId: p.bowlerId || ctx.bowlerId,
+        },
+      ),
       p.event,
     );
     return { ...after, lastOverBowlerId: after.overCompleted ? p.bowlerId : ctx.lastOverBowlerId };
   },
   setBatsmen: (ctx, { payload: p }) => ({
-    ...withPlayersIn(ctx, { strikerId: p.strikerId, nonStrikerId: p.nonStrikerId }),
+    ...withBatters(ctx, p.strikerId, p.nonStrikerId),
     needsBatsman: false,
   }),
   setBowler: (ctx, { payload: p }) => ({
@@ -279,10 +304,14 @@ const REPLAY_STEPS: {
       : ctx,
   replaceBatter: (ctx, { payload: p }) => {
     const swap = (x: string | null) => (x === p.fromId ? p.toId : x);
+    // Whoever was recorded by mistake has nothing, should they come in later.
+    const { batting, bowling } = ctx.figures ?? { batting: {}, bowling: {} };
     return {
       ...ctx,
+      figures: { batting: { ...batting, [p.fromId]: [0, 0] }, bowling },
       strikerId: swap(ctx.strikerId),
       nonStrikerId: swap(ctx.nonStrikerId),
+      loneBatterId: swap(ctx.loneBatterId ?? null),
     };
   },
   retireBatter: (ctx, { payload }) => retireLocally(ctx, payload),
@@ -324,6 +353,9 @@ const REPLAY_STEPS: {
     wicketsPerInnings: 2,
     deliveriesInOver: 0,
     figures: undefined,
+    out: undefined,
+    lastBatsOn: false,
+    loneBatterId: null,
   }),
 };
 
@@ -428,7 +460,9 @@ export function leavesOpen(
 export function changesWhatWas(action: QueuedAction, before: ReplayedContext): boolean {
   switch (action.type) {
     case "setBatsmen":
-      return Boolean(before.strikerId && before.nonStrikerId && !before.needsBatsman);
+      return Boolean(
+        before.strikerId && (before.nonStrikerId || isAlone(before)) && !before.needsBatsman,
+      );
     case "setBowler":
       return Boolean(before.bowlerId && !before.needsBowler);
     default:
@@ -450,6 +484,7 @@ export function undoneOnDevice(
         bowlerId: action.payload.bowlerId,
         batsmanId: action.payload.batsmanId,
         nonStrikerId: action.payload.nonStrikerId,
+        ...(action.payload.nonStrikerId === null && { alone: true }),
         event: action.payload.event,
         isEvent: false,
       };

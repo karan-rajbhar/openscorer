@@ -22,7 +22,7 @@ import {
   OVERS_COLLECTION,
   PLAYER_MATCHES_COLLECTION,
   replaceDeep,
-  SCORECARD_FIELDS,
+  PLAYER_FIELDS,
 } from "./scorecard";
 import { runScoringTransaction } from "./scoring/tx";
 import { syncMatchRecords } from "./stats-sync";
@@ -141,7 +141,7 @@ export async function remapScorecardUserId(
     const rewritten = new Set<string>();
     for (const inn of innings) {
       const patch: Record<string, unknown> = {};
-      for (const field of SCORECARD_FIELDS) {
+      for (const field of PLAYER_FIELDS) {
         if (!(field in inn)) continue;
         const next = replaceDeep(inn[field], oldId, newId);
         if (JSON.stringify(next) !== JSON.stringify(inn[field]))

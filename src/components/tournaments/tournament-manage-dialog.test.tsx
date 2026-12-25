@@ -128,6 +128,25 @@ describe("TournamentManageDialog Component", () => {
     });
   });
 
+  it("asks whether the last batter bats on alone", async () => {
+    vi.mocked(updateTournament).mockResolvedValue({ success: true } as never);
+    render(<TournamentManageDialog tournament={{ ...dummyTournament, last_man_stands: true }} />);
+    const saved = async (n: number) => {
+      fireEvent.submit(screen.getByTestId("tournament-manage-form"));
+      await waitFor(() => expect(updateTournament).toHaveBeenCalledTimes(n));
+      return vi.mocked(updateTournament).mock.calls[n - 1]![1].get("last_man_stands");
+    };
+    const open = () => {
+      fireEvent.click(screen.getByRole("button", { name: /manage tournament settings/i }));
+      return screen.getByLabelText("The last batter bats on alone");
+    };
+    expect(open()).toBeChecked();
+    expect(await saved(1)).toBe("true");
+    await waitFor(() => expect(screen.queryByTestId("tournament-manage-form")).toBeNull());
+    fireEvent.click(open());
+    expect(await saved(2)).toBe("false");
+  });
+
   it("validates that tournament name cannot be empty", async () => {
     render(
       <TournamentManageDialog

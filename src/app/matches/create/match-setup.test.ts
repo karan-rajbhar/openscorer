@@ -119,13 +119,14 @@ describe("last-used setup", () => {
   });
 
   it("round-trips the setup and keeps recent teams newest first", () => {
-    const rules = { ...DEFAULT_SETUP, matchFormat: "T10" as const, oversPerInnings: 10 };
+    const rules = { ...DEFAULT_SETUP, matchFormat: "T10" as const, oversPerInnings: 10, lastManStands: true };
     saveSetup(rules, "a", "b");
     saveSetup(rules, "c", "a");
     const loaded = loadSetup();
     expect(loaded).toMatchObject({
       matchFormat: "T10",
       oversPerInnings: 10,
+      lastManStands: true,
       lastTeam1Id: "c",
       recentTeamIds: ["c", "a", "b"],
     });

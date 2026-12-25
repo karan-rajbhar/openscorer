@@ -208,6 +208,8 @@ export function PartnershipCard({
     { id: state.striker_id, name: state.striker_name },
     { id: state.non_striker_id, name: state.non_striker_name },
   ];
+  // One of them is out while it is up.
+  if (batters.some((b) => !b.name)) return null;
   return (
     <CardShell
       className="max-w-208"

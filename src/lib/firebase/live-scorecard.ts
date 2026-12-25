@@ -43,6 +43,8 @@ export interface LiveScorecardInnings {
   bowl: string[];
   fow: string[];
   par: string[];
+  /** Who bats on alone (`lone_batter_id`), by index; absent when nobody does. */
+  lone?: number;
 }
 
 export interface LiveScorecardDoc {
@@ -95,6 +97,7 @@ export type ScorecardSource = Pick<
   | "extras_bonuses"
   | "target_runs"
   | "is_completed"
+  | "lone_batter_id"
 > & {
   match_id?: string | null;
   batting?: BattingEntry[] | null;
@@ -286,6 +289,7 @@ export function buildLiveScorecard(input: {
     par: (inn.partnerships ?? []).map((r) =>
       encodeRow(r, PARTNERSHIP_COLUMNS, p),
     ),
+    ...(inn.lone_batter_id ? { lone: index(inn.lone_batter_id) } : {}),
   }));
   return {
     match_id: input.matchId,
@@ -341,6 +345,7 @@ export function decodeLiveScorecard(doc: LiveScorecardDoc): {
         partnerships: (e.par ?? []).map((r) =>
           decodeRow(r, PARTNERSHIP_COLUMNS, players),
         ),
+        ...(e.lone === undefined ? {} : { lone_batter_id: players[e.lone] }),
       }) as unknown as ScorecardSource,
   );
   return { innings, names };
@@ -382,6 +387,8 @@ export function liveScorecardView(doc: LiveScorecardDoc): LiveScorecardView {
     return {
       ...totals,
       match_id: matchId,
+      // Said also when nobody does any more: the fetched innings may be older.
+      lone_batter_id: inn.lone_batter_id ?? null,
       // The stands as stored (the scorecard names them from the batting
       // rows), so a live innings never shows the fetched, older ones.
       partnerships: inn.partnerships ?? [],

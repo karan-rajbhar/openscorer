@@ -203,6 +203,9 @@ describe("statsLine", () => {
         },
       }),
     ).toBe("12 matches · 340 runs · 9 wickets");
+    expect(
+      statsLine({ stats: { matches: 1, runs: 1, wickets: 0, strike_rate: 50, economy: null } }),
+    ).toBe("1 match · 1 run");
   });
 });
 

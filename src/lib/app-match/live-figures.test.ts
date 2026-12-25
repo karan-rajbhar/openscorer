@@ -64,6 +64,17 @@ describe("an innings in play", () => {
     expect(now.chance!.spoken).toMatch(/^Estimate: Coastal Kings \d+ percent to win$/);
   });
 
+  it("goes on with whoever bats on alone, who has one wicket left", () => {
+    const lee = bat("Lee Brook", 12, 9, { batting_position: 5, is_current_batsman: true, is_striker: true });
+    const now = (more: Partial<Innings>, rule: Partial<Match> = { last_man_stands: true }) =>
+      liveFiguresOf(live(chase({ total_wickets: 5, batting_performances: [lee], partnerships: [], ...more }), { wickets_per_innings: 5, ...rule }))!;
+    const alone = now({ lone_batter_id: "Lee Brook" });
+    expect(alone.batters.map((b) => [b.name, b.facing])).toEqual([["Lee Brook", true]]);
+    expect(alone.chance!.sides[0]!.percent).toBeGreaterThan(0);
+    expect(alone.facts.map((f) => f.label)).toEqual(["Last wicket"]);
+    expect(now({}, {}).chance!.sides[0]!.percent).toBe(0);
+  });
+
   it("follows a revised target's overs", () => {
     const now = liveFiguresOf(live(chase({ target_runs: 130 }), { dls_revision: { innings_number: 2, overs: 18, target_runs: 130 } as unknown as Match["dls_revision"] }))!;
     expect(now.rates.slice(0, 3)).toEqual([["Required", "5.33"], ["Run rate", "7.39"], ["Target", "130"]]);

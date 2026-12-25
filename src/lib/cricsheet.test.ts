@@ -519,6 +519,16 @@ describe("Cricsheet export of events", () => {
   });
 });
 
+it("a ball to somebody who bats alone has no non-striker in it", () => {
+  const [first, second] = match.innings!;
+  const lone = { ...first!.ball_by_ball!.at(-1)!, non_striker_id: null, alone: true };
+  const json = buildCricsheetJson({ ...match, innings: [{ ...first!, ball_by_ball: [...first!.ball_by_ball!, lone] }, second!] });
+  const [, before, last] = deliveriesOf(json.innings[0]!) as unknown as { batter: string; non_striker?: string }[];
+  expect(before!.non_striker).toBe("Asha");
+  expect(last!.batter).toBe(before!.batter);
+  expect(last).not.toHaveProperty("non_striker");
+});
+
 describe("Cricsheet match info", () => {
   const { innings } = fx;
 

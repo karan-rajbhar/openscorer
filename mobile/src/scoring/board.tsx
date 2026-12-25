@@ -84,7 +84,9 @@ export function Crease({ s }: { s: LoadedScreen }) {
   const seats = useCreaseOrder(s.currentInnings, s.strikerId, s.nonStrikerId, s.rawDeliveries);
   const upper = strikerIsFirst(seats, s.strikerId, s.nonStrikerId);
   const facing = <Person key={upper ? 0 : 1} testID="striker" name={strikerDisplay?.name} missing="Choose the striker" role="striker" figures={strikerDisplay && `${strikerDisplay.runs} (${strikerDisplay.balls})`} note={strikerDisplay && bounds(strikerDisplay)} onPress={isScorer ? change("striker") : undefined} />;
-  const other = <Person key={upper ? 1 : 0} testID="non-striker" name={nonStrikerDisplay?.name} missing="Choose the other batter" role="nonStriker" figures={nonStrikerDisplay && `${nonStrikerDisplay.runs} (${nonStrikerDisplay.balls})`} note={nonStrikerDisplay && bounds(nonStrikerDisplay)} onPress={isScorer ? change("nonStriker") : undefined} />;
+  const other = s.batsAlone
+    ? <Person key={1} testID="non-striker" missing="Bats on alone" quiet spoken={isScorer ? `${strikerDisplay?.name ?? "The last batter"} bats on alone. Bring somebody in` : undefined} role="nonStriker" onPress={isScorer ? change("nonStriker") : undefined} />
+    : <Person key={upper ? 1 : 0} testID="non-striker" name={nonStrikerDisplay?.name} missing="Choose the other batter" role="nonStriker" figures={nonStrikerDisplay && `${nonStrikerDisplay.runs} (${nonStrikerDisplay.balls})`} note={nonStrikerDisplay && bounds(nonStrikerDisplay)} onPress={isScorer ? change("nonStriker") : undefined} />;
   return (
     <Card style={{ overflow: "hidden" }}>
       <StrikeMark row={strikerDisplay ? (upper ? 0 : 1) : null}>{upper ? [facing, other] : [other, facing]}</StrikeMark>
@@ -106,18 +108,18 @@ const bounds = (p: { fours: number; sixes: number }) => [p.fours ? `${p.fours}×
 
 const ROLE = { striker: "On strike", nonStriker: "Not on strike", bowler: "Bowling" } as const;
 
-function Person({ name, missing, figures, note, role, onPress, testID }: {
-  name?: string | null; missing: string; figures?: string | null; note?: string | null; role: keyof typeof ROLE; onPress?: () => void; testID: string;
+function Person({ name, missing, quiet = false, spoken, figures, note, role, onPress, testID }: {
+  name?: string | null; missing: string; /** Nobody is awaited there. */ quiet?: boolean; spoken?: string; figures?: string | null; note?: string | null; role: keyof typeof ROLE; onPress?: () => void; testID: string;
 }) {
   const colors = useColors();
   const facing = role === "striker";
   return (
-    <Press testID={testID} onPress={onPress} disabled={!onPress} accessibilityLabel={name ? `${ROLE[role]}: ${name}, ${figures ?? ""}. Change` : missing}>
+    <Press testID={testID} onPress={onPress} disabled={!onPress} accessibilityLabel={name ? `${ROLE[role]}: ${name}, ${figures ?? ""}. Change` : (spoken ?? missing)}>
       <View style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16 }}>
         <View style={{ width: 18, alignItems: "center" }}>
           {role === "bowler" ? <View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: colors.live }} /> : name ? <Bat color={facing ? colors.link : alpha(colors.mutedText, 0.35)} /> : null}
         </View>
-        <T v={facing ? "strong" : "body"} c={name ? "foreground" : "onSoft"} numberOfLines={1} style={{ flex: 1 }}>{name ?? missing}</T>
+        <T v={facing ? "strong" : "body"} c={name ? "foreground" : quiet ? "muted" : "onSoft"} numberOfLines={1} style={{ flex: 1 }}>{name ?? missing}</T>
         {name && note ? <T v="small" c="muted" figures>{note}</T> : null}
         {name && figures ? <T v="strong" figures style={{ minWidth: 58, textAlign: "right" }}>{figures}</T> : null}
         {onPress ? <ChevronDown size={16} color={colors.mutedText} /> : null}

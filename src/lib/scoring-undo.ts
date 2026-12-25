@@ -37,6 +37,8 @@ export interface UndoneBall {
   bowlerId: string | null;
   batsmanId: string | null;
   nonStrikerId: string | null;
+  /** Bowled to the last batter, on alone: with nobody at the other end. */
+  alone?: boolean;
   event: BallEvent;
   /** A penalty / retirement entry rather than a delivery (no redo). */
   isEvent: boolean;
@@ -195,6 +197,7 @@ export function undoneBallOf(b: LastBall): UndoneBall {
     bowlerId: b.bowler_id ?? null,
     batsmanId: b.batsman_id ?? null,
     nonStrikerId: b.non_striker_id ?? null,
+    ...(b.alone && { alone: true }),
     isEvent: Boolean(b.penalty_team_id) || !b.bowler_id,
     event: {
       runsScored: b.runs_scored ?? 0,

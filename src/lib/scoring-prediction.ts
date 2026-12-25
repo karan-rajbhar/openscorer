@@ -41,10 +41,10 @@ import {
 } from "~/app/matches/[id]/score/saving/corrections";
 import {
   ballDocsAfter,
-  battingWithCrease,
   bowlingWithBowler,
   checkBallArgs,
   creaseChangeError,
+  creasePatch,
   eventDocsAfter,
   inningsComplete,
   isOut,
@@ -60,7 +60,7 @@ import {
   overDocId,
   type OversRow,
 } from "./firebase/scorecard";
-import { isDecidingInnings } from "./firebase/scoring/result";
+import { isDecidingInnings, lastBatsOn } from "./firebase/scoring/result";
 import { docsAfterCorrection } from "./firebase/scoring/undo-docs";
 import type { InningsRow, MatchesRow } from "./firebase/types";
 import type {
@@ -363,7 +363,7 @@ export function predictEvent<M extends SnapshotMatch, D>(
 function creaseRefusal(
   innings: InningsRow,
   strikerId: string,
-  nonStrikerId: string,
+  nonStrikerId: string | null,
 ): string | null {
   const batting = innings.batting ?? [];
   const named = (b: { user_id: string }) =>
@@ -374,29 +374,40 @@ function creaseRefusal(
   return creaseChangeError(innings, strikerId, nonStrikerId);
 }
 
-/** A crease change (`set_current_batsmen`) applied to `state`. */
+/**
+ * A crease change (`set_current_batsmen`) applied to `state`. `nonStrikerId`
+ * null: the striker bats on alone, and the match is played so from now on.
+ */
 export function predictBatsmen<M extends SnapshotMatch, D>(
   state: ScreenState<M, D>,
-  payload: { strikerId: string; nonStrikerId: string },
+  payload: { strikerId: string; nonStrikerId: string | null },
   names: Names,
 ): Prediction<M, D> {
   const base = currentBase(state);
   if (!base) return fail("no_base");
   const { strikerId, nonStrikerId } = payload;
   if (strikerId === nonStrikerId) return fail("invalid_input");
+  let { snapshot } = state;
+  if (nonStrikerId === null) {
+    const rules = { ...snapshot.match, last_man_stands: true };
+    if (!lastBatsOn(rules as unknown as MatchesRow, base.innings.innings_number)) {
+      return fail("invalid_input");
+    }
+    snapshot = { ...snapshot, match: rules };
+  }
   const batting = base.innings.batting;
   if (!Array.isArray(batting)) return fail("no_scorecard");
   const refused = creaseRefusal(base.innings, strikerId, nonStrikerId);
   if (refused) return fail(refused);
-  const next = battingWithCrease(batting, strikerId, nonStrikerId);
-  if (!next) return { ok: true, state: { ...state, base }, endsInnings: false };
+  const patch = creasePatch(base.innings, strikerId, nonStrikerId);
+  if (!patch) return { ok: true, state: { ...state, base }, endsInnings: false };
   try {
     return {
       ok: true,
       state: withInnings(
-        state,
+        { ...state, snapshot },
         base,
-        { ...base.innings, batting: next },
+        { ...base.innings, ...patch },
         null,
         names,
       ),

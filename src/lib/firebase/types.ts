@@ -561,7 +561,10 @@ export type InningsSummaryEntry = Pick<
   | "target_runs"
 > &
   // Only when true, so older summaries stay as they were.
-  Partial<Pick<InningsRow, "declared" | "follow_on">>;
+  Partial<Pick<InningsRow, "declared" | "follow_on">> & {
+    /** Whoever batted on alone is out (`isAllOut`), whatever the wickets say. */
+    all_out?: boolean;
+  };
 
 /** A break in a two-innings match's play. */
 export type PlayBreak = "lunch" | "tea" | "stumps";
@@ -601,6 +604,12 @@ export interface InningsRow {
   declared?: boolean | null;
   /** This side is following on (Law 14): a third innings only. */
   follow_on?: boolean | null;
+  /**
+   * Who bats on alone, the other end empty for good (`last_man_stands`); out,
+   * they stay named here, and the innings is over. Absent or null: two are
+   * in, or a batter is waited for.
+   */
+  lone_batter_id?: string | null;
   created_at: string | null;
   updated_at: string | null;
   // Scorecard and caches (schema stage 2, see `scorecard.ts`).
@@ -709,6 +718,12 @@ export interface BallByBallRow {
    * them back; absent, it was who bowled that ball.
    */
   on_bowler_id?: string | null;
+  /**
+   * Its batter was batting on alone (`InningsRow.lone_batter_id`): there was
+   * nobody at the other end. Absent on every other entry, also one made while
+   * a batter was waited for.
+   */
+  alone?: boolean | null;
   seq: number;
   created_at: string | null;
 }
@@ -938,6 +953,8 @@ export interface LiveMatchStateRow {
   // Overlay fields (optional: documents written before they existed).
   /** The next delivery is a free hit (`~/lib/free-hit`). */
   free_hit?: boolean | null;
+  /** The striker bats on alone: nobody is awaited at the other end (absent otherwise). */
+  bats_alone?: boolean;
   striker_id?: string | null;
   striker_fours?: number | null;
   striker_sixes?: number | null;

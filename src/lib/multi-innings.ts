@@ -41,6 +41,7 @@ export type InningsLine = Pick<InningsRow, "team_id" | "innings_number"> &
       | "declared"
       | "follow_on"
       | "target_runs"
+      | "lone_batter_id"
     >
   >;
 
@@ -260,7 +261,9 @@ export function inningsScoreText(
   if (isForfeited(innings)) return "forfeited";
   const runs = runsOf(innings);
   const wickets = innings.total_wickets ?? 0;
-  if (innings.is_completed && !innings.declared && wickets >= wicketsCap) {
+  // Whoever bats on alone does so past the last wicket, until they are out too.
+  const all = innings.lone_batter_id ? wicketsCap + 1 : wicketsCap;
+  if (innings.is_completed && !innings.declared && wickets >= all) {
     return `${runs}`;
   }
   return `${runs}/${wickets}${innings.declared ? "d" : ""}`;

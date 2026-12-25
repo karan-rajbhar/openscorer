@@ -77,7 +77,7 @@ describe("MatchSettingsDialog (Mid-Game Rules & Format Adjustment)", () => {
     expect(screen.getByLabelText(/overs per innings/i)).toHaveValue(20);
     expect(screen.getByLabelText(/target runs/i)).toHaveValue(161);
     expect(screen.getByLabelText(/wickets per innings/i)).toHaveValue(10);
-    expect(screen.getByLabelText(/last man stands/i)).not.toBeChecked();
+    expect(screen.getByLabelText(/last batter bats on alone/i)).not.toBeChecked();
     expect(screen.getByLabelText(/golden ball/i)).not.toBeChecked();
   });
 
@@ -126,7 +126,7 @@ describe("MatchSettingsDialog (Mid-Game Rules & Format Adjustment)", () => {
     fireEvent.change(targetInput, { target: { value: "135" } });
 
     // Toggle Last Man Stands
-    const lmsCheckbox = screen.getByLabelText(/last man stands/i);
+    const lmsCheckbox = screen.getByLabelText(/last batter bats on alone/i);
     fireEvent.click(lmsCheckbox);
 
     // Toggle Golden Ball

@@ -235,6 +235,8 @@ export const MATCH: Match = {
 
 export const STRIKER = { id: idOf("Arjun Mehta"), name: "Arjun Mehta", runs: 58, balls: 41, fours: 5, sixes: 2, isStriker: true };
 export const NON_STRIKER = { id: idOf("Kabir Shah"), name: "Kabir Shah", runs: 12, balls: 9, fours: 1, sixes: 0, isStriker: false };
+/** The chase with one batter left, who bats on alone. */
+export const ALONE = { ...CHASE, lone_batter_id: STRIKER.id };
 export const BOWLER = { id: idOf("Imran Qureshi"), name: "Imran Qureshi", overs: 2.3, maidens: 0, runs: 19, wickets: 1 };
 export const LAST_BALLS = ["1", "0", "4"];
 

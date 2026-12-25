@@ -764,7 +764,8 @@ export async function recordBall(params: {
   matchId: string;
   bowlerId: string;
   batsmanId: string;
-  nonStrikerId: string;
+  /** Null: the last batter bats on alone. */
+  nonStrikerId: string | null;
   event: BallEvent;
   /** Idempotency key (offline queue id): a replay is not recorded twice. */
   clientActionId?: string | null;
@@ -890,10 +891,11 @@ export async function undoLastBall(
   }
 }
 
+/** `nonStrikerId` null: the last batter bats on alone. */
 export async function setCurrentBatsmen(
   matchId: string,
   strikerId: string,
-  nonStrikerId: string,
+  nonStrikerId: string | null,
   clientActionId?: string | null,
   basis?: ScoreBasis | null,
 ): Promise<{ error: string | null; delta?: ScoringDelta | null }> {

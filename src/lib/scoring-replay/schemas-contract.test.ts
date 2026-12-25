@@ -165,6 +165,14 @@ describe("payloads older queues hold", () => {
     });
   });
 
+  it("takes the last batter on alone, and a ball bowled to them", () => {
+    const alone = { strikerId: "s", nonStrikerId: null };
+    expect(accepted("setBatsmen", alone)).toEqual(alone);
+    expect(
+      accepted("recordBall", { ...ball, nonStrikerId: null, event: { runsScored: 1 } }),
+    ).toMatchObject({ batsmanId: "s", nonStrikerId: null });
+  });
+
   it("takes the corrections of who batted and who bowled", () => {
     accepted("swapBatters", { inningsId: "i", fromBallId: "b1", toBallId: "b9" });
     // No end ball: to the end of the innings.
@@ -206,6 +214,7 @@ describe("what stays refused", () => {
     refused("setBowler", { bowlerId: "" });
     refused("setBowler", { bowlerId: 7 });
     refused("setBatsmen", { strikerId: "s" });
+    refused("setBatsmen", { strikerId: null, nonStrikerId: "n" });
     refused("retireBatter", { playerId: "p", type: "gone" });
     refused("awardPenalty", { teamId: "t", runs: 0, reason: "", type: "penalty" });
     refused("updateBall", { ballId: "b1" });

@@ -208,6 +208,18 @@ describe("groupStandings", () => {
         ["a", 150, 5, 120],
       ]),
     ]).get("A")!;
+    // Won with the last batter in, alone: not all out, so the overs they took.
+    // Where nobody bats on alone, the last one was out on the winning runs.
+    const chase = (last_man_stands: boolean) =>
+      nrrFigures({ overs_per_innings: 8, wickets_per_innings: 5, last_man_stands }, [
+        { team_id: "x", innings_number: 1, total_runs: 60, total_wickets: 6, total_balls: 40 },
+        { team_id: "y", innings_number: 2, total_runs: 61, total_wickets: 5, total_balls: 30, target_runs: 61 },
+      ]);
+    expect(chase(true)).toEqual([
+      { teamId: "x", runs: 60, overs: 8 },
+      { teamId: "y", runs: 61, overs: 5 },
+    ]);
+    expect(chase(false)[1]).toEqual({ teamId: "y", runs: 61, overs: 8 });
     // All on 2 points: a has the best net run rate (b was all out, so
     // charged 20 overs, not 10).
     expect(standings.map((r) => [r.teamId, r.points])).toEqual([

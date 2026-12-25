@@ -4,7 +4,50 @@ import {
   isChaseInnings,
   nextInningsOnDevice,
   OFFLINE_MATCH_OVER,
+  wicketsOfInnings,
 } from "./innings-notice";
+
+describe("a side's wickets", () => {
+  const match = { overs_per_innings: 5, balls_per_over: 6, wickets_per_innings: 5 };
+  const rule = { ...match, last_man_stands: true };
+  const inn = (total_wickets: number, about: object = {}) =>
+    ({ innings_number: 1, total_wickets, ...about }) as never;
+  const a = (about: object) => ({ user_id: "a", ...about });
+
+  it("are the match's number", () => {
+    expect(wicketsOfInnings(match, inn(4))).toEqual({ allOut: false, inHand: 1 });
+    expect(wicketsOfInnings(match, inn(5))).toEqual({ allOut: true, inHand: 0 });
+  });
+
+  it("are one more where the last batter bats on alone, until they are out", () => {
+    expect(wicketsOfInnings(rule, inn(4))).toEqual({ allOut: false, inHand: 2 });
+    const alone = (about: object) => ({ lone_batter_id: "a", batting_performances: [a(about)] });
+    expect(wicketsOfInnings(rule, inn(5, alone({ is_current_batsman: true })))).toEqual({ allOut: false, inHand: 1 });
+    expect(wicketsOfInnings(rule, inn(6, alone({ is_out: true })))).toEqual({ allOut: true, inHand: 0 });
+    // A short side: alone long before the number.
+    expect(wicketsOfInnings(rule, inn(2, alone({ is_current_batsman: true })))).toEqual({ allOut: false, inHand: 1 });
+    expect(wicketsOfInnings(rule, inn(3, alone({ is_out: true })))).toEqual({ allOut: true, inHand: 0 });
+  });
+
+  it("do not end the innings while somebody who came late bats with them", () => {
+    const two = [a({ is_current_batsman: true }), { user_id: "b", is_current_batsman: true }];
+    expect(wicketsOfInnings(rule, inn(5, { batting_performances: two })).allOut).toBe(false);
+  });
+
+  it("had all fallen in an innings that ended with them, before the last batter could bat on", () => {
+    const left = { is_completed: true, batting_performances: [a({ is_current_batsman: true })] };
+    expect(wicketsOfInnings(rule, inn(5, left)).allOut).toBe(true);
+    // The overs ran out on whoever batted on, or on two who were in.
+    expect(wicketsOfInnings(rule, inn(5, { ...left, lone_batter_id: "a" })).allOut).toBe(false);
+    const two = [a({ is_current_batsman: true }), { user_id: "b", is_current_batsman: true }];
+    expect(wicketsOfInnings(rule, inn(5, { is_completed: true, batting_performances: two })).allOut).toBe(false);
+  });
+
+  it("are two in a super over, whatever the match's rule", () => {
+    expect(wicketsOfInnings(rule, inn(1, { innings_number: 3 }))).toEqual({ allOut: false, inHand: 1 });
+    expect(wicketsOfInnings(rule, inn(2, { innings_number: 3 }))).toEqual({ allOut: true, inHand: 0 });
+  });
+});
 
 describe("the innings-over banner", () => {
   it("knows which innings are chases (the match's and a super over's)", () => {

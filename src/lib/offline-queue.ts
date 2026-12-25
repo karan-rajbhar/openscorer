@@ -45,7 +45,8 @@ export interface PendingBallParams {
   matchId: string;
   bowlerId: string;
   batsmanId: string;
-  nonStrikerId: string;
+  /** Null: the last batter bats on alone. */
+  nonStrikerId: string | null;
   event: BallEvent;
 }
 
@@ -113,7 +114,8 @@ export interface QueuedRecordBall extends QueuedActionBase {
 
 export interface QueuedSetBatsmen extends QueuedActionBase {
   type: "setBatsmen";
-  payload: { strikerId: string; nonStrikerId: string };
+  /** `nonStrikerId` null: the last batter bats on alone. */
+  payload: { strikerId: string; nonStrikerId: string | null };
 }
 
 export interface QueuedSetBowler extends QueuedActionBase {

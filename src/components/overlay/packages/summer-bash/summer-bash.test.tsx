@@ -17,7 +17,7 @@ import type { LiveMatchState } from "../../types";
 import { resolveOverlayPackage } from "../registry";
 import type { ElementBaseProps, StingKind } from "../types";
 import { SUMMER_BASH, SUMMER_BASH_ELEMENTS } from ".";
-import { codeSize, SummerBashScoreBug } from "./bug";
+import { codeSize, slimScoreWidth, SummerBashScoreBug } from "./bug";
 import { ResultCard, ScorecardCard } from "./cards";
 import {
   hueDistance,
@@ -119,6 +119,33 @@ describe("fitting text", () => {
     expect(wordSize("THREE WICKETS", 200)).toBeLessThan(200);
     expect(codeSize("RIV", 40)).toBe(40);
     expect(codeSize("RIVER", 40)).toBeLessThan(codeSize("RIVR", 40));
+  });
+
+  it("writes a longer code smaller in the slim bar too", () => {
+    const sizeOf = (short: string) => {
+      const { unmount } = render(bug({ ...DEMO_MATCH_STATE, batting_team_short_name: short }, "top"));
+      const size = Number.parseFloat(screen.getAllByText(short).at(-1)!.style.fontSize);
+      unmount();
+      return size;
+    };
+    expect(sizeOf("RIVER")).toBeLessThan(sizeOf("RIV"));
+  });
+
+  it("writes the chase in the corner card in the band's own colour, not yellow on yellow", () => {
+    const yellow = () => screen.getByText(/^Need/, { selector: "span:not(.sr-only)" }).className.includes("--sb-yellow");
+    const { unmount } = render(bug(DEMO_MATCH_STATE));
+    expect(yellow()).toBe(true);
+    unmount();
+    render(bug(DEMO_MATCH_STATE, "compact"));
+    expect(yellow()).toBe(false);
+  });
+
+  it("gives a score of three figures more room in the slim bar, so that the overs stay whole", () => {
+    expect(slimScoreWidth(9, 2)).toBe(250);
+    expect(slimScoreWidth(99, 9)).toBe(250);
+    expect(slimScoreWidth(108, 3)).toBe(282);
+    expect(slimScoreWidth(208, 10)).toBe(314);
+    expect(slimScoreWidth(null, null)).toBe(250);
   });
 
   it("keeps lower thirds clear of the score bug in each layout", () => {

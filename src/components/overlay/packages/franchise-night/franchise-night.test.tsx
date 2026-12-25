@@ -17,7 +17,7 @@ import { resolveOverlayPackage } from "../registry";
 import type { ElementBaseProps, OverlayElementProps } from "../types";
 import { FRANCHISE_NIGHT } from ".";
 import { BallChip, CHIP_FILL, Crest } from "./kit";
-import { FranchiseScoreBug } from "./score-bug";
+import { codeFont, FranchiseScoreBug } from "./score-bug";
 import { lookOf } from "./sting";
 import { BreakBandStrap } from "./straps";
 import { DEFAULT_TEAM_COLOURS, FN, franchisePalette, matchTones, teamTone } from "./theme";
@@ -47,6 +47,25 @@ describe("the package", () => {
     expect(pkg).toBe(FRANCHISE_NIGHT);
     expect(pkg.kind).toBe("broadcast");
     expect(pkg.fonts?.display).toContain("Saira");
+  });
+});
+
+describe("a side's code", () => {
+  it("is written smaller where it is long, and stays as large as it was where it fits", () => {
+    expect(codeFont("RIV", "2.625rem", 126)).toBe("2.625rem");
+    expect(codeFont("RIVER", "2.625rem", 126)).toBe("2.625rem");
+    const long = Number.parseFloat(codeFont("STRIKERS", "2.625rem", 126));
+    expect(long).toBeLessThan(2);
+    expect(long * 16 * 0.56 * 8).toBeLessThanOrEqual(127);
+    expect(codeFont("A VERY LONG ONE", "1.5rem", 58)).toBe("1rem");
+  });
+});
+
+describe("this over's balls", () => {
+  it("stay clear of the bowler and the other side: the names give way", () => {
+    render(bug(DEMO_MATCH_STATE));
+    expect(screen.getByRole("list", { name: "This over" }).parentElement).toHaveClass("min-w-fit");
+    expect(screen.getByLabelText("At the crease")).not.toHaveClass("shrink-0");
   });
 });
 

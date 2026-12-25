@@ -147,12 +147,10 @@ function CreateTournamentForm() {
                   }
                 >
                   <SelectTrigger id={p.id} aria-describedby={p["aria-describedby"]}>
-                    <SelectValue placeholder="None (independent tournament)" />
+                    <SelectValue placeholder="No club" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">
-                      None (independent tournament)
-                    </SelectItem>
+                    <SelectItem value="none">No club</SelectItem>
                     {clubs.map((c) => (
                       <SelectItem key={c.id} value={c.id}>
                         <div className="flex items-center gap-2">

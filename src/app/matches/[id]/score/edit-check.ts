@@ -118,11 +118,13 @@ export function editPreviewOf(
         RETIREMENT_TYPES.some((r) => r.value === b.dismissal_type)
       ),
   );
+  // (Where somebody bats alone there are no ends to be wrong.)
   const endsFrom =
     crossedBefore !== crossedNow &&
     !stored.is_wicket &&
     !edited.is_wicket &&
-    next
+    stored.non_striker_id &&
+    next?.non_striker_id
       ? {
           id: next.id,
           position: `${next.over_number ?? 0}.${next.ball_number ?? 1}`,

@@ -41,7 +41,13 @@ import {
   type IncrementalOutput,
 } from "./incremental";
 import { startsNewPartnership } from "./recompute";
-import { inningsLimits, type LimitsMatch } from "./result";
+import {
+  inningsLimits,
+  isAllOut,
+  lastBatsOn,
+  wicketsFallen,
+  type LimitsMatch,
+} from "./result";
 
 type WithId<T> = T & { id: string };
 
@@ -131,7 +137,8 @@ export interface RecordBallArgs {
   p_match_id: string;
   p_bowler_id: string;
   p_batsman_id: string;
-  p_non_striker_id: string;
+  /** Null: the batter bats on alone (`InningsRow.lone_batter_id`). */
+  p_non_striker_id: string | null;
   p_runs_scored?: number | null;
   p_extras?: number | null;
   p_extra_type?: string | null;
@@ -273,17 +280,49 @@ export function newBall(
     shot_zone: args.p_shot_zone ?? null,
     // Only on a no-ball the bat did not touch: other balls stay as before.
     ...(checked.noBallRuns ? { no_ball_runs: checked.noBallRuns } : {}),
+    ...(args.p_non_striker_id === null ? { alone: true } : {}),
     seq,
     created_at: now,
   };
 }
 
+/** Who is in and how many are out in an innings. */
+type CreaseInnings = Pick<
+  InningsRow,
+  "innings_number" | "total_wickets" | "batting" | "lone_batter_id"
+>;
+
+/**
+ * Who bats on alone in `innings` as a change has left it, the fields to add to
+ * that change: nobody once two are in; who is left when somebody was alone
+ * before it (or was sent in alone), or when the match's wickets have fallen;
+ * with nobody in, whoever it was. They face, at whichever end they were.
+ * One rule for the engine and for what the screen shows at once.
+ */
+export function loneBatterPatch(
+  match: LimitsMatch,
+  innings: CreaseInnings,
+): Pick<Partial<InningsRow>, "batting" | "lone_batter_id"> {
+  const was = innings.lone_batter_id ?? null;
+  const batting = innings.batting ?? [];
+  const [one, two] = batting.filter((b) => b.is_current_batsman);
+  const unasked =
+    lastBatsOn(match, innings.innings_number) && wicketsFallen(match, innings);
+  let alone = was;
+  if (two) alone = null;
+  else if (one) alone = was || unasked ? one.user_id : null;
+  return {
+    ...(alone === was ? {} : { lone_batter_id: alone }),
+    ...(one && alone === one.user_id && !one.is_striker
+      ? { batting: batting.map((b) => (b === one ? { ...b, is_striker: true } : b)) }
+      : {}),
+  };
+}
+
 export function inningsComplete(
   match: LimitsMatch,
-  innings: Pick<
-    InningsRow,
-    "innings_number" | "target_runs" | "total_runs" | "total_wickets" | "total_balls"
-  >,
+  innings: CreaseInnings &
+    Pick<InningsRow, "target_runs" | "total_runs" | "total_balls">,
 ): boolean {
   const limits = inningsLimits(match, innings.innings_number);
   const targetReached =
@@ -292,7 +331,7 @@ export function inningsComplete(
     (innings.total_runs ?? 0) >= innings.target_runs;
   return (
     targetReached ||
-    (innings.total_wickets ?? 0) >= limits.wicketsCap ||
+    isAllOut(match, innings, innings.batting) ||
     (innings.total_balls ?? 0) >= limits.maxBalls
   );
 }
@@ -332,7 +371,8 @@ type BallMatch = Pick<
   | "wide_counts_as_ball_faced"
   | "noball_counts_as_ball_faced"
   | "last_ball_seq"
-> & { id: string };
+> &
+  LimitsMatch & { id: string };
 
 /** Whether this innings is in play and has its running totals. */
 export function hasRunningTotals(
@@ -435,12 +475,15 @@ function docsAfterEntry(
   const bowlingRows = bowlingRowsOf(innings);
   const partnershipRows = partnershipRowsOf(innings);
   const striker = battingRows.find((b) => b.user_id === ball.batsman_id);
-  const nonStriker = battingRows.find(
-    (b) => b.user_id === ball.non_striker_id,
-  );
+  const nonStriker =
+    battingRows.find((b) => b.user_id === ball.non_striker_id) ?? null;
   if (!striker || !striker.is_current_batsman || !striker.is_striker)
     return null;
-  if (!nonStriker || !nonStriker.is_current_batsman || nonStriker.is_striker)
+  if (
+    ball.alone
+      ? innings.lone_batter_id !== ball.batsman_id
+      : !nonStriker || !nonStriker.is_current_batsman || nonStriker.is_striker
+  )
     return null;
   // A retirement is logged without a bowler.
   const bowler = ball.bowler_id
@@ -504,6 +547,10 @@ function docsAfterEntry(
       : (innings.last_over_bowler_id ?? null),
     last_ball_seq: ball.seq,
   };
+  Object.assign(
+    inningsPatch,
+    loneBatterPatch(match, { ...innings, ...inningsPatch }),
+  );
   return { ball, overNumber, overDoc, inningsPatch, out };
 }
 
@@ -583,11 +630,23 @@ export const isOut = (
 ): boolean =>
   (batting ?? []).some((b) => b.user_id === playerId && b.is_out === true);
 
+/** The mark of an entry of `playerId`, when they are the one who bats on alone. */
+const aloneMark = (
+  innings: InningsRow,
+  playerId: string | undefined,
+): Pick<BallByBallRow, "alone"> =>
+  playerId !== undefined &&
+  innings.lone_batter_id === playerId &&
+  creaseOf(innings).striker?.user_id === playerId
+    ? { alone: true }
+    : {};
+
 /**
  * The log entry of a retirement. At a full crease it names both batters
  * (who retired is `dismissed_player_id`), so the partner stays at their
  * end and the new batter comes in at the retired one's; otherwise (an end
- * already empty, or someone not at the crease) the batter alone.
+ * already empty, or someone not at the crease) the batter alone, marked so
+ * when they were batting on without a partner.
  */
 export function retirementFields(
   innings: InningsRow,
@@ -603,7 +662,7 @@ export function retirementFields(
   return {
     ...(atCrease
       ? { batsman_id: striker.user_id, non_striker_id: nonStriker.user_id }
-      : { batsman_id: playerId }),
+      : { batsman_id: playerId, ...aloneMark(innings, playerId) }),
     ...cameOnBefore(innings),
     is_wicket: true,
     dismissal_type: type,
@@ -624,6 +683,7 @@ export function penaltyFields(
     bowler_id: bowler?.user_id ?? null,
     batsman_id: striker?.user_id ?? null,
     non_striker_id: nonStriker?.user_id ?? null,
+    ...aloneMark(innings, striker?.user_id),
     extras: runs,
     extra_type: type,
     commentary: `${type === "bonus" ? "Bonus" : "Penalty"}: +${runs} runs awarded to batting team (${reason ?? ""})`,
@@ -633,14 +693,15 @@ export function penaltyFields(
 /**
  * The documents after `event` (from {@link newEventBall}: a retirement at a
  * full crease, or penalty / bonus runs to the batting side at a full crease
- * with a bowler) applied to the running totals, as `ballDocsAfter` does for
+ * with a bowler; or either with somebody batting on alone) applied to the
+ * running totals, as `ballDocsAfter` does for
  * a delivery. Null for any other event, for one that completes the innings
  * (the next innings or the result is the server's to decide), or when that
  * would not be exact: the engine then recomputes the innings, and the
  * screen waits for it.
  */
 export function eventDocsAfter(input: {
-  match: BallMatch & LimitsMatch;
+  match: BallMatch;
   innings: WithId<InningsRow>;
   overDoc: BallDocsInput["overDoc"];
   event: WithId<BallByBallRow>;
@@ -705,7 +766,7 @@ export function hasBattedIn(
 export function creaseChangeError(
   innings: Pick<InningsRow, "batting" | "partnerships">,
   strikerId: string,
-  nonStrikerId: string,
+  nonStrikerId: string | null,
 ): string | null {
   const leaving = (innings.batting ?? []).filter(
     (b) =>
@@ -719,7 +780,8 @@ export function creaseChangeError(
 }
 
 /**
- * The innings' batting entries with `strikerId` / `nonStrikerId` at the
+ * The innings' batting entries with `strikerId` / `nonStrikerId` (null: the
+ * striker bats on alone) at the
  * crease, or null when nothing changes. Newcomers are appended at the next
  * batting positions. A batter sent away from the crease
  * before anything happened to them (a wrong pick, corrected) is dropped, so
@@ -729,7 +791,7 @@ export function creaseChangeError(
 export function battingWithCrease(
   batting: readonly BattingEntry[],
   strikerId: string,
-  nonStrikerId: string,
+  nonStrikerId: string | null,
 ): BattingEntry[] | null {
   const atCrease = (id: string) => id === strikerId || id === nonStrikerId;
   const kept = batting.filter(
@@ -743,7 +805,7 @@ export function battingWithCrease(
   // The striker first: who faces the first ball is number 1 on the card
   // (S6). It used to be id order, which made the openers' order a toss-up.
   const newcomers = [strikerId, nonStrikerId].filter(
-    (id) => !kept.some((b) => b.user_id === id),
+    (id): id is string => id !== null && !kept.some((b) => b.user_id === id),
   );
 
   const next = kept.map((b) => {
@@ -777,6 +839,26 @@ export function battingWithCrease(
     });
   }
   return changed ? next : null;
+}
+
+/**
+ * What a change of who is in writes to `innings` (`nonStrikerId` null: the
+ * striker bats on alone), or null when nothing changes. See
+ * {@link battingWithCrease}.
+ */
+export function creasePatch(
+  innings: InningsRow,
+  strikerId: string,
+  nonStrikerId: string | null,
+): Pick<Partial<InningsRow>, "batting" | "lone_batter_id"> | null {
+  const batting = battingWithCrease(innings.batting ?? [], strikerId, nonStrikerId);
+  const alone = nonStrikerId === null ? strikerId : null;
+  const changed = alone !== (innings.lone_batter_id ?? null);
+  if (!batting && !changed) return null;
+  return {
+    ...(batting ? { batting } : {}),
+    ...(changed ? { lone_batter_id: alone } : {}),
+  };
 }
 
 /**

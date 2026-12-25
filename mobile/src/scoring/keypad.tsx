@@ -14,7 +14,8 @@ interface KeypadProps {
   onScore: (runs: number, extra?: KeypadExtra) => void;
   onWicket: (extra: string | null) => void;
   onUndo: () => void;
-  onSwapEnds: () => void;
+  /** Without it there are no two ends to swap. */
+  onSwapEnds?: () => void;
   disabled: boolean;
   undoDisabled: boolean;
   freeHitsOn: boolean;
@@ -94,7 +95,7 @@ export function Keypad({ onScore, onWicket, onUndo, onSwapEnds, disabled, undoDi
         >
           <View style={INSIDE}><Undo2 size={18} color={colors.foreground} /><T v="label">{extra ? "Cancel" : "Undo"}</T></View>
         </Press>
-        <Press testID="swap-ends" onPress={() => { play("swap"); onSwapEnds(); }} disabled={disabled} accessibilityLabel="Swap ends: the other batter faces" style={{ flex: 1, minHeight: heights.small, borderRadius: radius.md, backgroundColor: colors.muted }}>
+        <Press testID="swap-ends" onPress={() => { play("swap"); onSwapEnds?.(); }} disabled={disabled || !onSwapEnds} accessibilityLabel="Swap ends: the other batter faces" style={{ flex: 1, minHeight: heights.small, borderRadius: radius.md, backgroundColor: colors.muted }}>
           <View style={INSIDE}><ArrowLeftRight size={18} color={colors.foreground} /><T v="label">Swap ends</T></View>
         </Press>
       </View>

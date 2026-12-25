@@ -480,7 +480,7 @@ function BottomBar({
             )}
             <div
               className={cn(
-                "flex min-w-0 flex-1 items-center justify-end border-l px-5",
+                "flex min-w-fit flex-1 items-center justify-end border-l px-5",
                 OV.line,
               )}
             >

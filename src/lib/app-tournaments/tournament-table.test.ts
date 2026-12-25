@@ -209,11 +209,17 @@ describe("the form of a tournament", () => {
     );
   });
 
+  it("asks whether the last batter bats on alone, and sends it either way", () => {
+    expect(fieldsOf(form)).toMatchObject({ last_man_stands: "false" });
+    expect(fieldsOf({ ...form, alone: true })).toMatchObject({ last_man_stands: "true" });
+  });
+
   it("opens with what the tournament has, and changes nothing by saving it", () => {
     const t = {
       id: "cup", name: "Valley Cup", status: "ongoing", start_date: "2026-07-15", end_date: null, venue: null, match_format: "T20", tournament_format: "round_robin", overs_per_innings: null, custom_overs: null,
       description: "Sundays", club_id: "club", season_id: "s1", wickets_per_innings: null, club: null,
     };
-    expect(fieldsOf(formOfTournament(t))).toMatchObject({ name: "Valley Cup", tournament_format: "round_robin", match_format: "T20", overs_per_innings: "20", start_date: "2026-07-15", end_date: "", description: "Sundays", season_id: "s1" });
+    expect(fieldsOf(formOfTournament({ ...t, last_man_stands: true }))).toMatchObject({ last_man_stands: "true" });
+    expect(fieldsOf(formOfTournament(t))).toMatchObject({ name: "Valley Cup", last_man_stands: "false", tournament_format: "round_robin", match_format: "T20", overs_per_innings: "20", start_date: "2026-07-15", end_date: "", description: "Sundays", season_id: "s1" });
   });
 });

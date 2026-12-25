@@ -186,6 +186,10 @@ describe("scorecard wording", () => {
         inn(3, "A", 0, { total_wickets: 0, total_balls: 0, declared: true }),
       ),
     ).toBe("forfeited");
+    // The last batter bats on alone past the tenth wicket, until they are out too.
+    const alone = { lone_batter_id: "x" };
+    expect(inningsScoreText(inn(4, "A", 213, alone))).toBe("213/10");
+    expect(inningsScoreText(inn(4, "A", 213, { ...alone, total_wickets: 11 }))).toBe("213");
   });
 
   it("joins a side's innings with &", () => {
