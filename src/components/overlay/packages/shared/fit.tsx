@@ -129,11 +129,12 @@ export function Fit({
   return (
     <span
       ref={box}
-      className={cn("relative block min-w-0 overflow-hidden", className)}
+      className={cn("relative flow-root min-w-0 overflow-x-clip", className)}
       style={style}
     >
+      {/* The signs over and under Hindi and Tamil letters are higher than a low line: they have room, and the line stays as high as it is. */}
       <span
-        className="block overflow-hidden text-ellipsis whitespace-nowrap"
+        className="-my-[0.35em] block overflow-hidden text-ellipsis whitespace-nowrap py-[0.35em]"
         style={{ fontSize: fit.size }}
       >
         {children ? children(Math.min(fit.form, texts.length - 1)) : (texts[fit.form] ?? texts[0])}
