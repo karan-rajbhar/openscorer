@@ -7,6 +7,7 @@ import { CARD_BODY, type CardProps, type FactItem, type StarMark } from "../../p
 import { alike, contrast } from "../../shared";
 import { Medallion } from "../emblems";
 import { Digits, Lit } from "../letters";
+import { useMotion } from "../live";
 import { Art, clear, type Pen } from "../paint";
 import { drawRose, foldInk, smooth } from "../rose";
 import s from "../stage.module.css";
@@ -44,17 +45,19 @@ export function Night() {
   );
 }
 
-/** At two corners of what it lies behind, `width` px wide. */
-export function Blooms({ width }: { width: number }) {
+/** At two corners of what it lies behind, `width` px wide. Behind something small they are smaller, or one would lie on the other. */
+export function Blooms({ width, size = 1 }: { width: number; size?: number }) {
   const { lit, shade } = useTheme();
-  const by = { radius: 1000, petals: 34, fly: 60, lit, shade };
+  const by = { radius: 1000 * size, petals: 34, fly: 60 * size, lit, shade };
+  const half = 770 * size;
+  const at = [-half, -half, 2 * half, 2 * half] as const;
   return (
     <>
       <span className={p.bloom} style={{ left: width - 36, top: 84 }}>
-        <Art at={[-770, -770, 1540, 1540]} paint={paintBloom} by={{ ...by, loose: 390, to: 690 }} />
+        <Art at={at} paint={paintBloom} by={{ ...by, loose: 390 * size, to: 690 * size }} />
       </span>
       <span className={p.bloom} style={{ left: 34, bottom: 70 }}>
-        <Art at={[-740, -740, 1480, 1480]} paint={paintBloom} by={{ ...by, loose: 380, to: 660 }} />
+        <Art at={at} paint={paintBloom} by={{ ...by, loose: 380 * size, to: 660 * size }} />
       </span>
     </>
   );
@@ -106,17 +109,18 @@ const Star = ({ person, label, value, note }: StarMark) => (
   </span>
 );
 
-/** The number a card is about, the largest on it. */
+/** The number a card is about, the largest on it. In the head it comes first, in the foot last. */
 function Figure({ figure: { value, note, label }, large = false }: { figure: NonNullable<CardProps["figure"]>; large?: boolean }) {
   return (
     <span className={cn(p.total, large && p.large)}>
+      {large && <Lit className={p.totalValue}>{value}</Lit>}
       {(label || note) && (
         <span className={p.totalOf}>
           {label && <b>{label}</b>}
           {note}
         </span>
       )}
-      <Lit className={p.totalValue}>{value}</Lit>
+      {!large && <Lit className={p.totalValue}>{value}</Lit>}
     </span>
   );
 }
@@ -133,6 +137,7 @@ const End = ({ forms }: { forms: NonNullable<NonNullable<CardProps["foot"]>["end
 
 export function Card({ label, eyebrow, title, sub, crest, figure, size = "mid", stars, foot, sponsor, children }: CardProps) {
   const c = useTheme();
+  const moves = useMotion();
   const inks = useMemo(() => inksOf(c), [c]);
   const slim = size === "slim";
   const width = WIDTH[size];
@@ -146,18 +151,18 @@ export function Card({ label, eyebrow, title, sub, crest, figure, size = "mid", 
   const aside = !slim && (!!eyebrow || !!sponsor);
   const room = width - (emblem ? 230 : 40) - (aside ? 470 : 20) - (inHead ? 260 : 0);
   return (
-    <div className={cn(s.look, p.scene)}>
+    <div className={cn(s.look, p.scene, !moves && s.still)}>
       <Night />
       <section aria-label={label} className={p.card} data-size={size} style={{ width, ...inks }}>
-        <Blooms width={width} />
+        <Blooms width={width} size={slim ? 0.68 : 1} />
         <Under className={p.sheet} paint={paintSheet} by={{ foot: footed ? FOOT : 10, c }} out={60} />
         <header className={cn(p.head, emblem && p.withEmblem)}>
           <Under className={p.headPlate} paint={paintHead} by={{ c }} out={40} />
           {crest ? <Medallion x={116} y={75} r={80} team={crest} className={p.pops} /> : emblem && <Seal x={116} y={75} r={80} className={p.pops} />}
           <span className={p.titles}>
             {slim && eyebrow && <Grown forms={eyebrow} max={23} min={22} className={p.over} />}
-            <Title forms={title} max={slim ? 52 : 60} min={34} room={room} />
-            {sub && <Grown forms={sub} max={27} min={22} className={p.sub} />}
+            <Title forms={title} max={slim ? 46 : 60} min={34} room={room} />
+            {sub && <Grown forms={sub} max={slim ? 25 : 27} min={22} className={p.sub} />}
           </span>
           {inHead && <Figure figure={inHead} large />}
           {aside && (

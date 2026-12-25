@@ -6,8 +6,8 @@
  */
 import { useLayoutEffect, useRef, useState } from "react";
 import { cn } from "~/lib/utils";
-import { Art, arched, box, clear, enamel, fill, glow, gradient, lacquer, line, metal, radial, relief, rimLight, SEAM, SHADE, shadow, within, type Paint, type Pen } from "../paint";
-import { drawRose, runInk, smooth } from "../rose";
+import { Art, arched, box, clear, enamel, fill, glow, gradient, lacquer, line, metal, relief, SHADE, shadow, within, type Paint, type Pen } from "../paint";
+import { drawRose, runInk, smooth, type Petal } from "../rose";
 import type { Theme } from "../theme";
 import p from "./parts.module.css";
 
@@ -85,8 +85,21 @@ export function paintPlate(g: Pen, { width, height, c }: Size & { c: Theme }): v
   line(g, edge(0.8), "#ffffff", 1.6, 0.6);
 }
 
+interface BloomBy {
+  radius: number;
+  petals: number;
+  /** Px from its middle: where the first petals to be seen stand, where they begin to come loose, where the last ones are. */
+  seen?: number;
+  loose: number;
+  to: number;
+  fly: number;
+  lit: string;
+  shade: string;
+  keep?: (petal: Petal) => boolean;
+}
+
 /** The rose in bloom behind something: closed near its middle, further out its petals come loose. Its middle is the origin. */
-export function paintBloom(g: Pen, { radius, petals, loose, to, fly, lit, shade }: { radius: number; petals: number; loose: number; to: number; fly: number; lit: string; shade: string }): void {
+export function paintBloom(g: Pen, { radius, petals, seen = 0, loose, to, fly, lit, shade, keep }: BloomBy): void {
   const ink = runInk(lit, shade);
   drawRose(g, {
     x: 0,
@@ -95,10 +108,11 @@ export function paintBloom(g: Pen, { radius, petals, loose, to, fly, lit, shade 
     radius,
     edge: { width: 1.2, alpha: 0.7 },
     veins: 3,
-    paint: ({ far, chance }) => {
+    paint: (petal) => {
+      const { far, chance } = petal;
       const off = smooth(loose, to, far);
-      if (far > to || (off > 0.3 && chance(3) < (off - 0.3) * 0.85)) return null;
-      return { ink, at: Math.min(1, 0.08 + (0.92 * far) / to), more: 0.1 };
+      if (far > to || (keep && !keep(petal)) || (off > 0.3 && chance(3) < (off - 0.3) * 0.85)) return null;
+      return { ink, at: Math.min(1, 0.08 + (0.92 * Math.max(0, far - seen)) / (to - seen)), more: 0.1 };
     },
     loose: ({ far, angle, chance }) => {
       const off = smooth(loose, to, far);
@@ -117,5 +131,3 @@ export function paintBloom(g: Pen, { radius, petals, loose, to, fly, lit, shade 
   g.drawImage(g.canvas, 0, 0);
   g.restore();
 }
-
-export { rimLight, radial, SEAM };

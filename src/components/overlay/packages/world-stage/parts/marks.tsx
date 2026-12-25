@@ -5,7 +5,7 @@ import { useId, type CSSProperties } from "react";
 import { cn } from "~/lib/utils";
 import type { SponsorItem } from "../../../types";
 import type { PersonMark, TeamMark } from "../../parts";
-import { AvatarSlot } from "../../shared";
+import { AvatarSlot, mix } from "../../shared";
 import { useImageFallback } from "../../shared/use-image-fallback";
 import { dome, Medallion, medallion, useSide } from "../emblems";
 import { Name } from "../letters";
@@ -23,7 +23,7 @@ const windowOf = (size: Size) => arched(0, 0, size.width, size.height, frameOf(s
 
 /** Head and shoulders of a cricketer in a cap, 600 wide and high. */
 const FIGURE =
-  "M46 610C52 508 104 462 208 438C232 430 244 416 246 384C228 364 216 336 213 304C202 300 197 282 197 258C184 255 181 240 184 226C176 132 226 92 300 92C374 92 424 132 416 226C419 240 416 255 403 258C403 282 398 300 387 304C384 336 372 364 354 384C356 416 368 430 392 438C496 462 548 508 554 610Z";
+  "M40 600C44 500 96 458 206 432L240 416L246 370C228 352 216 326 214 296L200 236C180 236 182 220 196 212C188 90 412 90 404 212C418 220 420 236 400 236L386 296C384 326 372 352 354 370L360 416L394 432C504 458 556 500 560 600Z";
 
 type FrameBy = Size & { c: Theme; main: string; empty: boolean };
 
@@ -49,7 +49,7 @@ function paintWindow(g: Pen, { c, main, empty, ...size }: FrameBy): void {
     g.scale(scale, scale);
     const figure = new Path2D(FIGURE);
     line(g, figure, "#ffffff", 9, 0.75);
-    fill(g, figure, gradient(g, 0, 90, 0, 610, `${inLight(main, -0.82)} 0%, #04071c 100%`));
+    fill(g, figure, gradient(g, 0, 90, 0, 600, `${mix(inLight(main, -0.85), "#0b1030", 0.6)} 0%, #04071c 100%`));
     g.restore();
     fill(g, box(0, height * 0.7, width, height * 0.3), gradient(g, 0, height * 0.7, 0, height, `${clear(c.lacquer3, 0)} 0%, ${clear(c.lacquer3, 0.9)} 100%`));
   });

@@ -34,6 +34,8 @@ const ENDS = [96, 1824] as const;
 export const OPEN = { clipPath: "inset(0 0 0 0)" } as const;
 /** Along the top the ribbon hangs as far from the edge as it stands from the lower one. */
 const TOP = 44;
+/** `above`: from its place at the foot of the picture to the one at the top. */
+export const RIBBON = { y: Y, height: H, above: TOP - Y } as const;
 
 /** The outline of all of it, lifted by so many px: an event card leaves it out of its night. */
 export function outlineOf(layout: LayoutMode, lift: number): string {
@@ -43,7 +45,7 @@ export function outlineOf(layout: LayoutMode, lift: number): string {
   return `M0 ${head}H60A57 57 0 0 1 132 ${head}H${MID - HALF}L${MID - HALF - 1} ${plateHead + 13}Q${MID} ${plateHead - 9} ${MID + HALF + 1} ${plateHead + 13}L${MID + HALF} ${head}H1788A57 57 0 0 1 1860 ${head}H1920V${foot}H1858A57 57 0 0 1 1790 ${foot}H130A57 57 0 0 1 62 ${foot}H0Z`;
 }
 
-function paintRibbon(g: Pen, c: Theme): void {
+export function paintRibbon(g: Pen, c: Theme): void {
   const all = box(-30, Y, 1980, H);
   shadow(g, all, clear(SHADE, 0.38), 12, 8);
   shadow(g, all, clear(SHADE, 0.34), 3, 2);

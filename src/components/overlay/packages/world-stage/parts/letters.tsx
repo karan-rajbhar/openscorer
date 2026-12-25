@@ -49,11 +49,11 @@ export function Title({ forms, max, min, room }: { forms: Forms; max: number; mi
 }
 
 /** As wide as its first form, up to the `max-width` of its class. */
-export function Grown({ forms, max, min, counts = false, className }: { forms: Forms; max: number; min: number; counts?: boolean; className?: string }) {
+export function Grown({ forms, max, min, counts, lit, className }: { forms: Forms; max: number; min: number; counts?: boolean; lit?: boolean; className?: string }) {
   const [text = ""] = formsOf(forms);
   return (
     <span className={cn(p.grown, className)}>
-      <Name forms={forms} max={max} min={min} counts={counts} />
+      <Name forms={forms} max={max} min={min} counts={counts} lit={lit} />
       <span className={p.sizer} style={{ fontSize: max }} aria-hidden="true">
         {counts ? <Numbers text={text} /> : text}
       </span>
