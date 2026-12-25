@@ -80,7 +80,7 @@ export function Line({ label, badge, text, place, layout }: ComponentProps<LookP
             <Rose key={String(turned)} x={turned ? "calc(100% - 26px)" : 26} y={height / 2} {...ink} size={0.6} keep={[corner ? 46 : 240, 60, height / 2 - 16]} turned={turned} />
           ),
         )}
-        <Under className={p.ground} paint={paintStage} by={{ c }} out={30} />
+        <Under paint={paintStage} by={{ c }} out={30} />
         {badge && (
           <span className={p.badge}>
             <Under paint={paintBadge} by={{ c }} />

@@ -73,12 +73,12 @@ function paintStep(g: Pen, { width, height, inset, both, last, vivid, c }: Size 
 }
 
 /** What a part stands on in a lower third. */
-export function Step({ at, vivid, className, children }: { at: Place; vivid: boolean; className?: string; children: ReactNode }) {
+export function Step({ at, vivid, children }: { at: Place; vivid: boolean; children: ReactNode }) {
   const { inset, both, last, c } = at;
   return (
     <div className={cn(p.step, vivid ? p.vivid : p.pearl, both && p.both, last && p.last)} style={{ height: at.height }}>
       <Under paint={paintStep} by={{ inset, both, last, vivid, c }} out={26} />
-      <div className={cn(p.onStep, className)}>{children}</div>
+      <div className={p.onStep}>{children}</div>
     </div>
   );
 }
@@ -112,7 +112,7 @@ export function Rose({ x, y, turned, ...by }: RoseBy & { x: number | string; y: 
 /** How many figures (`items`) or balls (`tokens`) stand beside each other in what is on a step. */
 const countOf = (row: ReactNode, what: "items" | "tokens"): number => (isValidElement<Partial<Record<typeof what, readonly unknown[]>>>(row) ? (row.props[what]?.length ?? 0) : 0);
 
-export function Third({ label, layout, side: _, tone = "plain", eyebrow, title, figure, person, crest, children }: ThirdProps) {
+export function Third({ label, layout, tone = "plain", eyebrow, title, figure, person, crest, children }: ThirdProps) {
   const theme = useTheme();
   const moves = useMotion();
   const c = tone === "wicket" ? { ...theme, ...OUT } : theme;
