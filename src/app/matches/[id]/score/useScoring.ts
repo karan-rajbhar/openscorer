@@ -1798,6 +1798,14 @@ export function useScoring(
   }, [matchId, notConfirmed]);
 
   /**
+   * An action waited here for its answer, and another page is open by now:
+   * that one sends or reads it. After the caller, who may queue it.
+   */
+  const passOn = useCallback(() => {
+    if (isAway()) setTimeout(() => void ownerOf(matchId)?.());
+  }, [matchId, isAway]);
+
+  /**
    * Before sending an action straight to the server: replay anything still
    * queued first, so the server sees actions in the order they were made.
    * Returns false when the queue could not be emptied; the caller then
@@ -1837,8 +1845,6 @@ export function useScoring(
       /** The score it was sent against: kept with it when it has to wait. */
       basis?: ScoreBasis;
     }> => {
-      // A ball is in the queue while it is on its way. Closed meanwhile, it
-      // stays there: who sends the rest sends it again under its id, and hears.
       const waits = LOG_ENTRY_TYPES.has(type);
       const now = { queueId, matchId, type, payload, enqueuedAt: Date.now(), unseen: waits } as QueuedAction;
       const action = entered
@@ -1847,14 +1853,22 @@ export function useScoring(
           // state, and what was saved since should a read of it have failed.
           withBasis(now, shownForSaveRef.current()?.snapshot);
       if (waits) enqueueAction(matchId, type, payload, queueId, { sent: true, unseen: true, basis: action.basis });
+      // A ball is in the queue while it is on its way, unless the phone is
+      // full. Closed or covered meanwhile, it stays there: who sends the rest
+      // sends it again under its id, and hears. Gone from there by the time it
+      // is answered, it was sent by another page, and that one counts it.
+      const kept = isQueued(matchId, queueId);
+      const isLeft = () => kept && isAway() && (isSentWhenClosed() || ownerOf(matchId) !== undefined);
+      let gone = false;
       const settled = { error: null, delta: null, offline: false, queueId };
       try {
         const answer = postReplayBatch(toReplayBatch(matchId, [action])).finally(() => {
-          if (waits && !isRelieved()) removeAction(matchId, queueId);
+          gone = kept && !isQueued(matchId, queueId);
+          if (kept && !isLeft()) removeAction(matchId, queueId);
         });
         if (waits) ballOnItsWayRef.current = answer.catch(() => undefined);
         const out = await answer;
-        if (waits && isRelieved()) return settled;
+        if (gone || isLeft()) return settled;
         if (!out.ok) {
           return {
             error:
@@ -1868,7 +1882,8 @@ export function useScoring(
         }
         const result = out.response.results[0];
         if (result?.status === "applied" || result?.status === "duplicate") {
-          if (!appliedRef.current.has(queueId)) noteSaved(action);
+          // To the page that is open now, as in a flush.
+          if (!tellOwner(matchId, action) && !appliedRef.current.has(queueId)) noteSaved(action);
           return { ...settled, delta: out.response.delta ?? null };
         }
         // Refused by the engine's rules (the batters or the score changed,
@@ -1883,11 +1898,13 @@ export function useScoring(
         };
       } catch {
         // Or read since: queued as well, it would be in the score twice.
-        if ((waits && isRelieved()) || appliedRef.current.has(queueId)) return settled;
+        if (gone || isLeft() || appliedRef.current.has(queueId)) return settled;
         return { ...settled, offline: true, basis: action.basis };
+      } finally {
+        passOn();
       }
     },
-    [matchId, syncFromDb, noteSaved, isRelieved],
+    [matchId, syncFromDb, noteSaved, isAway, passOn],
   );
 
   /**
