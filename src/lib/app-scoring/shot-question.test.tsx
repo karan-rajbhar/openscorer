@@ -39,14 +39,18 @@ for (const file of [
 ]) vi.doMock(file, () => page);
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
 
+/** Who changed the score last, as every phone hears it. */
+let lastChange: { uid: string; name: string; at: string } | null = null;
+vi.doMock("~/lib/hooks/useLiveState", () => ({ useLiveState: () => ({ lastChange }) }));
+
 const M = "M1";
 const screenNow = {
-  matchId: M, strikerId: "a1", nonStrikerId: "a2", strikerDisplay: { id: "a1", name: "Asha Rao" }, nonStrikerDisplay: { id: "a2", name: "Meera Iyer" },
+  matchId: M, user: { id: "me" }, strikerId: "a1", nonStrikerId: "a2", strikerDisplay: { id: "a1", name: "Asha Rao" }, nonStrikerDisplay: { id: "a2", name: "Meera Iyer" },
   isOverComplete: false, setShowSelectBowler: vi.fn<(open: boolean) => void>(),
   match: { status: "live" }, isScorer: true, pendingCount: 1, deadLetterCount: 0, isSaving: false, isProcessing: false, isOffline: false, syncStuck: false, refusedHead: null,
 };
 type Screen = typeof screenNow;
-const { ShotQuestion, useAskRows, useAsksWhere } = (await import(`${APP}/src/scoring/shot-question` as string)) as { ShotQuestion: ComponentType<{ s: Screen; covered: boolean }>; useAskRows: () => ReactNode; useAsksWhere: () => (runs: number) => boolean };
+const { ShotQuestion, useAskRows, useAsksWhere } = (await import(`${APP}/src/scoring/shot-question` as string)) as { ShotQuestion: ComponentType<{ s: Screen; covered: boolean }>; useAskRows: () => ReactNode; useAsksWhere: (s: Screen) => (runs: number) => boolean };
 const { SaveState } = (await import(`${APP}/src/scoring/save-state` as string)) as { SaveState: ComponentType<{ s: Screen }> };
 
 /** What the open page sent, whenever it was asked to: each ball by its place. */
@@ -182,7 +186,7 @@ describe("the state of saving meanwhile", () => {
 
 describe("the switch in Match tools", () => {
   const Rows = () => {
-    const asks = useAsksWhere();
+    const asks = useAsksWhere(screenNow);
     return <>{useAskRows()}<output>{[0, 1, 2, 4, 6].filter((runs) => asks(runs)).join()}</output></>;
   };
 
@@ -198,5 +202,18 @@ describe("the switch in Match tools", () => {
     expect([after(), getByTestId("ask-all").getAttribute("aria-pressed")]).toEqual(["1,2,4,6", "true"]);
     tap("ask-where");
     expect([after(), queryByTestId("ask-all")]).toEqual(["", null]);
+  });
+
+  it("is not asked just after somebody else scored: a ball of theirs meanwhile would have the one held back refused", () => {
+    act(() => usePreferencesStore.getState().setWagonWheelMode("all"));
+    const asked = (uid: string, secondsAgo: number) => {
+      lastChange = { uid, name: "Nils", at: new Date(Date.now() - secondsAgo * 1000).toISOString() };
+      const { container, unmount } = render(<Rows />);
+      const runs = container.querySelector("output")!.textContent;
+      unmount();
+      return runs;
+    };
+    expect([asked("me", 1), asked("other", 5), asked("other", 119), asked("other", 121)]).toEqual(["1,2,4,6", "", "", "1,2,4,6"]);
+    lastChange = null;
   });
 });

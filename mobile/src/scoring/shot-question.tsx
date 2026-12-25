@@ -7,18 +7,25 @@ import { Row, SwitchRow } from "@/ui/list";
 import { Press } from "@/ui/press";
 import { T } from "@/ui/text";
 import { TOUCH, useColors } from "@/ui/theme";
+import { otherScorerChange } from "~/app/matches/[id]/score/other-scorer";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { letGo } from "~/lib/held-ball";
 import { useHeldBall } from "~/lib/hooks/useHeldBall";
+import { useLiveState } from "~/lib/hooks/useLiveState";
 import { getPendingActions } from "~/lib/offline-queue";
 import { asksWhere, sayWhere } from "~/lib/shot-question";
 import { usePreferencesStore } from "~/lib/stores/usePreferencesStore";
 import { SECTOR_ROWS } from "~/lib/wagon-wheel-utils";
 
-/** Whether to ask where a ball of so many runs off the bat went, as it is set on this phone. */
-export function useAsksWhere(): (runs: number) => boolean {
+/**
+ * Whether to ask where a ball of so many runs off the bat went, as it is set
+ * on this phone. Not just after somebody else scored: with a ball of theirs
+ * meanwhile, the one held back would be refused.
+ */
+export function useAsksWhere({ matchId, user }: LoadedScreen): (runs: number) => boolean {
   const mode = usePreferencesStore((p) => (p.wagonWheelPrompt ? p.wagonWheelMode : "off"));
-  return (runs) => asksWhere(mode, runs);
+  const { lastChange } = useLiveState(matchId);
+  return (runs) => asksWhere(mode, runs) && !otherScorerChange(lastChange, user?.id, Date.now());
 }
 
 const AFTER = [["boundaries", "After fours and sixes"], ["all", "After every run"]] as const;

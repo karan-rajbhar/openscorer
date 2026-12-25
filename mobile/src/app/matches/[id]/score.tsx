@@ -69,7 +69,7 @@ function Scoring({ s }: { s: LoadedScreen }) {
   const [rain, setRain] = useState<Stopped | null>(null);
   // A page opened from here lies over this one, in the phone's own colours.
   const inFront = useIsFocused();
-  const asksWhere = useAsksWhere();
+  const asksWhere = useAsksWhere(s);
   const { match } = s;
   const live = match.status === "live";
   const keypad = live && s.isScorer;
