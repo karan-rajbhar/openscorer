@@ -61,13 +61,14 @@ export function battingSide(state: LiveMatchState): 1 | 2 | null {
   return null;
 }
 
-/** "Metro T20 League · Semi-final 1": the tournament, and what the match's title says beside it and the two names. */
-export function eventOf(state: LiveMatchState): string | null {
-  const event = state.tournament_name ?? "";
-  const own = ownWords({ title: state.title ?? "", team1: { name: state.team1_name ?? "" }, team2: { name: state.team2_name ?? "" } });
-  const rest = own.replace(event, "").replace(/^[\s·:,-]+/, "");
-  return [event, rest].filter(Boolean).join(" · ") || null;
+/** "Semi-final 1", "Sunday tennis ball": what the match's title says beside the two names and the tournament's. */
+export function roundOf({ title, team1_name, team2_name, tournament_name }: Pick<LiveMatchState, "title" | "team1_name" | "team2_name" | "tournament_name">): string | null {
+  const own = ownWords({ title: title ?? "", team1: { name: team1_name ?? "" }, team2: { name: team2_name ?? "" } });
+  return own.replace(tournament_name ?? "", "").replace(/^[\s·:,–-]+/, "").trim() || null;
 }
+
+/** "Metro T20 League · Semi-final 1". */
+export const eventOf = (state: LiveMatchState): string | null => [state.tournament_name?.trim(), roundOf(state)].filter(Boolean).join(" · ") || null;
 
 /** "Tournament · label" for a card's eyebrow. */
 export function eyebrowOf(state: LiveMatchState, label: string): string {

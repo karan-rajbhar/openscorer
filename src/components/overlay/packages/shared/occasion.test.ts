@@ -2,7 +2,8 @@ import { renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { Match } from "~/lib/match-types";
 import { galleryMatch } from "../gallery-data";
-import { roundOf, useOccasion } from "./occasion";
+import { roundOf } from "./facts";
+import { useOccasion } from "./occasion";
 
 const { state, match } = galleryMatch("pre", "normal");
 const tell = (over: Partial<Match> | null, now = state) => renderHook(() => useOccasion(now, over && { ...match!, ...over })).result.current;
