@@ -49,7 +49,8 @@ const toChase = (state: LiveMatchState, match: Match | null, side: MatchSide, ta
 export function stakes(state: LiveMatchState, match: Match | null, who = false): string[] | null {
   if (overlayPhaseOf(state) === "done") return null;
   const { bat } = battingMarks(state);
-  if (state.target_runs && !state.total_balls && !state.innings_completed) return who ? toChase(state, match, bat, state.target_runs) : needed(state, match, state.target_runs);
+  // A wide or a no ball first: runs, and no ball that counts.
+  if (state.target_runs && !state.total_balls && !state.total_runs && !state.innings_completed) return who ? toChase(state, match, bat, state.target_runs) : needed(state, match, state.target_runs);
   const text = needNow(state, ballsPerOverOf(match))?.text ?? standingOf(state, match);
   return text ? withCodes(state, who ? text.replace(/^Need/, `${bat.name} need`) : text) : null;
 }

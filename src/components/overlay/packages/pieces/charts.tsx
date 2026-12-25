@@ -208,6 +208,9 @@ export function RunRates(p: Props<"runRates">) {
   const { told, overs } = read;
   const perOver = ballsPerOverOf(p.match);
   const rates = told.map((t) => ({ ...t, phases: phaseRates(t.table, overs, perOver), rate: economyText(t.table.at(-1)!.cumulativeRuns, t.table.reduce((n, o) => n + o.balls, 0), perOver) }));
+  // No ball that counts yet: no rate.
+  const said = rates.flatMap((t) => (t.rate ? [`${t.team.name} ${t.rate}`] : []));
+  if (!said.length) return null;
   const groups = rates[0]!.phases
     .map(({ from, to }, i) => ({
       label: from === to ? `Over ${from}` : `Overs ${from} to ${to}`,
@@ -216,7 +219,7 @@ export function RunRates(p: Props<"runRates">) {
     // Not the overs that nobody has reached yet.
     .filter((g) => g.bars.length > 0);
   return (
-    <Card {...headOf(p)} label="Run rates" side={null} title={withCodes(p.state, rates.map((t) => `${t.team.name} ${t.rate}`).join(", "))} sub={shows(p.state, "Runs an over, in each part of the innings")}>
+    <Card {...headOf(p)} label="Run rates" side={null} title={withCodes(p.state, said.join(", "))} sub={shows(p.state, "Runs an over, in each part of the innings")}>
       <Bars label="Run rates" told={told} step={5} groups={groups} />
     </Card>
   );

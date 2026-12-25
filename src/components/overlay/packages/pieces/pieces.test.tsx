@@ -104,6 +104,24 @@ describe("a super over", () => {
   });
 });
 
+describe("a chase that has runs and no ball that counts yet", () => {
+  const { state, match } = galleryMatch("live", "normal");
+  const wides = match!.innings![1]!.ball_by_ball!.slice(0, 1).map((ball) => ({ ...ball, runs_scored: 0, extras: 5, extra_type: "wide" as const }));
+  const now = { total_runs: 5, total_wickets: 0, total_balls: 0 };
+  const innings = match!.innings!.map((i) => (i.innings_number === 2 ? { ...i, ...now, batting_performances: [], bowling_performances: [], ball_by_ball: wides } : i));
+  const early = { snapshots: null, state: { ...state, ...now, runs_needed: 152, balls_remaining: 120, required_run_rate: 7.6 }, match: { ...match!, innings } } as unknown as OddMatch;
+
+  it("needs what is left of the target", () => {
+    expect(told(early, "chase")).toMatch(/Need 152 from 120 balls 5-0/);
+    expect(told(early, "matchSummary")).toMatch(/Riverside Rangers need 152 from 120 balls/);
+  });
+
+  it("is a side's innings in the summary, and has no rate", () => {
+    expect(told(early, "matchSummary")).toMatch(/Riverside Rangers 5-0/);
+    expect(told(early, "runRates")).toMatch(/Harbour Hawks 7\.80 Runs an over/);
+  });
+});
+
 describe("a target that rain has changed", () => {
   it("is the one that everything speaks of", () => {
     const cut = ODD["a target changed by rain"]!;
