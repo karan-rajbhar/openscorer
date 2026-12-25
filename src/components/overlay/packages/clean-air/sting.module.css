@@ -74,17 +74,6 @@
   height: 600px;
 }
 
-.photo {
-  position: absolute;
-  max-width: none;
-  object-fit: cover;
-}
-
-/* Somebody who is out: their photo stands in the shade. */
-.photo[data-out] {
-  filter: grayscale(0.92) brightness(1.15);
-}
-
 .crest {
   position: absolute;
   top: 250px;

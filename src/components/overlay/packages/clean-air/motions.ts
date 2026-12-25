@@ -27,4 +27,13 @@ const blowsAway = (durationMs: number): MotionSpec => ({
 export const MOTIONS: BroadcastPackage["motion"] = {
   scoreBug: { exit: shuts(300) },
   sting: { exit: blowsAway(340) },
+  matchIntro: { exit: blowsAway(350) },
+  sponsors: {
+    exit: {
+      keyframes: [{ clipPath: "polygon(1000px 0, 1920px 0, 1920px 100%, 640px 100%)" }, { clipPath: "polygon(1900px 0, 1920px 0, 1920px 100%, 1540px 100%)" }],
+      durationMs: 280,
+      easing: LEAVE,
+    },
+  },
+  ticker: { exit: { keyframes: [{ transform: "none" }, { transform: "translateY(52px)" }], durationMs: 240, easing: LEAVE } },
 };

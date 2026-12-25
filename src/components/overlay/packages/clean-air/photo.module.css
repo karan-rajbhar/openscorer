@@ -1,0 +1,14 @@
+.cut {
+  position: absolute;
+  inset: 0;
+}
+
+.photo {
+  position: absolute;
+  max-width: none;
+  object-fit: cover;
+}
+
+.photo[data-out] {
+  filter: grayscale(0.92) brightness(1.15);
+}
