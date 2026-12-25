@@ -132,8 +132,8 @@ export function useOverlayProducer(
   /**
    * For what is set, and not put on air for a moment: one after the other,
    * those of one kind as one. Sent at the same time they could arrive the
-   * other way round, and rules, which are stored whole, would lose the tap
-   * before. They get there although the page is left.
+   * other way round, or one rule be stored over the other. They get there
+   * although the page is left.
    */
   const choose = useCallback(
     async (command: OverlayCommand, label: string): Promise<void> => {
@@ -145,7 +145,11 @@ export function useOverlayProducer(
       const same = queue.list.find((w) => w.command.type === command.type);
       wait([
         ...queue.list.filter((w) => w !== same),
-        { command: { ...same?.command, ...command }, label, at: Date.now() },
+        {
+          command: { ...same?.command, ...command, ...(command.auto && { auto: { ...same?.command.auto, ...command.auto } }) },
+          label,
+          at: Date.now(),
+        },
       ]);
       if (queue.goes) return;
       queue.goes = true;

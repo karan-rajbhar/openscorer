@@ -110,6 +110,11 @@ describe("graphics by themselves", () => {
     expect(autoRulesIn(after(null, changeRule(null, "over_end", { seconds: 12 }))).over_end).toEqual({ ...DEFAULT_AUTO_RULES.over_end, seconds: 12 });
   });
 
+  it("keep what two people set at the same moment", () => {
+    const [mine, theirs] = [changeRule(null, "sting_four", { on: false }), changeRule(null, "sting_six", { seconds: 9 })];
+    expect(autoRulesIn(after(after(null, mine), theirs))).toEqual({ ...DEFAULT_AUTO_RULES, sting_four: { on: false, seconds: 4 }, sting_six: { on: true, seconds: 9 } });
+  });
+
   it("do not count replays, which want OBS to be set up", () => {
     const off = after(null, switchThem(null, false));
     expect(byThemselves(after(off, changeRule(off, "replay_six", { on: true })))).toBe("none");

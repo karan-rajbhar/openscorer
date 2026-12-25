@@ -194,6 +194,8 @@ export interface OverlayStatePatch {
   strap?: StoredStrap | null;
   cue?: OverlayCue | null;
   auto?: AutoRules;
+  /** `auto` has only what changes (see {@link rulesAfter}). */
+  only?: true;
   snapshots?: OverlaySnapshots | null;
   /** Layers taken off (merged one by one). */
   cleared?: OverlayCleared;
@@ -655,6 +657,7 @@ export function overlayPatchOf(
       const auto = autoRulesOf(cmd.auto);
       if (!auto) return null;
       patch.auto = auto;
+      if (cmd.only === true) patch.only = true;
       break;
     }
     case "NEXT_SPONSOR":
@@ -703,6 +706,10 @@ export function takenOff(
   return !own && since >= ONE_PRESS_MS && since < REST_MS ? { ...cleared, rest: now } : cleared;
 }
 
+/** The rules a command leaves: one that is changed joins the others as they are by then, whoever set those. */
+export const rulesAfter = (before: OverlayStateDoc | null, { auto, only }: OverlayStatePatch): AutoRules | undefined =>
+  only ? { ...autoRulesIn(before), ...auto } : auto;
+
 /**
  * The state after a command, as the server stores it (the demo match's
  * control room applies its commands with this instead).
@@ -736,7 +743,7 @@ export function applyOverlayPatch(
     },
     ...(patch.strap !== undefined ? { strap: patch.strap } : {}),
     ...(patch.cue !== undefined ? { cue: patch.cue } : {}),
-    ...(patch.auto !== undefined ? { auto: patch.auto } : {}),
+    ...(patch.auto !== undefined ? { auto: rulesAfter(doc, patch) } : {}),
     ...(patch.snapshots !== undefined ? { snapshots: patch.snapshots } : {}),
     ...(patch.cleared
       ? { cleared: { ...base.cleared, ...takenOff(doc, patch.cleared, now) } }

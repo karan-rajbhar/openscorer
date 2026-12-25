@@ -483,10 +483,9 @@ describe("ControlClient", () => {
     renderReal();
     const between = screen.getByRole("checkbox", { name: /^Between overs/ });
     fireEvent.click(between);
-    const { auto } = sentPayload();
-    expect(auto.between_overs).toEqual({ on: false, seconds: DEFAULT_AUTO_RULES.between_overs!.seconds });
-    // The others as they were: the rules are stored whole.
-    expect({ ...auto, between_overs: DEFAULT_AUTO_RULES.between_overs }).toEqual(DEFAULT_AUTO_RULES);
+    // That one alone: somebody else may set another at the same moment.
+    expect(sentPayload()).toMatchObject({ only: true, auto: { between_overs: { on: false, seconds: DEFAULT_AUTO_RULES.between_overs!.seconds } } });
+    expect(Object.keys(sentPayload().auto)).toHaveLength(1);
     // Off at once, and still when the next tap comes before the answer to this one.
     expect(between).not.toBeChecked();
     fireEvent.change(screen.getByLabelText("Between overs: how long"), { target: { value: "15" } });
