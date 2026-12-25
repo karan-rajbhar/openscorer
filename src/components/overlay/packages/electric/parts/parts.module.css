@@ -1,0 +1,295 @@
+/*
+ * The cards and lower thirds of Electric. A box whose size its words decide
+ * is painted here; what has a fixed one is drawn with `../material`.
+ */
+
+.night {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+.grain {
+  position: absolute;
+  inset: 0 -160px;
+  background: repeating-linear-gradient(90deg, var(--el-hair) 0 1.6px, transparent 1.6px 9px);
+  opacity: 0.045;
+  -webkit-mask: linear-gradient(90deg, rgba(0, 0, 0, 0.2), #000);
+  mask: linear-gradient(90deg, rgba(0, 0, 0, 0.2), #000);
+  transform: skewX(-15deg);
+}
+
+/* ---- what lies under words ---- */
+.plate {
+  position: absolute;
+  inset: 0 calc(var(--end, 0px) * -1) 0 0;
+  transform: skewX(-15deg);
+}
+.plate::before,
+.plate::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+/* Night glass: light on its upper part, and a break under which it is darker. */
+.glass {
+  background: linear-gradient(90deg, var(--el-g0), var(--el-g1) 45%, var(--el-g2));
+  box-shadow: inset 0 1.5px 0 var(--el-hair);
+  opacity: 0.94;
+}
+.glass::before {
+  bottom: 57.5%;
+  background: linear-gradient(var(--el-sheen), transparent 125%);
+  opacity: var(--el-shine);
+}
+.glass::after {
+  top: 42.5%;
+  background: linear-gradient(transparent -30%, var(--el-shade));
+  opacity: var(--el-dim);
+}
+/* Who is live. Slashes gather speed towards its end. */
+.lit {
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.03) 50%, rgba(2, 0, 15, 0.03) 51%, rgba(2, 0, 15, 0.07)),
+    linear-gradient(90deg, var(--el-tile-a) 30%, var(--el-tile-b));
+  box-shadow:
+    inset 0 1.5px 0 rgba(216, 248, 255, 0.8),
+    inset 0 0 0 3px var(--el-tile-edge);
+}
+.lit::after {
+  left: auto;
+  width: 90px;
+  background: linear-gradient(
+    90deg,
+    rgba(223, 232, 255, 0.14) 0 2px,
+    transparent 0 11px,
+    rgba(223, 232, 255, 0.18) 0 14px,
+    transparent 0 26px,
+    rgba(223, 232, 255, 0.23) 0 31px,
+    transparent 0 45px,
+    rgba(223, 232, 255, 0.27) 0 53px,
+    transparent 0 67px,
+    rgba(223, 232, 255, 0.32) 0 79px,
+    transparent 0
+  );
+  -webkit-mask: linear-gradient(#000, transparent);
+  mask: linear-gradient(#000, transparent);
+}
+/* Lacquer in a side's colour, as `Enamel` draws it. */
+.enamel {
+  background:
+    radial-gradient(420px 24px at 40% 0, var(--c-hot), transparent),
+    linear-gradient(var(--c-top), var(--c-main) 50%, var(--c-foot));
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.85);
+}
+.enamel::before {
+  bottom: 86%;
+  background: linear-gradient(#fff, transparent);
+  opacity: var(--c-gloss);
+}
+.enamel::after {
+  background: linear-gradient(var(--c-deep) 70%, transparent);
+  clip-path: polygon(0 62%, 100% 40%, 100% 100%, 0 100%);
+  opacity: var(--c-break);
+}
+/* A deeper part of the lacquer with a bright joint at its end. */
+.bay {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 24px 0 30px;
+}
+.bay::before {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent -47%, var(--c-deep));
+  box-shadow: 1.6px 0 0 rgba(255, 255, 255, 0.6);
+  content: "";
+  opacity: var(--deep, 0.5);
+  transform: skewX(-15deg);
+}
+/* A hairline between two of a row, on the lean. */
+.rule {
+  display: inline-block;
+  flex: none;
+  width: 1.6px;
+  background: currentColor;
+  opacity: 0.4;
+  transform: skewX(-15deg);
+}
+
+/* ---- the card ---- */
+.sheet {
+  position: relative;
+}
+.head,
+.foot {
+  position: absolute;
+  /* The crest hangs over the first row. */
+  z-index: 1;
+  left: 0;
+  display: flex;
+  align-items: center;
+}
+.title {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.where {
+  max-width: 420px;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+}
+.where > span {
+  display: block;
+}
+.body {
+  position: relative;
+}
+/* What a chart is drawn on. */
+.body > svg[role="img"] {
+  position: relative;
+  overflow: visible;
+}
+.foot {
+  align-items: stretch;
+}
+.facts {
+  position: relative;
+  display: flex;
+  /* The last ones make way where there is no room: they are in the second line, and that is not seen. */
+  flex-wrap: wrap;
+  gap: 0 46px;
+  height: 100%;
+  overflow: hidden;
+}
+.fact {
+  position: relative;
+  display: flex;
+  flex: none;
+  gap: 14px;
+  align-items: center;
+  height: 100%;
+}
+.fact + .fact::before {
+  position: absolute;
+  top: 24px;
+  bottom: 24px;
+  left: -23px;
+  width: 1.6px;
+  background: currentColor;
+  content: "";
+  opacity: 0.4;
+  transform: skewX(-15deg);
+}
+.end {
+  align-self: center;
+  margin-left: 30px;
+}
+.end b {
+  font-size: 1.4em;
+  line-height: 1;
+}
+.sum {
+  position: relative;
+  display: flex;
+  flex: none;
+  gap: 22px;
+  align-items: center;
+  padding: 0 32px 0 24px;
+}
+.pair {
+  display: grid;
+  justify-items: end;
+}
+.star {
+  position: absolute;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  color: var(--el-tile-ink);
+}
+
+/* ---- tables ---- */
+.table {
+  position: relative;
+  display: grid;
+  gap: 4px;
+}
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--cols);
+  column-gap: var(--gap);
+  align-items: center;
+  padding: 0 16px 0 30px;
+}
+.heads {
+  color: var(--el-soft);
+  font-size: 22px;
+}
+.cell {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+}
+.row[data-tone] {
+  color: var(--el-tile-ink);
+}
+.quiet {
+  color: var(--el-soft);
+}
+[data-tone] > .quiet {
+  color: var(--el-tile-quiet);
+}
+.said {
+  text-transform: none;
+}
+/* The bat after the name of who is on strike. */
+.strike {
+  display: inline-block;
+  margin: 0 -9px 0 13px;
+  vertical-align: -0.08em;
+}
+.names {
+  position: relative;
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  margin-top: 4px;
+  padding: 0 16px 0 30px;
+  color: var(--el-soft);
+}
+.names {
+  height: 50px;
+}
+.waits {
+  opacity: 0.7;
+}
+.portrait {
+  position: relative;
+  display: block;
+}
+.sponsor {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: #0b0824;
+}
+.sponsor::before {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#fff, #eceffb);
+  box-shadow:
+    inset 0 0 0 2px #c3cbe8,
+    0 4px 10px rgba(4, 2, 24, 0.45);
+  content: "";
+  transform: skewX(-15deg);
+}
+.sponsor > * {
+  position: relative;
+  object-fit: contain;
+}
