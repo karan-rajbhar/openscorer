@@ -33,8 +33,20 @@ function useMeasured(measure: () => void, box: React.RefObject<HTMLElement | nul
   }, [box, key]);
 }
 
-/** What somebody typed, on one line. `wide`: the width of the letters where there is room, in percent. */
-export function Name({ forms, max, min, wide = 82, className, style }: { forms: Forms; max: number; min: number; wide?: number; className?: string; style?: CSSProperties }) {
+interface NameProps {
+  forms: Forms;
+  max: number;
+  min: number;
+  /** The width of the letters where there is room, in percent. */
+  wide?: number;
+  className?: string;
+  style?: CSSProperties;
+  /** Draws the form that fits, where its words differ: no wider than its plain letters. */
+  children?: (text: string) => ReactNode;
+}
+
+/** What somebody typed, on one line. */
+export function Name({ forms, max, min, wide = 82, className, style, children }: NameProps) {
   const texts = typeof forms === "string" ? [forms] : forms;
   const key = texts.join("\n");
   const box = useRef<HTMLSpanElement>(null);
@@ -67,7 +79,9 @@ export function Name({ forms, max, min, wide = 82, className, style }: { forms: 
   return (
     <span ref={box} className={cn(css.name, className)} style={style}>
       <span ref={ruler} aria-hidden="true" className={css.ruler} style={{ fontSize: max }} />
-      <Fit key={`${set.form}-${set.stretch}`} forms={texts.slice(set.form)} max={max} min={min} style={{ fontStretch: `${set.stretch}%` }} />
+      <Fit key={`${set.form}-${set.stretch}`} forms={texts.slice(set.form)} max={max} min={min} style={{ fontStretch: `${set.stretch}%` }}>
+        {children && ((form) => children(texts[set.form + form]!))}
+      </Fit>
     </span>
   );
 }
@@ -117,12 +131,12 @@ export const Shine = ({ children, className }: { children: string | number; clas
   </span>
 );
 
-/** A line hung on its baseline `y`, whatever the letters' own measures are: from `x`, up to `x` (`end`) or around it; `w`: no wider than that. */
-export function At({ x, y, w, to = "start", className, children }: { x: number; y: number; w?: number; to?: "start" | "end" | "middle"; className?: string; children: ReactNode }) {
+/** A line hung on its baseline `y`, whatever the letters' own measures are: from `x`, up to `x` (`end`) or around it; `w`: no wider than that. Letters over 110 px need more room over it (`high`). */
+export function At({ x, y, w, high = 100, to = "start", className, children }: { x: number; y: number; w?: number; high?: number; to?: "start" | "end" | "middle"; className?: string; children: ReactNode }) {
   const width = w ?? 900;
   const left = to === "start" ? x : to === "end" ? x - width : x - width / 2;
   return (
-    <div className={cn(css.at, className)} style={{ left, top: y - 100, width, justifyContent: to === "start" ? "flex-start" : to === "end" ? "flex-end" : "center" }}>
+    <div className={cn(css.at, className)} style={{ left, top: y - high, width, "--high": `${high}px`, justifyContent: to === "start" ? "flex-start" : to === "end" ? "flex-end" : "center" } as CSSProperties}>
       {children}
     </div>
   );

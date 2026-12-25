@@ -1,15 +1,19 @@
 /** Gold's parts: from them every shared graphic is put together. */
 
-import type { ChartInk } from "../../parts";
+import type { ChartInk, LookParts } from "../../parts";
 import { g, inkOf } from "../colours";
 import { Crest } from "../crest";
+import { Banner } from "./banner";
 import { Card } from "./card";
 import { Facts } from "./facts";
+import { Hero } from "./hero";
 import { Balls, Share } from "./over";
+import { People } from "./people";
 import { Portrait } from "./portrait";
 import { Sponsor } from "./sponsor";
 import { Names, Table } from "./table";
 import { Line, Note, Third } from "./third";
+import { Versus } from "./versus";
 
 const chart: ChartInk = {
   side1: inkOf(1)("line"),
@@ -27,4 +31,4 @@ const chart: ChartInk = {
   large: 36,
 };
 
-export const GOLD_PARTS = { Card, Table, Third, Facts, Share, Names, Balls, Note, Portrait, Crest, Sponsor, Line, chart };
+export const GOLD_PARTS: LookParts = { Card, Table, Third, Hero, Facts, Versus, Share, People, Names, Balls, Banner, Note, Portrait, Crest, Sponsor, Line, chart };

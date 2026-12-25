@@ -92,8 +92,10 @@
 }
 
 /* ---- its head ---- */
+/* Its crest stands over what comes after it. */
 .head {
   position: relative;
+  z-index: 1;
 }
 .ground {
   position: absolute;

@@ -1,0 +1,428 @@
+/* One person, two sides, many names and a strong line. They come as all of a card does: names, then figures. */
+
+/* ---- one person ---- */
+.lead {
+  position: absolute;
+  inset: 0;
+  animation: along 380ms 80ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.heroCrest {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  animation: land-there 320ms 260ms cubic-bezier(0.2, 1.2, 0.4, 1) backwards;
+}
+.over {
+  font-weight: 600;
+  font-stretch: 86%;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: #e3e9ff;
+}
+.words {
+  position: absolute;
+  inset: 0;
+  animation: come 320ms 220ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.heroSub {
+  font-weight: 700;
+  font-stretch: 88%;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: var(--g-gold);
+}
+.heroName {
+  font-weight: 800;
+}
+.number {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  animation: rise 340ms 340ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.number .fromLeft {
+  justify-content: flex-start;
+}
+.number [data-clip-text],
+.strong .value [data-clip-text] {
+  background: linear-gradient(var(--g-figure-0) 20%, var(--g-figure-1) 48%, var(--g-figure-2) 80%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.beside {
+  margin-left: 0.8em;
+  font-size: 0.19em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--g-mist);
+}
+.beside b {
+  font-size: 1.6em;
+  font-weight: 800;
+  letter-spacing: 0;
+  color: var(--g-text);
+}
+.row {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  height: 150px;
+  white-space: nowrap;
+  animation: come 320ms 460ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.row > div {
+  position: relative;
+  flex: 1 1 auto;
+  text-align: center;
+}
+.row > div + div::before {
+  content: "";
+  position: absolute;
+  top: 14%;
+  bottom: 14%;
+  left: -1px;
+  width: 2px;
+  opacity: 0.6;
+  transform: skewX(-25deg);
+  background: linear-gradient(var(--g-steel-1), var(--g-steel-3));
+}
+.row dd {
+  font-size: 66px;
+  font-weight: 800;
+  font-stretch: 80%;
+}
+.row dd small {
+  margin-left: 10px;
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--g-mist);
+}
+.row dt {
+  margin-top: 8px;
+  font-size: 26px;
+  font-weight: 600;
+  font-stretch: 84%;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--g-mist);
+}
+.row .strong dd {
+  color: var(--g-gold);
+}
+.more dd {
+  font-size: 60px;
+}
+.more dt {
+  font-size: 24px;
+}
+.many dd {
+  font-size: 54px;
+}
+.many dt {
+  font-size: 22.5px;
+  font-stretch: 78%;
+}
+.heroSponsor {
+  position: absolute;
+}
+
+/* ---- two sides ---- */
+.versus {
+  position: relative;
+  margin-top: 10px;
+  margin-bottom: 14px;
+}
+.versus::before,
+.banner::before {
+  content: "";
+  position: absolute;
+  inset: 16px calc(var(--cut) + 12px) -4px;
+  transform: skewX(-25deg);
+  box-shadow: 0 0 24px 10px rgba(0, 2, 14, 0.5);
+}
+.half {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 50%;
+}
+.right {
+  left: 50%;
+  right: 0;
+}
+.ground {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+}
+.foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.6px;
+  background: linear-gradient(90deg, var(--g-metal-6), var(--g-metal-4) 14%, var(--g-metal-1) 28%, #fff 34%, var(--g-metal-1) 40%, var(--g-metal-5) 58%, var(--g-metal-4) 78%, var(--g-metal-6));
+}
+.halfCrest {
+  position: absolute;
+  animation: land 320ms 240ms cubic-bezier(0.2, 1.2, 0.4, 1) backwards;
+}
+.said {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 342px;
+  right: 60px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  color: var(--g-text);
+}
+.right .said {
+  left: 60px;
+  right: 342px;
+  text-align: right;
+}
+.line {
+  display: flex;
+}
+.halfName {
+  font-weight: 700;
+  --track: 0.012em;
+  animation: come 300ms 260ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.strong .halfName {
+  font-weight: 800;
+}
+.value {
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+  animation: rise 340ms 360ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.value > span {
+  align-items: center;
+  justify-content: flex-start;
+}
+.value > span > span {
+  display: flex;
+  align-items: center;
+}
+.right .value > span {
+  justify-content: flex-end;
+}
+.note {
+  font-size: 26px;
+  font-weight: 600;
+  font-stretch: 84%;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--g-mist);
+  animation: come 300ms 420ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.middle {
+  position: absolute;
+  left: 50%;
+  font-size: 46px;
+  font-weight: 800;
+  font-stretch: 100%;
+  transform: translate(-50%, -54%);
+}
+.middle [data-clip-text] {
+  background: linear-gradient(var(--g-figure-0) 34%, var(--g-figure-1) 58%, var(--g-figure-2) 84%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+/* Beside a photo: the crest over the name, the figures under them. */
+.narrow .said,
+.narrow .right .said {
+  top: 206px;
+  left: 116px;
+  right: 24px;
+  text-align: center;
+  justify-content: flex-start;
+}
+.narrow .right .said {
+  left: 24px;
+  right: 116px;
+}
+.narrow .halfName {
+  display: grid;
+  height: 62px;
+  align-content: center;
+}
+.narrow .value > span,
+.narrow .right .value > span {
+  justify-content: center;
+}
+
+/* ---- a strong line ---- */
+.banner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 8px;
+  margin-bottom: 10px;
+  padding: 0 48px 0 36px;
+  animation: come 300ms 200ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.bannerGround {
+  position: absolute;
+  inset: 0;
+}
+.bannerCrest {
+  position: relative;
+  margin: -11px 0;
+}
+.bannerText {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  font-weight: 800;
+  font-stretch: 86%;
+}
+.bannerLine {
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  font-weight: 700;
+}
+.bannerText b {
+  font-size: 1.2em;
+  font-weight: 800;
+}
+.bannerFigure {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  font-size: 50px;
+  font-weight: 800;
+  font-stretch: 80%;
+  white-space: nowrap;
+}
+.bannerFigure > span:last-child {
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.bannerFigure b {
+  font-size: 30px;
+  font-weight: 700;
+}
+
+/* ---- names ---- */
+.people {
+  display: grid;
+  grid-auto-flow: column;
+  column-gap: 56px;
+}
+.people > li {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 0 16px 0 14px;
+  white-space: nowrap;
+  font-weight: 800;
+  --track: 0.01em;
+  animation: come 280ms var(--at) cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.lighter::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 -14px;
+  opacity: 0.36;
+  background: linear-gradient(90deg, var(--g-lane) 70%, transparent);
+}
+.people i {
+  font-style: normal;
+  font-weight: 500;
+  color: var(--g-soft);
+}
+.dash {
+  flex: none;
+  width: 9px;
+  height: 54%;
+  margin: 0 6px 0 8px;
+  transform: skewX(-25deg);
+  background: var(--side);
+}
+.face {
+  position: relative;
+  flex: none;
+  clip-path: polygon(30% 0, 100% 0, 70% 100%, 0 100%);
+}
+.no {
+  width: 44px;
+  text-align: right;
+  font-size: 30px;
+  color: var(--g-gold);
+}
+.mark {
+  flex: none;
+  height: 32px;
+  padding: 0 17px;
+  font-size: 22px;
+  letter-spacing: 0.04em;
+  line-height: 32px;
+  text-transform: uppercase;
+  color: var(--g-on-gold);
+  background: linear-gradient(var(--g-metal-1), var(--g-metal-4));
+  clip-path: polygon(13px 0, 100% 0, calc(100% - 13px) 100%, 0 100%);
+}
+.made {
+  font-stretch: 82%;
+}
+.first {
+  color: var(--g-gold);
+}
+.people small {
+  min-width: 52px;
+  text-align: right;
+  font-size: 26px;
+  font-weight: 500;
+  font-stretch: 86%;
+  color: var(--g-mist);
+}
+
+/* ---- how it comes ---- */
+@keyframes come {
+  from {
+    transform: translateX(-26px);
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(38%);
+    opacity: 0;
+  }
+}
+@keyframes land {
+  from {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+}
+@keyframes land-there {
+  from {
+    transform: translate(-50%, -50%) scale(0.5);
+    opacity: 0;
+  }
+}
+@keyframes along {
+  from {
+    transform: translate(84px, -180px);
+    opacity: 0;
+  }
+}

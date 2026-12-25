@@ -1,4 +1,3 @@
-import { PLAIN_PARTS } from "~/test/plain-parts";
 import { PIECES, pieceMotion } from "../pieces";
 import type { BroadcastPackage } from "../types";
 import { ScoreBug } from "./bar";
@@ -17,7 +16,7 @@ export const GOLD: BroadcastPackage = {
   palette: goldPalette,
   vars: goldVars,
   fonts: GOLD_FONTS,
-  parts: { ...PLAIN_PARTS, ...GOLD_PARTS },
+  parts: GOLD_PARTS,
   motion: { ...pieceMotion(PART_MOTION), ...OWN_MOTION },
   elements: { ...PIECES, scoreBug: ScoreBug, sting: Sting, matchIntro: MatchIntro, sponsors: Sponsors, ticker: Ticker },
 };
