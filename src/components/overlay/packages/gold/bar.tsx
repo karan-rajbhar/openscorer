@@ -7,10 +7,11 @@
  * has been and below what is needed.
  */
 
-import { memo } from "react";
+import { memo, useContext, useEffect } from "react";
 import { cn } from "~/lib/utils";
 import type { SideNo } from "../parts";
 import { ballText, nameForms, teamForms, trayOf, useBar, type Bar, type BarPlay, type BatterNow, type MatchSide, type OverBall } from "../shared";
+import { MotionPreferenceContext } from "../motion";
 import type { OverlayElementProps } from "../types";
 import { OnMore, Swap } from "./change";
 import { g, inkOf } from "./colours";
@@ -21,6 +22,7 @@ import css from "./gold.module.css";
 import { At, Name } from "./letters";
 import { Root } from "./root";
 import { Blade, Fallen, Made, Strip, Total, type StripPlace } from "./score";
+import { loadPictures } from "./word";
 
 // Where things stand on the picture. A cut is named by where it passes the height `MID`.
 const MID = 997;
@@ -33,6 +35,11 @@ const LINE: StripPlace = { mid: MID, top: PLATE.strip, foot: PLATE.foot - 2.4, f
 
 export function ScoreBug(props: OverlayElementProps["scoreBug"]) {
   const bar = useBar(props);
+  const { respectReducedMotion: preview } = useContext(MotionPreferenceContext);
+  // The bar is on air long before the first event card.
+  useEffect(() => {
+    if (!preview) loadPictures();
+  }, [preview]);
   const { last_wicket: out } = props.state;
   const fallen = { name: out?.name ?? null, runs: out?.runs ?? 0 };
   if (props.layout === "compact") return <Corner {...bar} fallen={fallen} />;

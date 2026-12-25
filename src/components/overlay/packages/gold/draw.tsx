@@ -110,6 +110,30 @@ export class Pen {
     ));
   }
 
+  /** A mask over a square at `x`, `y`: white shows it, black does not. */
+  fade(way: "over" | "down", x: number, y: number, size: number, stops: readonly Stop[]) {
+    const fill = way === "over" ? this.over(x, x + size, stops) : this.down(y, y + size, stops);
+    return this.ref("fade", [fill, x, y, size], (id) => (
+      <mask id={id} maskUnits="userSpaceOnUse" x={x} y={y} width={size} height={size}>
+        <rect x={x} y={y} width={size} height={size} fill={fill} />
+      </mask>
+    ));
+  }
+
+  /** A photo in cold steel: only light and dark are left of it, and its lights stay lights. */
+  cold() {
+    return this.ref("cold", 0, (id) => (
+      <filter id={id} colorInterpolationFilters="sRGB">
+        <feColorMatrix values=".34 .56 .1 0 0 .34 .56 .1 0 0 .34 .56 .1 0 0 0 0 0 1 0" />
+        <feComponentTransfer>
+          <feFuncR type="table" tableValues=".02 .18 .48 .82 1" />
+          <feFuncG type="table" tableValues=".03 .23 .54 .86 1" />
+          <feFuncB type="table" tableValues=".1 .35 .67 .93 1" />
+        </feComponentTransfer>
+      </filter>
+    ));
+  }
+
   soft(by: number) {
     return this.ref("soft", by, (id) => (
       <filter id={id} x="-50%" y="-50%" width="200%" height="200%">
