@@ -203,6 +203,47 @@ describe("a line that names somebody", () => {
   });
 });
 
+describe("a ball put right", () => {
+  const who = { player_id: "a", name: "A Batter" };
+  const breakRow: Partial<LiveMatchState> = { innings_number: 2, total_balls: 0, total_runs: 0, this_over_balls: "", target_runs: 151, runs_needed: 151, balls_remaining: 120, last_ball_seq: null, striker_id: null, non_striker_id: null, bowler_id: null, last_wicket: null };
+
+  it("takes along what was said of it", () => {
+    const s = stream();
+    ball(s, [ev("four", who), ev("batter_milestone", { ...who, value: 50 })]);
+    s.wait(2);
+    // A name in the squad is put right: that is nothing about the ball.
+    s.row({ events: [] }, false);
+    expect(s.words).toBe("sting:four");
+    s.row({ events: [], last_ball_runs: 0 });
+    expect(seen(s, 20)).toEqual(["0"]);
+    const over = stream();
+    lastBall(over);
+    over.wait(1);
+    over.row({ events: [], last_ball_runs: 0 });
+    expect(over.words).toBe("");
+  });
+
+  it("leaves a break and the producer's own as they are", () => {
+    const s = stream({ total_balls: 119, last_ball_seq: 125 });
+    ball(s, [ev("innings_end")], breakRow);
+    const innings = [{ innings_number: 2, created_at: s.input.state.updated_at }] as never;
+    s.set({ match: { ...DEMO_MATCH_DETAILS, innings: [...DEMO_MATCH_DETAILS.innings!.filter((i) => i.innings_number === 1), ...innings] } });
+    s.wait(20);
+    expect(s.words).toBe("view:14");
+    s.row({ events: [], target_runs: 150 });
+    expect(seen(s, 20)).toEqual(["0 view:14", "18 view:2"]);
+    s.wait(17);
+    expect(s.words).toBe("view:3");
+    s.wait(16);
+    expect(s.words).toBe("strap:target");
+    s.row({ events: [], target_runs: 149 });
+    expect(s.words).toBe("strap:target");
+    s.send({ type: "TRIGGER_STING", stingType: "four", id: "c1" });
+    s.row({ events: [], target_runs: 148 });
+    expect(s.words).toBe("sting:four");
+  });
+});
+
 describe("the toss", () => {
   const pre: Partial<LiveMatchState> = { status: "scheduled", innings_number: null, total_balls: null, toss_winner_team_id: null, toss_decision: null, striker_id: null, striker_name: null, non_striker_id: null, non_striker_name: null, bowler_id: null, current_bowler_name: null };
 

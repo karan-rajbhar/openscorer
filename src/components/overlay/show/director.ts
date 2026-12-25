@@ -188,6 +188,13 @@ function hearNews(show: ShowMemory, before: LiveMatchState, input: ShowInput, no
     // The match has gone on: the free hit is bowled, and only who is out is still worth a line.
     show.cards = show.cards.filter(({ rule }) => rule !== "sting_free_hit");
     show.lines = show.lines.filter(({ rule }) => rule === "batter_out");
+  } else if ((state.last_change_at ?? null) !== (before.last_change_at ?? null)) {
+    // The ball was put right: what was said of it may not be so. The other lines say what the row says.
+    const said = ({ rule }: { rule: AutoRuleId }) => rule === "over_end" || rule === "partnership_milestone";
+    if (show.sting?.rule) show.sting = null;
+    if (show.third && said(show.third)) show.third = null;
+    show.cards = [];
+    show.lines = show.lines.filter((line) => !said(line));
   }
 
   const came = Math.min(now, state.updated_at ? Date.parse(state.updated_at) + delayMs : now);
