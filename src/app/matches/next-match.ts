@@ -6,12 +6,23 @@
 
 import type { QueryBuilder } from "~/lib/firebase/query-builder";
 import { attachMatchTeams } from "~/lib/firebase/team-snapshot";
-import type { DbResult, MatchesRow, SourceName } from "~/lib/firebase/types";
+import type {
+  DbResult,
+  MatchesRow,
+  SourceName,
+  TeamSnapshot,
+} from "~/lib/firebase/types";
 
 interface Db {
   from<T extends SourceName>(table: T): QueryBuilder<T>;
   rpc<T>(name: string, args: Record<string, unknown>): Promise<DbResult<T>>;
 }
+
+/** With its teams, as in every list; null for one that is gone. */
+type NextMatch = MatchesRow & {
+  team1?: TeamSnapshot | null;
+  team2?: TeamSnapshot | null;
+};
 
 /** Of those to come: a scorer's own is among them on any match day. */
 const MOST = 20;
@@ -43,7 +54,7 @@ export async function fetchNextMatch(
   over: { tournament_id: string; venue?: string | null },
   uid: string,
   now = Date.now(),
-) {
+): Promise<NextMatch | null> {
   const { data, error } = await db
     .from("matches")
     .select(
@@ -67,5 +78,5 @@ export async function fetchNextMatch(
     if (may.error) throw new Error(may.error.message);
     if (!may.data) next = soonest(rows.filter(named), over.venue, now);
   }
-  return next ? (await attachMatchTeams(db, [next]))[0]! : null;
+  return next ? (await attachMatchTeams<NextMatch>(db, [next]))[0]! : null;
 }

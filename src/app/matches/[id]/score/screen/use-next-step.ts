@@ -50,7 +50,7 @@ export function useNextStep(
     const { team1, team2 } = next.data;
     return to(
       "match",
-      `Next: ${team1.name} v ${team2.name}`,
+      `Next: ${team1?.name ?? "Team 1"} v ${team2?.name ?? "Team 2"}`,
       whenNext(next.data, venue),
       `/matches/${next.data.id}/score`,
     );

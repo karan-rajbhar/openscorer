@@ -43,6 +43,9 @@ describe("what a scorer goes on to when the match is over", () => {
     next = { data: { id: "m2", scheduled_at: null, venue: "Green Park", team1: { name: "Tin Shed" }, team2: { name: "Copper Mill" } } };
     expect(step(over({ tournament_id: "cup" }))).toMatchObject({ title: "Next: Tin Shed v Copper Mill", note: "No time yet", path: "/matches/m2/score" });
     expect(asked).toHaveBeenCalledWith({ id: "m1", tournament_id: "cup", venue: "Green Park" }, "me", true);
+    // A team can be gone meanwhile.
+    next = { data: { id: "m2", scheduled_at: null, team1: null, team2: { name: "Copper Mill" } } };
+    expect(step(over({ tournament_id: "cup" }))).toMatchObject({ title: "Next: Team 1 v Copper Mill", path: "/matches/m2/score" });
   });
 
   it("is the points table when no match is left for them", () => {
