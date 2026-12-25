@@ -1,3 +1,20 @@
+import { PLAIN_PARTS } from "~/test/plain-parts";
+import { packageFonts } from "../shared";
+import type { BroadcastPackage } from "../types";
 import { unfinished } from "../unfinished";
+import { ScoreBug } from "./bar";
+import { monaSans } from "./fonts";
+import { motion } from "./motion";
+import { palette, vars } from "./theme";
 
-export const WORLD_STAGE = unfinished("world-event");
+const open = unfinished("world-event");
+
+export const WORLD_STAGE: BroadcastPackage = {
+  ...open,
+  palette,
+  vars,
+  fonts: packageFonts({ display: monaSans }, "'Arial Narrow', sans-serif"),
+  parts: PLAIN_PARTS,
+  motion,
+  elements: { ...open.elements, scoreBug: ScoreBug },
+};
