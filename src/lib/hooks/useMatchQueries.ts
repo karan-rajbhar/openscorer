@@ -12,6 +12,7 @@ import {
   getMatchBallLog,
   getMatch,
 } from "~/app/matches/queries";
+import { fetchNextMatch } from "~/app/matches/next-match";
 import {
   fetchListMatch,
   fetchMatchList,
@@ -138,6 +139,25 @@ export function useMatchBeforeQuery(matchId?: string | null) {
     queryFn: () => fetchMatchBefore(createClient(), matchId!),
     enabled: Boolean(matchId),
     staleTime: Infinity,
+  });
+}
+
+/**
+ * The match a scorer goes on to once `over`, one of a tournament, is done
+ * (`fetchNextMatch`). Null asks nothing: that is for all who only look. Not
+ * under "matches", which any change of a match reads again.
+ */
+export function useNextMatchQuery(
+  over: { id: string; tournament_id: string; venue?: string | null } | null,
+  userId?: string | null,
+  inFront = true,
+) {
+  return useQuery({
+    queryKey: ["nextMatch", over?.id ?? "", userId ?? ""],
+    queryFn: () => fetchNextMatch(createClient(), over!, userId!),
+    enabled: Boolean(over && userId && inFront),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 }
 

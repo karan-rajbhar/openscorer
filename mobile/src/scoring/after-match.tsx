@@ -1,4 +1,5 @@
-import { Award, Check, PencilLine, Share2, Table2, Trophy, Undo2 } from "lucide-react-native";
+import { useIsFocused } from "expo-router";
+import { Award, Check, CirclePlay, ListOrdered, PencilLine, RotateCcw, Share2, Table2, Trophy, Undo2 } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { toast } from "@/bridge/toast";
@@ -17,6 +18,7 @@ import { offersSuperOver, potmChoices, totalsLine, type PotmChoice } from "~/app
 import { scorecardMatchOf } from "~/app/matches/[id]/score/scoring-views";
 import { callServer } from "~/app/matches/[id]/score/screen/call-server";
 import { matchSidesOf } from "~/app/matches/[id]/score/screen/match-sides";
+import { useNextStep } from "~/app/matches/[id]/score/screen/use-next-step";
 import type { LoadedScreen } from "~/app/matches/[id]/score/screen/use-scoring-screen";
 import { useSave } from "~/app/matches/[id]/score/useSave";
 import { setPlayerOfTheMatch } from "~/app/matches/mutations";
@@ -54,8 +56,11 @@ export function AfterMatch({ s, onShare }: { s: LoadedScreen; onShare: () => voi
   return <Over s={s} onShare={onShare} />;
 }
 
+const STEP_ICON = { match: CirclePlay, table: ListOrdered, again: RotateCcw };
+
 function Over({ s, onShare }: { s: LoadedScreen; onShare: () => void }) {
   const colors = useColors();
+  const step = useNextStep(s, useIsFocused());
   const { match, isScorer } = s;
   const people = usePeople(s);
   const played = match.status === "completed";
@@ -92,6 +97,17 @@ function Over({ s, onShare }: { s: LoadedScreen; onShare: () => void }) {
       ) : null}
       <Button testID="share-result" wide icon={Share2} label="Share the result" onPress={onShare} />
       <List>
+        {step ? (
+          <Row
+            testID="next-step"
+            icon={STEP_ICON[step.kind]}
+            title={step.title}
+            note={step.note}
+            disabled={!step.path && !step.retry}
+            end={step.busy ? <ActivityIndicator color={colors.primary} /> : undefined}
+            onPress={() => (step.path ? go(step.path) : step.retry?.())}
+          />
+        ) : null}
         <Row icon={Table2} title="Scorecard" onPress={() => go(`/matches/${s.matchId}?tab=scorecard`)} />
         {played && isScorer ? (
           <Row

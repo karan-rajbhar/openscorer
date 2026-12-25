@@ -3,8 +3,8 @@ import { clubChangeOf, lostWith, mistakeMessage, moreOf, moveOf, NO_CLUB, pagesO
 import type { BattingPerformance, BowlingPerformance, Match } from "~/lib/match-types";
 import { makeInnings, makeMatch } from "~/test/factories";
 
-const nobody = { scorer: false, streamer: false, organiser: false, club: false };
-const all = { scorer: true, streamer: true, organiser: true, club: true };
+const nobody = { scorer: false, streamer: false, organiser: false, club: false, again: false };
+const all = { scorer: true, streamer: true, organiser: true, club: true, again: false };
 const innings = [makeInnings({ total_balls: 120 })];
 
 describe("what \"⋯\" on a match's page offers", () => {
@@ -22,6 +22,12 @@ describe("what \"⋯\" on a match's page offers", () => {
   it("has the report as a step of its own, with no browser", () => {
     expect(STEPS).toContain("report");
     expect(moreOf(makeMatch({ status: "completed", innings }), nobody)[0]![0]).toEqual({ key: "report", title: "Full match report", note: "PDF, to share or download" });
+  });
+
+  it("offers the same two teams once more, before all else", () => {
+    const over = makeMatch({ status: "completed", innings, overs_per_innings: 8 });
+    expect(moreOf(over, { ...nobody, again: true })[0]![0]).toEqual({ key: "again", title: "Play again", note: "The same two teams, 8 overs" });
+    expect(keys(over, { ...nobody, again: true })).toEqual([["again", "report", "wrong"]]);
   });
 
   it("leads who may correct it to do so", () => {
