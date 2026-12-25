@@ -42,6 +42,16 @@ describe("describeQueuedAction", () => {
     ).toBe("No ball + 2 byes, Starc to Kohli");
   });
 
+  it("says who bats, and who bats on alone", () => {
+    const bats = (nonStrikerId: string | null) =>
+      describeQueuedAction(
+        { queueId: "q", matchId: "m", enqueuedAt: 0, type: "setBatsmen", payload: { strikerId: "a1", nonStrikerId } },
+        nameOf,
+      );
+    expect(bats("w1")).toBe("Batters: Kohli and Starc");
+    expect(bats(null)).toBe("Kohli bats on alone");
+  });
+
   it("names the team runs are awarded to", () => {
     expect(
       describeQueuedAction(

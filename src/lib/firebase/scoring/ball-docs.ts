@@ -41,7 +41,13 @@ import {
   type IncrementalOutput,
 } from "./incremental";
 import { startsNewPartnership } from "./recompute";
-import { inningsLimits, lastBatsOn, type LimitsMatch } from "./result";
+import {
+  inningsLimits,
+  isAllOut,
+  lastBatsOn,
+  wicketsFallen,
+  type LimitsMatch,
+} from "./result";
 
 type WithId<T> = T & { id: string };
 
@@ -280,27 +286,11 @@ export function newBall(
   };
 }
 
-/** Who is in and how many are out, as {@link allOut} reads an innings. */
+/** Who is in and how many are out in an innings. */
 type CreaseInnings = Pick<
   InningsRow,
   "innings_number" | "total_wickets" | "batting" | "lone_batter_id"
 >;
-
-/** Whether the match's number of wickets has fallen. */
-const wicketsFallen = (match: LimitsMatch, innings: CreaseInnings): boolean =>
-  (innings.total_wickets ?? 0) >= inningsLimits(match, innings.innings_number).wicketsCap;
-
-/**
- * Whether the side is all out: whoever bats on alone is out, or the match's
- * wickets have fallen, unless somebody is still in who bats on past them.
- */
-function allOut(match: LimitsMatch, innings: CreaseInnings): boolean {
-  if (innings.lone_batter_id) return isOut(innings.batting, innings.lone_batter_id);
-  const batsOn =
-    lastBatsOn(match, innings.innings_number) &&
-    (innings.batting ?? []).some((b) => b.is_current_batsman);
-  return wicketsFallen(match, innings) && !batsOn;
-}
 
 /**
  * Who bats on alone in `innings` as a change has left it, the fields to add to
@@ -341,7 +331,7 @@ export function inningsComplete(
     (innings.total_runs ?? 0) >= innings.target_runs;
   return (
     targetReached ||
-    allOut(match, innings) ||
+    isAllOut(match, innings, innings.batting) ||
     (innings.total_balls ?? 0) >= limits.maxBalls
   );
 }

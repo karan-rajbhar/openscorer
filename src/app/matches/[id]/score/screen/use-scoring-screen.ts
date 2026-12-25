@@ -35,7 +35,7 @@ import { withCorrections } from "../saving/corrections";
 import { useAnsweredElsewhere } from "./use-answered-elsewhere";
 import { ballLogsOf, useBallLogs } from "./use-ball-logs";
 import { useSpokenBalls } from "./use-spoken-balls";
-import { isChaseInnings, limitsOfInnings } from "../innings-notice";
+import { isChaseInnings, limitsOfInnings, wicketsOfInnings } from "../innings-notice";
 import {
   isKnownSpectator,
   resolveScorerAccess,
@@ -156,6 +156,7 @@ export function useScoringScreen() {
     bowlingTeamPlayers: bowlingSquad,
     strikerId,
     nonStrikerId,
+    batsAlone,
     currentBowlerId,
     lastOverBowlerIds,
     lastBalls,
@@ -192,6 +193,7 @@ export function useScoringScreen() {
     handleCorrectOverBowler,
     handleStartSuperOver,
     handleConfirmBatsmen,
+    handleBatsAlone,
     handleConfirmBowler,
     handleAddPlayerInline,
     handleEndInnings,
@@ -203,6 +205,8 @@ export function useScoringScreen() {
     syncFromLive,
     access,
   } = useScoring(matchId, scoringOptions);
+  /** Nobody is awaited: two are in, or the last batter bats on alone. */
+  const battersIn = Boolean(strikerId && (nonStrikerId || batsAlone));
 
   // May this user score? The server says so with the scoring state, by the
   // session cookie, and its answer is the one that is enforced; until it is
@@ -358,7 +362,7 @@ export function useScoringScreen() {
   });
   useAnsweredElsewhere({
     open: showSelectBatsmen,
-    there: Boolean(strikerId && nonStrikerId),
+    there: battersIn,
     busy: isProcessing,
     close: () => {
       setShowSelectBatsmen(false);
@@ -773,8 +777,7 @@ export function useScoringScreen() {
     // The engine's limits (a super over: one over, two wickets).
     const innings = match.current_innings ?? 1;
     const limits = limitsOfInnings(match, innings);
-    // Check all out
-    if ((inn.total_wickets ?? 0) >= limits.wicketsCap) return true;
+    if (wicketsOfInnings(match, inn).allOut) return true;
 
     // Check overs limit
     const oversLimit = limits.maxBalls / limits.ballsPerOver;
@@ -798,8 +801,8 @@ export function useScoringScreen() {
 
   const isOverComplete = useMemo(() => {
     if (!match || match.status !== "live" || isInningsComplete) return false;
-    return !currentBowlerId && Boolean(strikerId) && Boolean(nonStrikerId);
-  }, [match, isInningsComplete, currentBowlerId, strikerId, nonStrikerId]);
+    return !currentBowlerId && battersIn;
+  }, [match, isInningsComplete, currentBowlerId, battersIn]);
 
   const isScoringDisabled = useMemo(() => {
     return (
@@ -809,8 +812,7 @@ export function useScoringScreen() {
       // A two-innings match at lunch, tea or stumps: play resumes first.
       Boolean(match?.play_break) ||
       !currentBowlerId ||
-      !strikerId ||
-      !nonStrikerId ||
+      !battersIn ||
       isInningsComplete
     );
   }, [
@@ -819,8 +821,7 @@ export function useScoringScreen() {
     match?.status,
     match?.play_break,
     currentBowlerId,
-    strikerId,
-    nonStrikerId,
+    battersIn,
     isInningsComplete,
   ]);
 
@@ -835,7 +836,7 @@ export function useScoringScreen() {
       setTossDialogDismissed(false);
       return;
     }
-    if (!currentBowlerId || !strikerId || !nonStrikerId) {
+    if (!currentBowlerId || !strikerId || !battersIn) {
       if (!currentBowlerId) setShowSelectBowler(true);
       else setShowSelectBatsmen(true);
       return;
@@ -878,7 +879,7 @@ export function useScoringScreen() {
   };
 
   const onWicketConfirm = async () => {
-    if (!strikerId || !nonStrikerId) return;
+    if (!strikerId || !battersIn) return;
     // A retirement is not a ball: recorded as the retire action does.
     if (isRetirementType(dismissalType)) {
       setShowWicketDialog(false);
@@ -1005,15 +1006,11 @@ export function useScoringScreen() {
   }) => {
     if (!match) return;
     // Queued (and applied locally) when offline or behind queued actions.
+    setBatsmenFocus(null);
     const res = await handleRetireBatter({ playerId, type, reason });
-    if (res.error) {
-      toast.error(res.error);
-    } else {
-      // The crease now shows the retired batter's end empty; the dialog
-      // asking who comes in is the confirmation (no toast).
-      setBatsmenFocus(null);
-      setShowSelectBatsmen(true);
-    }
+    // The crease now shows the retired batter's end empty; the dialog asking
+    // who comes in (`handleNeedsBatsman`) is the confirmation (no toast).
+    if (res.error) toast.error(res.error);
   };
 
   const teamNameOf = (id: string | null | undefined) =>
@@ -1197,7 +1194,9 @@ export function useScoringScreen() {
     describePlayer,
     myPlayers,
     authLoading,
+    batsAlone,
     batsmenFocus,
+    battersIn,
     battingBench,
     battingTeam,
     battingTeamPlayerIds,
@@ -1229,6 +1228,7 @@ export function useScoringScreen() {
     flushOfflineQueue,
     handleAbandonMatchConfirm,
     handleAwardPenaltyConfirm,
+    handleBatsAlone,
     handleConfirmBatsmen,
     handleConfirmBowler,
     handleEndInnings,

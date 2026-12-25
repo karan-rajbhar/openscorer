@@ -53,6 +53,13 @@ describe("the rows of the two at the crease", () => {
     expect(creaseOrder({}, "c", "b", [], ["b", "c"])).toEqual(["b", "c"]);
   });
 
+  it("put whoever bats on alone in the upper one, and leave them there when somebody comes late", () => {
+    const alone = { ...innings(["a", "b"]), lone_batter_id: "b" };
+    expect(creaseOrder(alone, "b", null)).toEqual(["b", null]);
+    expect(creaseOrder(alone, "b", null, [], [null, "b"])).toEqual(["b", null]);
+    expect(creaseOrder(innings(["a", "b"]), "b", "c", [], ["b", null])).toEqual(["b", "c"]);
+  });
+
   it("say which row the striker's is", () => {
     expect(strikerIsFirst(["a", "b"], "a", "b")).toBe(true);
     expect(strikerIsFirst(["a", "b"], "b", "a")).toBe(false);

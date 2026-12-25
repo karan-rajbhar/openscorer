@@ -5,10 +5,17 @@ export type Seats = readonly [string | null, string | null];
 export type Known = {
   batting_performances?: readonly { user_id: string; batting_position?: number | null }[] | null;
   partnerships?: Innings["partnerships"] | null;
+  lone_batter_id?: string | null;
 };
 export type Faced = { batsman_id?: string | null; non_striker_id?: string | null };
 
 const LAST = Number.MAX_SAFE_INTEGER;
+
+/** Whether whoever faces bats on alone (`last_man_stands`): the other end is empty, and nobody is awaited there. */
+export const isAlone = (
+  innings: Pick<Known, "lone_batter_id"> | null | undefined,
+  strikerId: Id,
+): boolean => Boolean(strikerId) && innings?.lone_batter_id === strikerId;
 
 /**
  * The two at the crease in the rows they are shown in: a batter keeps their
@@ -27,6 +34,8 @@ export function creaseOrder(
   thisOver: readonly Faced[] = [],
   shown: Seats | null = null,
 ): Seats {
+  // The row under whoever bats on alone says so.
+  if (isAlone(innings, strikerId)) return [strikerId ?? null, null];
   const place = new Map((innings?.batting_performances ?? []).map((b) => [b.user_id, b.batting_position || LAST]));
   const byPlace = (a: string, b: string) => (place.get(a) ?? LAST) - (place.get(b) ?? LAST) || (a < b ? -1 : 1);
 

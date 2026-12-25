@@ -62,6 +62,7 @@ import {
 import { isPageHidden, onPageVisibility } from "~/lib/page-visibility";
 import { HAND_OVER_MS, isSentWhenClosed, ownQueue, ownerOf, sentElsewhere } from "~/lib/queue-owner";
 import { reportClientError } from "~/lib/report-error";
+import { isAlone } from "~/lib/crease-order";
 import { deliveryLabel } from "~/lib/cricket";
 import {
   entryForChange,
@@ -2314,7 +2315,7 @@ export function useScoring(
     setAwaiting(awaitingOf(folded));
     const shown = folded.state.snapshot;
     void renderSnapshot(shown);
-    if ((type === "recordBall" || corrects) && !folded.endsInnings) {
+    if ((type === "recordBall" || type === "retireBatter" || corrects) && !folded.endsInnings) {
       promptForNeeds(needsOf(shown), !corrects);
     }
     if (!isOfflineNow()) void flushQueue();
@@ -2345,10 +2346,10 @@ export function useScoring(
     }
   };
 
-  /** The last batter bats on alone: nobody is at the other end, and nobody is awaited. */
-  const batsAlone =
-    strikerId !== null &&
-    match?.innings?.find((i) => i.innings_number === match.current_innings)?.lone_batter_id === strikerId;
+  const batsAlone = isAlone(
+    match?.innings?.find((i) => i.innings_number === match.current_innings),
+    strikerId,
+  );
 
   const scoreOffline = (
     bowlerId: string,

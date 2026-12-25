@@ -35,6 +35,7 @@ export function ConsoleBanners({ s }: { s: LoadedScreen }) {
     setShowSelectBowler,
     strikerId,
     nonStrikerId,
+    battersIn,
     setShowSelectBatsmen,
     currentInnings,
     isChase,
@@ -266,7 +267,7 @@ export function ConsoleBanners({ s }: { s: LoadedScreen }) {
 
       {/* Choose the batters: the openers, or after a wicket */}
       {match.status === "live" &&
-        (!strikerId || !nonStrikerId) &&
+        !battersIn &&
         !isInningsComplete &&
         !atInningsBreak && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/40 bg-warning/10 p-3 text-warning dark:bg-warning/20 sm:p-4">

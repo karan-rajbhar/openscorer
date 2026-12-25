@@ -19,6 +19,8 @@ interface RetirePlayerDialogProps {
   onOpenChange: (open: boolean) => void;
   playerName: string;
   playerId: string;
+  /** They bat on alone: once they are out, nobody comes in. */
+  alone?: boolean;
   onConfirm: (params: {
     playerId: string;
     type: RetirementType;
@@ -43,6 +45,7 @@ export function RetirePlayerDialog({
   onOpenChange,
   playerName,
   playerId,
+  alone = false,
   onConfirm,
   isProcessing = false,
 }: RetirePlayerDialogProps) {
@@ -79,7 +82,8 @@ export function RetirePlayerDialog({
             </DialogTitle>
             <DialogDescription>
               Not a ball: the over and the bowler&apos;s figures stay as they
-              are. Next, you choose who comes in at {playerName}&apos;s end.
+              are.
+              {alone ? "" : ` Next, you choose who comes in at ${playerName}'s end.`}
             </DialogDescription>
           </DialogHeader>
 

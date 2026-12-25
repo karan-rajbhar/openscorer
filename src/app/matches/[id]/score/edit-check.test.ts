@@ -28,6 +28,13 @@ describe("what an edit does", () => {
     expect(edit([ball(1), event, ball(3)], 0, { runs: 1 }).checked?.endsFrom).toEqual({ id: "b3", position: "0.3", crossesNow: true });
   });
 
+  it("has no wrong ends where somebody bats alone", () => {
+    const alone = { non_striker_id: null };
+    expect(edit([ball(1, alone), ball(2, alone)], 0, { runs: 1 }).checked?.endsFrom).toBeNull();
+    // Nobody is at the other end on the next ball either: the partner has left.
+    expect(edit([ball(1), ball(2, alone)], 0, { runs: 1 }).checked?.endsFrom).toBeNull();
+  });
+
   it("asks who came in when the batter now out batted on", () => {
     const out = { isWicket: true, dismissalType: "bowled" };
     const log = [ball(1), ball(2), ball(3)];

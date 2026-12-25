@@ -125,7 +125,7 @@ function Scoring({ s }: { s: LoadedScreen }) {
               onScore={(runs, extra) => void s.onScore(runs, extra, undefined, asksWhere(runs))}
               onWicket={s.openWicketDialog}
               onUndo={() => void s.handleUndo()}
-              onSwapEnds={swap}
+              onSwapEnds={s.batsAlone ? undefined : swap}
               disabled={s.isScoringDisabled}
               undoDisabled={s.undoBusy}
               freeHitsOn={freeHitsOn(match)}

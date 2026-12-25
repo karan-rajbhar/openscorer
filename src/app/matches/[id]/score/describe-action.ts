@@ -57,8 +57,12 @@ export function describeQueuedAction(
         : spoken;
       return `${what}, ${name(bowlerId, "the bowler")} to ${name(batsmanId, "the batter")}`;
     }
-    case "setBatsmen":
-      return `Batters: ${name(action.payload.strikerId, "striker")} and ${name(action.payload.nonStrikerId, "non-striker")}`;
+    case "setBatsmen": {
+      const { strikerId, nonStrikerId } = action.payload;
+      return nonStrikerId === null
+        ? `${name(strikerId, "The last batter")} bats on alone`
+        : `Batters: ${name(strikerId, "striker")} and ${name(nonStrikerId, "non-striker")}`;
+    }
     case "setBowler":
       return `Bowler: ${name(action.payload.bowlerId, "the bowler")}`;
     case "reassignOverBowler":

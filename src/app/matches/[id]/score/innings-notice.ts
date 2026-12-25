@@ -1,10 +1,12 @@
 import {
   inningsLimits,
+  isAllOut,
   isDecidingInnings,
   isSuperOverInnings,
+  wicketsInHand,
 } from "~/lib/firebase/scoring/result";
 import type { MatchesRow } from "~/lib/firebase/types";
-import type { Match } from "~/lib/match-types";
+import type { Innings, Match } from "~/lib/match-types";
 import {
   isTwoInningsMatch,
   nextAfterInnings,
@@ -128,4 +130,16 @@ export function limitsOfInnings(
     inningsNumber,
   );
   return { maxBalls, wicketsCap, ballsPerOver };
+}
+
+/** Whether the side is all out, and how many wickets it can still lose, as the engine has it. */
+export function wicketsOfInnings(
+  match: Parameters<typeof limitsOfInnings>[0],
+  innings: Pick<
+    Innings,
+    "innings_number" | "total_wickets" | "lone_batter_id" | "batting_performances"
+  >,
+): { allOut: boolean; inHand: number } {
+  const asked = [match as unknown as MatchesRow, innings, innings.batting_performances] as const;
+  return { allOut: isAllOut(...asked), inHand: wicketsInHand(...asked) };
 }

@@ -30,7 +30,10 @@ import {
   isDecidingInnings,
   isSuperOverInnings,
 } from "~/lib/firebase/scoring/result";
-import { limitsOfInnings } from "~/app/matches/[id]/score/innings-notice";
+import {
+  limitsOfInnings,
+  wicketsOfInnings,
+} from "~/app/matches/[id]/score/innings-notice";
 import {
   dayLine,
   isTwoInningsMatch,
@@ -39,7 +42,7 @@ import {
   standingLine,
 } from "~/lib/multi-innings";
 import { BatIcon } from "~/components/ds/bat-icon";
-import { strikerIsFirst } from "~/lib/crease-order";
+import { isAlone, strikerIsFirst } from "~/lib/crease-order";
 import { cn } from "~/lib/utils";
 import { useCreaseOrder } from "~/lib/hooks/useCreaseOrder";
 import { useMediaQuery } from "~/lib/hooks/useMediaQuery";
@@ -169,7 +172,6 @@ export function LiveMatchHUD({
   /** No overs limit (a Test): no quota, balls left or projections. */
   const unlimited = !Number.isFinite(limits.maxBalls);
   const oversLimit = limits.maxBalls / limits.ballsPerOver;
-  const wicketsLimit = limits.wicketsCap;
   const firstInnings = useMemo(
     () => match.innings?.find((i) => i.innings_number === 1),
     [match.innings],
@@ -194,7 +196,10 @@ export function LiveMatchHUD({
 
   const currentRuns = currentInnings?.total_runs ?? 0;
   const currentWickets = currentInnings?.total_wickets ?? 0;
-  const wicketsInHand = Math.max(0, wicketsLimit - currentWickets);
+  const wicketsInHand = wicketsOfInnings(
+    match,
+    currentInnings ?? { innings_number: inningsNumber, total_wickets: 0 },
+  ).inHand;
   const endInningsDue = (!unlimited && ballsRem <= bpo) || wicketsInHand <= 1;
 
   const runsNeeded = useMemo(() => {
@@ -288,6 +293,8 @@ export function LiveMatchHUD({
   ];
   const seats = useCreaseOrder(currentInnings, striker?.id, nonStriker?.id, rawDeliveries);
   if (!strikerIsFirst(seats, striker?.id, nonStriker?.id)) batterRows.reverse();
+
+  const alone = isAlone(currentInnings, striker?.id);
 
   // Strike can be picked when both batters are in (and this screen scores).
   const canPickStrike = Boolean(onSwapStriker && striker && nonStriker);
@@ -725,9 +732,11 @@ export function LiveMatchHUD({
                 <span className="text-sm font-semibold text-foreground">
                   Batting
                 </span>
-                <span className="truncate text-xs font-semibold tabular-nums text-muted-foreground/90">
-                  (Stand: {partnership.runs} off {partnership.balls}b)
-                </span>
+                {!alone && (
+                  <span className="truncate text-xs font-semibold tabular-nums text-muted-foreground/90">
+                    (Stand: {partnership.runs} off {partnership.balls}b)
+                  </span>
+                )}
               </div>
             </div>
 
@@ -759,7 +768,11 @@ export function LiveMatchHUD({
                       className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-border px-2.5 py-1.5 sm:px-3 sm:py-2"
                     >
                       <span className="text-xs text-muted-foreground sm:text-sm">
-                        {end === "striker" ? "Select striker" : "Select non-striker"}
+                        {alone
+                          ? "Bats on alone"
+                          : end === "striker"
+                            ? "Select striker"
+                            : "Select non-striker"}
                       </span>
                       {change && (
                         <Button
@@ -770,7 +783,7 @@ export function LiveMatchHUD({
                           className="relative h-8 px-2 text-xs before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']"
                           onClick={change}
                         >
-                          Assign
+                          {alone ? "Add a batter" : "Assign"}
                         </Button>
                       )}
                     </div>

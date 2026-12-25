@@ -4,6 +4,7 @@ import type { DeliveryToEdit } from "../components/EditBallDialog";
 import { scorecardMatchOf } from "../scoring-views";
 import { ConfirmDialog } from "~/components/ui/confirm-dialog";
 import { overBowlingOf } from "~/lib/firebase/scoring/ball-docs";
+import { isSuperOverInnings } from "~/lib/firebase/scoring/result";
 import { daysOf, isTwoInningsMatch } from "~/lib/multi-innings";
 import { useMatchClubChoices } from "~/lib/hooks/useMatchQueries";
 import { MatchClubDialog } from "~/components/matches/match-club-dialog";
@@ -264,7 +265,7 @@ export function ScoringDialogs({ s }: { s: LoadedScreen }) {
       <BatsmenDialog
         matchState={pickerState(
           // After a wicket (or a retirement): one end is empty.
-          Boolean(strikerId) !== Boolean(nonStrikerId),
+          !s.battersIn && Boolean(strikerId ?? nonStrikerId),
           () => setShowSelectBatsmen(false),
         )}
         open={showSelectBatsmen}
@@ -282,12 +283,17 @@ export function ScoringDialogs({ s }: { s: LoadedScreen }) {
         currentBowlerId={currentBowlerId}
         strikerId={strikerId}
         nonStrikerId={nonStrikerId}
+        batsAlone={s.batsAlone}
+        lastBatsOn={
+          isSuperOverInnings(match, match.current_innings ?? 1)
+            ? undefined
+            : Boolean(match.last_man_stands)
+        }
         dismissedPlayerIds={dismissedPlayerIds}
         onConfirm={async (pair) => {
-          const res = await handleConfirmBatsmen(
-            pair.strikerId,
-            pair.nonStrikerId,
-          );
+          const res = pair.nonStrikerId
+            ? await handleConfirmBatsmen(pair.strikerId, pair.nonStrikerId)
+            : await s.handleBatsAlone(pair.strikerId);
           if (!res.error) {
             setShowSelectBatsmen(false);
             setBatsmenFocus(null);
@@ -684,6 +690,7 @@ export function ScoringDialogs({ s }: { s: LoadedScreen }) {
         }}
         playerId={retireTarget?.playerId ?? ""}
         playerName={retireTarget?.playerName ?? ""}
+        alone={s.batsAlone}
         onConfirm={handleRetirePlayerConfirm}
         isProcessing={isProcessing}
       />
