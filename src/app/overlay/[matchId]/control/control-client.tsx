@@ -47,7 +47,7 @@ const UUID_REGEX =
 /** Typing, or in a dialog: no key of the page is meant. */
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
-  (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
+  (target.matches("input:not([type=checkbox], [type=range]), textarea, select") ||
     target.isContentEditable ||
     !!target.closest("[role=dialog]"));
 

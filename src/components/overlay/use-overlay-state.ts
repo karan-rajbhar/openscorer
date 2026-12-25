@@ -160,7 +160,7 @@ export function useOverlayLayers({
   const [{ at, onAir }, setRun] = useState({ at: -Infinity, onAir: NOTHING_ON_AIR });
   const [asked, askAgain] = useReducer((n: number) => n + 1, 0);
   const [dismissed, setDismissed] = useState<string | null>(null);
-  const snapshots = useTables(state, doc?.snapshots, showsTables(onAir.view) || showsTables(onAir.soon?.view));
+  const snapshots = useTables(state, loaded ? (doc?.snapshots ?? null) : undefined, showsTables(onAir.view) || showsTables(onAir.soon?.view));
 
   /** The show as it is now; the time to ask again, from now. */
   const run = useEffectEvent((state: LiveMatchState): number | null => {

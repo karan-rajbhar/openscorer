@@ -103,10 +103,22 @@ describe("the tournament's tables on a stream", () => {
 
   it("replace what the control room sent, but for the list of leaders it chose", async () => {
     const old = (title: string) => ({ ...list(title), rows: [] });
-    const { result, rerender } = open(row(), { leaderboard: old("Most wickets"), series: { p: { matches: 1 } } });
+    const [wickets, runs] = [open(row(), { leaderboard: old("Most wickets"), series: { p: { matches: 1 } } }), open(row(), { leaderboard: old("Most runs") })];
     await pass(0);
-    expect(result.current).toEqual({ ...TABLES, leaderboard: TABLES.mostWickets, series: { p: { matches: 1 } } });
-    rerender({ state: row(), stored: { leaderboard: old("Most runs") }, shown: false });
+    expect(wickets.result.current).toEqual({ ...TABLES, leaderboard: TABLES.mostWickets, series: { p: { matches: 1 } } });
+    expect(runs.result.current).toEqual(TABLES);
+  });
+
+  it("give way to what the control room sends while the stream is open, until they are read again", async () => {
+    const { result, rerender } = renderHook(({ stored, shown }) => useTables(row(), stored, shown), { initialProps: { stored: undefined as OverlaySnapshots | undefined, shown: false } });
+    await pass(0);
+    // Known only now, but sent before the page was opened.
+    rerender({ stored: { leaderboard: list("Yesterday") }, shown: false });
+    expect(result.current).toEqual(TABLES);
+    const now = { leaderboard: list("As they are now") };
+    rerender({ stored: now, shown: true });
+    expect(result.current).toEqual({ ...TABLES, ...now });
+    await pass(5 * MIN);
     expect(result.current).toEqual(TABLES);
   });
 });

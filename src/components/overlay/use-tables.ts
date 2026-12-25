@@ -8,7 +8,7 @@
  * minute later.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { readTables } from "~/lib/overlay/tables";
 import { isLiveMatchId } from "./overlay-data";
 import { overlayPhaseOf } from "./packages/shared/facts";
@@ -43,9 +43,9 @@ function nextReadIn(read: Read | null, part: string, shown: boolean): number | n
 }
 
 /**
- * With what the control room sent (`stored`) where there is nothing newer;
- * null: there are none; undefined: not known yet. `shown`: one of them is on
- * air, or soon.
+ * With what the control room sent (`stored`; undefined: not known yet) where
+ * there is nothing newer; null: there are none; undefined: not known yet.
+ * `shown`: one of them is on air, or soon.
  */
 export function useTables(
   state: LiveMatchState | null,
@@ -69,6 +69,15 @@ export function useTables(
       clearTimeout(timer);
     };
   }, [matchId, part, shown, read]);
+
+  // What the control room sends while this page is open is newer than what was read.
+  const sent = useRef<string>(undefined);
+  useEffect(() => {
+    if (stored === undefined) return;
+    const now = JSON.stringify(stored);
+    if (sent.current !== undefined && sent.current !== now) setRead((r) => r && { ...r, found: { ...r.found, ...stored } });
+    sent.current = now;
+  }, [stored]);
 
   const [waited, setWaited] = useState(false);
   useEffect(() => {
