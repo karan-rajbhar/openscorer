@@ -1,0 +1,477 @@
+/* The score bar: 1920 px wide, 88 px high, its foot 34 px over the edge. A line of 1.25 em, one px lifted, has its capitals in the middle. */
+
+.score {
+  position: fixed;
+  left: 0;
+  bottom: 34px;
+  width: 1920px;
+  height: 88px;
+  font-family: var(--pkg-font-display);
+  line-height: 1.25;
+  white-space: nowrap;
+  color: var(--air-text);
+}
+
+.score[data-place="top"] {
+  top: 34px;
+  bottom: auto;
+}
+
+.left,
+.right,
+.plate,
+.whole,
+.figures {
+  position: absolute;
+  inset: 0;
+}
+
+.first,
+.second {
+  position: absolute;
+  top: -12px;
+  left: 60px;
+}
+
+.second {
+  left: 1748px;
+}
+
+/* What stands out over the bar comes up from behind it; under a bar at the top it hangs. */
+.tab {
+  --behind: 27px;
+  position: absolute;
+  inset: -25px 0 auto;
+}
+
+.score[data-place="top"] .tab {
+  --behind: -27px;
+  top: 69px;
+}
+
+.tabText {
+  position: absolute;
+  height: 26px;
+  text-align: center;
+  font-size: 19.5px;
+  line-height: 27px;
+  font-weight: 760;
+  font-stretch: 96%;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.tabText > span {
+  position: relative;
+}
+
+.score[data-place="top"] .tabText > span {
+  top: 19px;
+}
+
+/* ---- both wings ---- */
+
+.strip {
+  position: absolute;
+  inset: 0;
+  transition: transform 0.24s cubic-bezier(0.3, 0, 0.1, 1);
+}
+
+.strip[data-row="1"] {
+  transform: translateY(40px);
+}
+
+/* Who goes and who comes does so under the medal, and nothing of it stands out on its other side. */
+.rows {
+  position: absolute;
+  left: 130px;
+  top: 4px;
+  width: 400px;
+  height: 80px;
+  overflow: hidden;
+}
+
+.rows[data-back] {
+  left: 1390px;
+  height: 40px;
+}
+
+.row {
+  --under: -400px;
+  position: absolute;
+  inset: 0;
+}
+
+.rows[data-back] .row {
+  --under: 400px;
+}
+
+.place {
+  position: absolute;
+  left: 84px;
+  top: 0;
+  width: 306px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+}
+
+.place[data-row="1"] {
+  top: 40px;
+}
+
+.place[data-row="both"] {
+  top: 20px;
+}
+
+.rows[data-back] .place {
+  left: 14px;
+  width: 316px;
+}
+
+.named {
+  position: absolute;
+  left: 196px;
+  top: 4px;
+  width: 330px;
+  height: 80px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.named[data-back] {
+  left: 1394px;
+  width: 332px;
+  flex-direction: row-reverse;
+}
+
+.made {
+  flex-shrink: 0;
+  font-weight: 720;
+  text-align: right;
+}
+
+.named[data-back] .made {
+  text-align: left;
+}
+
+.over {
+  position: absolute;
+  left: 1390px;
+  top: 44px;
+  width: 342px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+}
+
+/* ---- the score ---- */
+
+.code {
+  position: absolute;
+  top: 26px;
+  width: 72px;
+  text-align: center;
+  font-weight: 760;
+  text-transform: uppercase;
+}
+
+.runs {
+  position: absolute;
+  left: 724px;
+  top: 0;
+  width: 186px;
+  height: 84px;
+  font-weight: 700;
+  overflow: hidden;
+  color: var(--air-ink-on);
+  text-shadow: 0 3px 5px rgba(2, 4, 15, 0.7);
+}
+
+/* A figure rolls inside of its line. */
+.runs .whole {
+  padding-top: 2px;
+}
+
+.overs {
+  position: absolute;
+  left: 954px;
+  top: 4px;
+  display: flex;
+  align-items: baseline;
+  font-size: 22px;
+  font-weight: 560;
+  font-stretch: 104%;
+  color: var(--air-ink-soft);
+}
+
+.overs b {
+  margin-right: 2px;
+  font-size: 30px;
+  font-weight: 700;
+  font-stretch: 108%;
+  color: var(--air-ink-on);
+}
+
+.word {
+  margin-left: 9px;
+  font-stretch: 94%;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.under,
+.upper,
+.half {
+  position: absolute;
+  left: 926px;
+  top: 44px;
+  width: 280px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: var(--air-ink-on);
+}
+
+.plate[data-whole] .under,
+.upper {
+  left: 710px;
+  width: 500px;
+}
+
+.upper {
+  top: 4px;
+}
+
+.half {
+  inset: 0;
+  width: auto;
+}
+
+.all {
+  position: absolute;
+  inset: -40px 0 0;
+}
+
+.result {
+  flex: 1 1 0;
+  font-weight: 720;
+  word-spacing: 0.08em;
+}
+
+/* ---- how it moves ---- */
+
+/* It comes: both balls land, the wings come out from under them, the plate opens, the figures rise. `--late`: the one before it has to go first. */
+.first,
+.second {
+  animation: lands 0.3s cubic-bezier(0.2, 0.9, 0.3, 1) var(--late, 0s) backwards;
+}
+
+.left {
+  animation: from-left 0.36s cubic-bezier(0.16, 0.9, 0.3, 1) calc(var(--late, 0s) + 0.14s) backwards;
+}
+
+.right {
+  animation: from-right 0.36s cubic-bezier(0.16, 0.9, 0.3, 1) calc(var(--late, 0s) + 0.14s) backwards;
+}
+
+.plate {
+  animation: opens 0.42s cubic-bezier(0.3, 0.7, 0.2, 1) calc(var(--late, 0s) + 0.2s) backwards;
+}
+
+.figures {
+  animation: rises 0.26s cubic-bezier(0.2, 0.8, 0.3, 1) calc(var(--late, 0s) + 0.44s) backwards;
+}
+
+.again {
+  --late: 0.24s;
+}
+
+.shuts {
+  visibility: hidden;
+  animation: shuts 0.28s cubic-bezier(0.6, 0, 0.9, 0.5) backwards;
+}
+
+@keyframes lands {
+  from {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+@keyframes from-left {
+  from {
+    clip-path: polygon(60px -60px, 110px -60px, 70px 148px, 60px 148px);
+  }
+  to {
+    clip-path: polygon(60px -60px, 640px -60px, 560px 148px, 60px 148px);
+  }
+}
+
+@keyframes from-right {
+  from {
+    clip-path: polygon(1850px -60px, 1860px -60px, 1860px 148px, 1810px 148px);
+  }
+  to {
+    clip-path: polygon(1360px -60px, 1860px -60px, 1860px 148px, 1280px 148px);
+  }
+}
+
+@keyframes opens {
+  from {
+    clip-path: polygon(1000px -60px, 1000px -60px, 920px 148px, 920px 148px);
+  }
+  to {
+    clip-path: polygon(550px -60px, 1450px -60px, 1370px 148px, 470px 148px);
+  }
+}
+
+@keyframes rises {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+@keyframes shuts {
+  from {
+    visibility: visible;
+    clip-path: polygon(0 -60px, 1920px -60px, 1920px 148px, 0 148px);
+  }
+  to {
+    visibility: visible;
+    clip-path: polygon(1000px -60px, 1000px -60px, 920px 148px, 920px 148px);
+  }
+}
+
+/* A mark comes up from behind the bar. */
+.rises {
+  animation: comes-up 0.3s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+
+.sinks {
+  visibility: hidden;
+  animation: comes-up 0.22s cubic-bezier(0.6, 0, 0.9, 0.5) reverse backwards;
+}
+
+@keyframes comes-up {
+  from {
+    visibility: visible;
+    transform: translateY(var(--behind));
+  }
+  to {
+    visibility: visible;
+  }
+}
+
+/* Who is out goes under the medal, who comes in comes out from under it. */
+.comesIn {
+  animation: slides 0.36s cubic-bezier(0.16, 0.9, 0.3, 1) 0.18s backwards;
+}
+
+.goesOut {
+  visibility: hidden;
+  animation: slides 0.22s cubic-bezier(0.6, 0, 0.9, 0.5) reverse backwards;
+}
+
+@keyframes slides {
+  from {
+    visibility: visible;
+    transform: translateX(var(--under));
+  }
+  to {
+    visibility: visible;
+  }
+}
+
+/* The line under the score: the new one is drawn over the last, along the S. */
+.plate {
+  --wipe: 870px;
+}
+
+.plate[data-whole] {
+  --wipe: 640px;
+}
+
+.wipesOn {
+  animation: wipes-on 0.36s cubic-bezier(0.4, 0, 0.2, 1) backwards;
+}
+
+.wipesOff {
+  visibility: hidden;
+  animation: wipes-off 0.36s cubic-bezier(0.4, 0, 0.2, 1) backwards;
+}
+
+@keyframes wipes-on {
+  from {
+    clip-path: polygon(0 0, var(--wipe) 0, calc(var(--wipe) - 32px) 100%, 0 100%);
+  }
+  to {
+    clip-path: polygon(0 0, 1310px 0, 1278px 100%, 0 100%);
+  }
+}
+
+@keyframes wipes-off {
+  from {
+    visibility: visible;
+    clip-path: polygon(var(--wipe) 0, 1920px 0, 1920px 100%, calc(var(--wipe) - 32px) 100%);
+  }
+  to {
+    visibility: visible;
+    clip-path: polygon(1310px 0, 1920px 0, 1920px 100%, 1278px 100%);
+  }
+}
+
+.rollsIn {
+  animation: rolls-in 0.34s cubic-bezier(0.16, 0.9, 0.3, 1) backwards;
+}
+
+.rollsOut {
+  visibility: hidden;
+  animation: rolls-out 0.34s cubic-bezier(0.16, 0.9, 0.3, 1) backwards;
+}
+
+@keyframes rolls-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes rolls-out {
+  from {
+    visibility: visible;
+  }
+  to {
+    visibility: visible;
+    transform: translateY(-100%);
+  }
+}
+
+.gust {
+  position: absolute;
+  left: 560px;
+  top: 0;
+  opacity: 0;
+  animation: blows 0.6s cubic-bezier(0.3, 0.2, 0.5, 1) backwards;
+}
+
+@keyframes blows {
+  30%,
+  60% {
+    opacity: 1;
+  }
+  to {
+    transform: translateX(560px);
+  }
+}
+
+.score[data-still] * {
+  animation: none;
+  transition: none;
+}
