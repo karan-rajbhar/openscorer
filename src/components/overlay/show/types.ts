@@ -39,4 +39,6 @@ export interface Turn {
   from: number;
   until: number;
   put: Put;
+  /** Whom a lower third speaks of, since it went up. */
+  who?: string | null;
 }
