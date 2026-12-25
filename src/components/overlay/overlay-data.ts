@@ -148,6 +148,9 @@ export async function loadOverlayData(
   return (await res.json()) as OverlayData;
 }
 
+/** Wait before trying a failed load again: 2 s, doubling, at most 30 s. */
+export const retryDelay = (attempt: number) => Math.min(30_000, 2_000 * 2 ** attempt);
+
 /**
  * Whether the `live_state` versions after `from` up to `to` changed the
  * match document or a squad, not the score: `match_rev` moved, or every
@@ -167,7 +170,8 @@ function matchChanged(
 /**
  * The page's match, read again when the match document or a squad changes
  * (see {@link matchChanged}; one read of the route a short while after, so
- * a burst of changes costs one), never per ball.
+ * a burst of changes costs one), never per ball. A failed read is tried
+ * again: nothing else would bring what changed.
  */
 export function useFreshMatch(
   matchId: string,
@@ -188,24 +192,28 @@ export function useFreshMatch(
     const before = seen.current;
     const now = { version: live.version, rev: live.matchRev };
     seen.current = now;
-    if (!before || !matchChanged(matchId, before, now)) return;
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      timer.current = null;
-      request.current?.abort();
-      const controller = new AbortController();
-      request.current = controller;
-      loadOverlayData(matchId, controller.signal)
-        .then((data) => {
-          if (!controller.signal.aborted && data?.match) setMatch(data.match);
-        })
-        .catch((err: unknown) => {
-          if (!controller.signal.aborted) {
+    // A page whose match could not be read when it opened asks for it.
+    if (before ? !matchChanged(matchId, before, now) : initial) return;
+    const read = (attempt: number, wait: number) => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        timer.current = null;
+        request.current?.abort();
+        const controller = new AbortController();
+        request.current = controller;
+        loadOverlayData(matchId, controller.signal)
+          .then((data) => {
+            if (!controller.signal.aborted && data?.match) setMatch(data.match);
+          })
+          .catch((err: unknown) => {
+            if (controller.signal.aborted) return;
             console.error("[overlay] could not read the match again:", err);
-          }
-        });
-    }, LIVE_REFETCH_DELAY_MS);
-  }, [matchId, live.version, live.matchRev]);
+            read(attempt + 1, retryDelay(attempt));
+          });
+      }, wait);
+    };
+    read(0, LIVE_REFETCH_DELAY_MS);
+  }, [matchId, initial, live.version, live.matchRev]);
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);
