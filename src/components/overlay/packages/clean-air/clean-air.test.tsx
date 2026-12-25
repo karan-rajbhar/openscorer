@@ -11,9 +11,10 @@ import { OverlayPackageScope } from "../registry";
 import { contrast } from "../shared";
 import { OVERLAY_ELEMENTS, type StingKind } from "../types";
 import { vars } from "./colours";
-import { Banner, Hero, People, Versus } from "./parts";
+import { PARTS } from "./parts";
 
 const LOOK = "clean-air";
+const { Banner, Hero, People, Versus } = PARTS;
 const KINDS: StingKind[] = ["four", "six", "wicket", "fifty", "hundred", "three_for", "five_for", "hat_trick", "free_hit", "milestone"];
 const live = galleryMatch("live", "normal").state;
 
