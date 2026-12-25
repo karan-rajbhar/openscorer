@@ -1,5 +1,6 @@
 import { displayStatusOf, endWithoutWinner } from "~/lib/cricket";
 import { cardDate, isLateFixture, timeOfDay } from "~/lib/dates";
+import { listedAt } from "~/lib/match-groups";
 import { ref, scoreFigures, type MatchSide } from "~/lib/match-lines";
 import type { Match } from "~/lib/match-types";
 import { bpoOf, DOWN, isLive } from "./match-words";
@@ -16,7 +17,7 @@ export function byDay(matches: readonly Match[], now = new Date()): { day: strin
   );
   const days = new Map<string, Match[]>();
   for (const match of matches) {
-    const date = cardDate(match.scheduled_at, now);
+    const date = cardDate(listedAt(match), now);
     const day = isLive(match) ? "Live" : near.get(date) ?? (date || "No date yet");
     const listed = days.get(day);
     if (listed) listed.push(match);
@@ -27,7 +28,7 @@ export function byDay(matches: readonly Match[], now = new Date()): { day: strin
 
 /** When and where, for a row that stands alone. Of a live one only where: it is now. */
 export const whereOf = (match: Match): string =>
-  [!isLive(match) && cardDate(match.scheduled_at), match.venue?.trim()].filter(Boolean).join(", ");
+  [!isLive(match) && cardDate(listedAt(match)), match.venue?.trim()].filter(Boolean).join(", ");
 
 export const scoreOf = (match: Match, { innings, earlier }: MatchSide): string | null =>
   innings ? scoreFigures(ref(innings, bpoOf(match), earlier)) : null;

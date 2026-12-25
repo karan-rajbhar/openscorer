@@ -26,6 +26,7 @@ vi.mock("~/app/matches/queries", () => ({
 
 import { MatchCard } from "./match-card";
 
+import { cardDate } from "~/lib/dates";
 import { makeMatch } from "~/test/factories";
 
 function renderCard(ui: ReactElement) {
@@ -172,6 +173,20 @@ describe("MatchCard scoring actions", () => {
     // The side that lost is the quiet one, as after a match that was played.
     expect(screen.getByText("Royal Tigers")).toHaveClass("text-muted-foreground");
     expect(screen.getByText("Coastal Kings")).toHaveClass("text-foreground");
+  });
+
+  it("stands under the day a result was given, when that was before its own", () => {
+    const planned = new Date();
+    planned.setHours(planned.getHours() + 48, 0);
+    const given = new Date();
+    const match = { status: "abandoned", winning_team_id: "t2", scheduled_at: planned.toISOString() } as const;
+    const { unmount } = renderCard(<MatchCard match={makeMatch({ ...match, actual_end_time: given.toISOString() })} />);
+    expect(screen.getByRole("link")).toHaveTextContent(cardDate(given));
+    expect(screen.getByRole("link")).not.toHaveTextContent(cardDate(planned));
+    unmount();
+    // One put in later keeps its day.
+    renderCard(<MatchCard match={makeMatch({ ...match, scheduled_at: given.toISOString(), actual_end_time: planned.toISOString() })} />);
+    expect(screen.getByRole("link")).toHaveTextContent(cardDate(given));
   });
 
   it("shows an upcoming match as a fixture with its start time", () => {

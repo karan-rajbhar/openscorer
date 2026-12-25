@@ -80,6 +80,25 @@ describe("ClubMatchesTab Component", () => {
     expect(screen.getByText("Result")).toBeInTheDocument();
   });
 
+  it("has a result given ahead of its day in its place by the day it was given", () => {
+    const [, played] = dummyMatches;
+    const on = (id: string, scheduled_at: string, more = {}) => ({ ...played!, id, scheduled_at, ...more });
+    render(
+      <ClubMatchesTab
+        clubId="club-1"
+        matches={[
+          on("awarded", "2026-12-28T04:30:00.000Z", { status: "abandoned", winning_team_id: "t-1", actual_end_time: "2026-12-21T04:30:00.000Z" }),
+          on("sat", "2026-12-26T04:30:00.000Z", { status: "scheduled" }),
+          on("tue", "2026-12-22T04:30:00.000Z"),
+          on("sun", "2026-12-20T04:30:00.000Z"),
+        ]}
+        seasons={dummySeasons}
+        isAdmin={false}
+      />,
+    );
+    expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/matches/sat", "/matches/tue", "/matches/awarded", "/matches/sun"]);
+  });
+
   it("filters matches by search query", () => {
     render(
       <ClubMatchesTab

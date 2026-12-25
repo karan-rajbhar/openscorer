@@ -1,5 +1,6 @@
 import type { CupMatch, Standing, TournamentPage } from "../data/tournament";
 import { isBracketFormat, meetingsOf } from "~/app/tournaments/rules";
+import { fitsStatus, latestFirst } from "~/lib/match-groups";
 import { bracketMatches, groupsOfMatches, groupStandings, remainingMatchesByTeam } from "~/lib/tournament-scheduler";
 import { evaluateQualification } from "~/lib/tournament-standings";
 import { teamsIn } from "./page";
@@ -131,6 +132,9 @@ const formIn = (teamId: string, m: CupMatch): Form =>
 const isPlayed = (m: CupMatch) => m.status === "completed" || m.status === "abandoned";
 
 export const matchesOf = (teamId: string, matches: CupMatch[]) => matches.filter((m) => m.team1_id === teamId || m.team2_id === teamId);
+
+/** What is over, the latest first. */
+export const playedOf = (matches: CupMatch[]) => matches.filter((m) => fitsStatus(m.status, "completed")).sort(latestFirst);
 
 /** A team's last five results, the latest last. `matches`: the first played first. */
 export const formOf = (teamId: string, matches: CupMatch[]): Form[] => matchesOf(teamId, matches).filter(isPlayed).slice(-5).map((m) => formIn(teamId, m));

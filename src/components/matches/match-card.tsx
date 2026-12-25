@@ -21,6 +21,7 @@ import {
 } from "~/lib/cricket";
 import type { InningsRef } from "~/components/ds/score";
 import { useLiveListMatch } from "~/lib/hooks/useMatchQueries";
+import { listedAt } from "~/lib/match-groups";
 import { competitionNameOf, type Match } from "~/lib/match-types";
 import { liveLine, ref, teamRef } from "./match-hero";
 
@@ -205,7 +206,7 @@ function ListedMatch({
       competition={[
         status === "live" || status === "innings_break"
           ? null
-          : playedAt(match.scheduled_at ?? match.actual_start_time, zone),
+          : playedAt(listedAt(match) ?? match.actual_start_time, zone),
         competition,
         format,
       ]

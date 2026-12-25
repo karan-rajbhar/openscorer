@@ -28,7 +28,7 @@ import { signInHref } from "~/lib/sign-in";
 import { useAuth } from "~/lib/auth";
 import { useShownMatches } from "~/lib/blocks/use-blocks";
 import type { Match } from "~/lib/match-types";
-import { matchGroupsOf } from "~/lib/match-groups";
+import { latestFirst, matchGroupsOf } from "~/lib/match-groups";
 import { cn } from "~/lib/utils";
 
 const statusOptions = [
@@ -160,9 +160,11 @@ function Matches() {
   const {
     live: liveMatches,
     upcoming: scheduledMatches,
-    results: completedMatches,
-    noResult: noResultMatches,
+    results,
+    noResult,
   } = matchGroupsOf(filteredMatches);
+  const completedMatches = results.sort(latestFirst);
+  const noResultMatches = noResult.sort(latestFirst);
   // The list holds the latest matches only; older ones are a search away.
   const searchAll = searchQuery.trim()
     ? `/search?q=${encodeURIComponent(searchQuery.trim())}`

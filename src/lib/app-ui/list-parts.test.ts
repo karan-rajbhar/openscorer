@@ -49,6 +49,13 @@ describe("the Matches tab", () => {
     expect(all(failed, failed, loading)).toEqual([]);
   });
 
+  it("has a result given ahead of its day among those of the day it was given", () => {
+    const awarded = match("awarded", "abandoned", 2, { winning_team_id: "t1", actual_end_time: day(-1, 12) });
+    const over = ready([awarded, match("today", "completed", 0), match("a", "completed", -1, { actual_end_time: day(-1, 13) }), match("b", "completed", -4)]);
+    expect(told(partsOf("completed", { over }, false, NOW))).toEqual(["today", "awarded a", "b"]);
+    expect(foundOf(over.matches, [], "", NOW).map((m) => m.id)).toEqual(["today", "awarded", "a", "b"]);
+  });
+
   it("has no titles where there is one list", () => {
     expect(told(partsOf("live", { live: ready([match("l", "live", 0)]) }, false, NOW))).toEqual(["[l]"]);
     expect(told(partsOf("completed", { over: ready([match("a", "completed", -1)], "end") }, false, NOW))).toEqual(["a", "end over"]);
