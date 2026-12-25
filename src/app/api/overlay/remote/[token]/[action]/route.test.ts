@@ -48,6 +48,7 @@ describe("/api/overlay/remote/[token]/[action]", () => {
     vi.clearAllMocks();
     remoteRateLimiter.reset();
     state.ds = new MemoryDataSource({
+      matches: [{ id: "m1", created_by: "u1" }],
       live_state: [{ id: "m1", innings_number: 2 }],
     });
     token = await createRemoteToken(state.ds, "m1", "u1");
@@ -69,10 +70,10 @@ describe("/api/overlay/remote/[token]/[action]", () => {
     expect(sendProducerCommand).toHaveBeenCalledTimes(calls);
   });
 
-  it("puts up the scorecard card with only the token read", async () => {
+  it("puts up the scorecard card with only the token and its match read", async () => {
     const before = state.ds.billedReads;
     expect((await call("POST", token, "batting-card")).status).toBe(200);
-    expect(state.ds.billedReads - before).toBe(1); // the token
+    expect(state.ds.billedReads - before).toBe(2);
     expect(sendProducerCommand).toHaveBeenCalledWith(
       "m1",
       expect.objectContaining({ type: "SHOW_CARD", card: "scorecard" }),
