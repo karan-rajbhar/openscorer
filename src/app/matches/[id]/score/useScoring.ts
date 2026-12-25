@@ -1498,6 +1498,9 @@ export function useScoring(
       // An earlier save is still to be read back (that read failed): this
       // one's documents alone do not bring the state up to date.
       const behind = savedRef.current.length > 0;
+      // Under way since the page before this one: its answer can be from
+      // before the score that was read here.
+      const joined = flushInProgress(matchId) !== undefined;
       const notSaved = () => getDeadLetterActions(matchId);
       const already = new Set(notSaved().map((d) => d.action.queueId));
       let res: FlushResult = { synced: 0, failed: 1 };
@@ -1560,6 +1563,7 @@ export function useScoring(
             before &&
             res.delta &&
             !behind &&
+            !joined &&
             snapshotRef.current === before.snapshot
               ? applyScoringDelta(before.snapshot, res.delta, squadNames())
               : null;
