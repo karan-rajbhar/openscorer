@@ -200,6 +200,13 @@ describe("the producer's own", () => {
     expect(seen(s, 5)).toEqual(["0 strap:custom", "3"]);
   });
 
+  it("line takes away the card that would hide it, and that does not come back", () => {
+    const s = stream();
+    s.send({ type: "SHOW_CARD", card: "scorecard" });
+    s.send({ ...strap("Hello", 3), alone: true });
+    expect(seen(s, 10)).toEqual(["0 strap:custom", "3"]);
+  });
+
   it("card without anything on it does not stand in the way", () => {
     const s = stream();
     s.send({ type: "SHOW_CARD", card: "result" });
@@ -286,6 +293,15 @@ describe("the turns", () => {
       s.wait(7);
       expect(s.reloaded().words, `after ${i * 7} s`).toBe(s.words);
     }
+  });
+
+  it("make way for a line of the producer's, and go on with the next", () => {
+    const s = stream({ total_balls: 119, last_ball_seq: 125 });
+    ball(s, [ev("innings_end")], breakRow);
+    s.wait(40);
+    expect(s.words).toBe("view:2");
+    s.send({ ...strap("Hello", 3), alone: true });
+    expect(seen(s, 20)).toEqual(["0 strap:custom", "3", "13 view:3"]);
   });
 
   it("are skipped one by one, and rest after two", () => {
