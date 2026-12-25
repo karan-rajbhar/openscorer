@@ -126,6 +126,7 @@ export interface TableRow {
 
 export interface TableProps {
   label: string;
+  /** Where none of them has a label the table needs no head. */
   columns: readonly TableColumn[];
   rows: readonly TableRow[];
   /** More than nine rows, or two tables side by side. */
