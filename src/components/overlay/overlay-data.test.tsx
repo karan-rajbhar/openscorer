@@ -3,17 +3,35 @@ import { act, renderHook } from "@testing-library/react";
 
 /** Each read of `table/id` waits until the test answers it. */
 const reads = new Map<string, (doc: unknown) => void>();
+/** What is followed, and how a new version of it comes in. */
+const followed = new Map<string, (doc: Record<string, unknown>) => void>();
+/** The innings whose overs were read. */
+const overs: string[] = [];
+vi.mock("firebase/firestore", async (original) => ({
+  ...(await original<typeof import("firebase/firestore")>()),
+  collection: () => ({}),
+  where: (_field: string, _op: string, id: string) => id,
+  query: (_from: unknown, id: string) => id,
+  getDocs: async (id: string) => (overs.push(id), { docs: [] }),
+}));
 vi.mock("~/lib/firebase/client", () => ({ getFirebaseDb: () => ({}) }));
 vi.mock("~/lib/firebase/realtime", () => ({
-  watchDoc: () => () => {},
+  watchDoc: (_db: unknown, table: string, id: string, { next }: { next: (doc: Record<string, unknown>) => void }) => {
+    followed.set(`${table}/${id}`, next);
+    return () => {};
+  },
   readDoc: (_db: unknown, table: string, id: string) =>
     new Promise((resolve) => reads.set(`${table}/${id}`, resolve)),
 }));
 
-import { clearOverlayDocCache, useDocWhenShown } from "./overlay-data";
+import { DEMO_MATCH_DETAILS } from "~/app/overlay/[matchId]/demo-data";
+import { buildLiveScorecard } from "~/lib/firebase/live-scorecard";
+import { clearOverlayDocCache, useDocWhenShown, useStageMatch } from "./overlay-data";
 
 afterEach(() => {
   reads.clear();
+  followed.clear();
+  overs.length = 0;
   clearOverlayDocCache();
 });
 
@@ -39,5 +57,33 @@ describe("useDocWhenShown", () => {
     // Back to the first: its read is kept.
     rerender({ id: "striker" });
     expect(result.current).toEqual({ data: { runs: 812 }, loaded: true });
+  });
+});
+
+describe("useStageMatch", () => {
+  const ID = "33333333-2222-4333-8444-777777777777";
+  const match = { ...DEMO_MATCH_DETAILS, id: ID };
+  const innings = match.innings!;
+
+  it("reads for the card that comes next by itself, so it does not come in empty", async () => {
+    type Soon = { view: string | null; card: string } | null;
+    const { result, rerender } = renderHook(
+      ({ soon }: { soon: Soon }) => useStageMatch(ID, match, { view: null, card: "none", soon }),
+      { initialProps: { soon: null as Soon } },
+    );
+    expect([...followed.keys()]).toEqual([]);
+    // A table has no need of it.
+    rerender({ soon: { view: "20", card: "none" } });
+    expect([...followed.keys()]).toEqual([]);
+    rerender({ soon: { view: "21", card: "none" } });
+    expect([...followed.keys()]).toEqual([`live_scorecard/${ID}`]);
+    // A chart's balls are read when it is known how far the innings are.
+    expect(overs).toEqual([]);
+    const now = innings.map((i) => ({ ...i, total_runs: (i.total_runs ?? 0) + 6, batting: [], bowling: [] }));
+    const card = buildLiveScorecard({ matchId: ID, innings: now as never, nameOf: () => null, version: 1, now: "2026-11-10T00:00:00.000Z" });
+    await act(async () => followed.get(`live_scorecard/${ID}`)!(card as never));
+    expect(overs).toEqual(innings.map((i) => i.id));
+    const runs = (of: typeof now | undefined) => of?.map((i) => `${i.id} ${i.total_runs}`).sort();
+    expect(runs(result.current?.innings as typeof now)).toEqual(runs(now));
   });
 });

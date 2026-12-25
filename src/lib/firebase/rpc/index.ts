@@ -364,7 +364,13 @@ export async function callRpc(
       // The scoreboard row from `live_state` (1 read), built once for
       // matches that predate it.
       const doc = await ensureLiveState(ctx.ds, str(args, "p_match_id"), ctx.db);
-      return doc ? liveRowOf(doc) : null;
+      if (!doc) return null;
+      // The stream's graphics go by when it changed.
+      return {
+        ...liveRowOf(doc),
+        updated_at: doc.updated_at,
+        last_change_at: doc.last_change?.at ?? null,
+      };
     }
     case "ensure_live_scorecard":
       // The match's `live_scorecard` doc, built once for matches that

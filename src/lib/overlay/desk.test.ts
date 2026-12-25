@@ -313,6 +313,7 @@ describe("why something cannot be shown now", () => {
       ["Player of the match", "Nobody is chosen yet"],
       ["Points table", "This match is in no tournament"],
       ["Most runs", "This match is in no tournament"],
+      ["Most wickets", "This match is in no tournament"],
       ["Next match", "This match is in no tournament"],
       ["Innings break", "The 1st innings is not over yet"],
       ["Fifty or hundred", "Nobody on strike has fifty runs"],
@@ -332,13 +333,13 @@ describe("why something cannot be shown now", () => {
   it("is said of a tournament's tables only once they are known to be empty", () => {
     const at: DeskNow = { ...start, live: DEMO_MATCH_STATE, match: DEMO_MATCH_DETAILS };
     const of = (tables: DeskNow["tables"], doc: Doc = null) =>
-      ["points_table", "leaders", "next_match", "series_batsman"].map((id) => key(id, { ...at, doc, tables }).why);
+      ["points_table", "leaders", "most_wickets", "next_match", "series_batsman"].map((id) => key(id, { ...at, doc, tables }).why);
     // Only the stream has read them.
-    expect(of(undefined)).toEqual([null, null, null, null]);
-    expect(of(DEMO_SNAPSHOTS)).toEqual([null, null, null, null]);
-    expect(of({})).toEqual(["Nothing in the table yet", "No runs in the tournament yet", "No other match is planned", "No figures there yet"]);
+    expect(of(undefined)).toEqual([null, null, null, null, null]);
+    expect(of(DEMO_SNAPSHOTS)).toEqual([null, null, null, null, null]);
+    expect(of({})).toEqual(["Nothing in the table yet", "No runs in the tournament yet", "No wickets in the tournament yet", "No other match is planned", "No figures there yet"]);
     // Or a control room has sent them.
-    expect(of({}, after(null, { type: "SET_SNAPSHOTS", snapshots: DEMO_SNAPSHOTS }))).toEqual([null, null, null, null]);
+    expect(of({}, after(null, { type: "SET_SNAPSHOTS", snapshots: DEMO_SNAPSHOTS }))).toEqual([null, null, null, null, null]);
     // Batting in the tournament, but nobody is at the crease now.
     expect(key("series_batsman", { ...at, live: DEMO_BREAK_STATE, tables: undefined }).why).toBe("Nobody is on strike");
     const nobody = { ...at, match: { ...DEMO_MATCH_DETAILS, tournament: null, tournament_id: null }, tables: undefined };

@@ -154,6 +154,7 @@ export const DESK: { id: string; title: string; parts: Part[] }[] = [
   group("tournament", "Tournament", [
     { id: "points_table", label: "Points table", puts: ["view:20"], why: "Nothing in the table yet" },
     { id: "leaders", label: "Most runs", puts: ["view:43"], why: "No runs in the tournament yet" },
+    { id: "most_wickets", label: "Most wickets", puts: ["view:47"], why: "No wickets in the tournament yet" },
     { id: "next_match", label: "Next match", puts: ["view:44"], why: "No other match is planned" },
   ]),
   group("breaks", "Breaks", [
@@ -295,7 +296,7 @@ function whyNot({ puts, why = "" }: Entry, { doc, live, match, tables }: DeskNow
   if (!match?.tournament_id && !match?.tournament) return NO_TOURNAMENT;
   return tables === undefined ? null : player ? "No figures there yet" : why;
 }
-const OF_A_TOURNAMENT = new Set<BroadcastViewId>(["20", "43", "44"]);
+const OF_A_TOURNAMENT = new Set<BroadcastViewId>(["20", "43", "47", "44"]);
 
 /** All of it always, in the same order: a hand finds it without looking. */
 export function deskOf(at: DeskNow): { id: string; title: string; parts: { title: string | null; keys: DeskKey[] }[] }[] {

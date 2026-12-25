@@ -293,7 +293,10 @@ describe("OverlayClient", () => {
     const fetchMock = vi.fn<(url: string) => Promise<Response>>(async () =>
       Response.json({ live: null, match: DEMO_RESULT_MATCH, serverNow: NOW }),
     );
-    vi.stubGlobal("fetch", fetchMock);
+    // The tournament's tables are another matter (`use-tables.test.tsx`).
+    vi.stubGlobal("fetch", async (url: string) =>
+      url.endsWith("/tables") ? Response.json({ snapshots: {} }) : fetchMock(url),
+    );
     try {
       renderOverlay();
       // The producer has the player of the match on air.
