@@ -153,6 +153,7 @@ import {
   changesWhatWas,
   inOfflineMode,
   retireLocally,
+  matchWithOut,
   penaltyLocally,
   endInningsLocally,
   deliveriesThisOver,
@@ -1953,6 +1954,8 @@ export function useScoring(
               ...bp,
               runs_scored: state.striker_runs ?? bp.runs_scored,
               balls_faced: state.striker_balls ?? bp.balls_faced,
+              // (A wicket taken back leaves them in.)
+              is_out: false,
               is_current_batsman: true,
               is_striker: true,
             };
@@ -1962,6 +1965,7 @@ export function useScoring(
               ...bp,
               runs_scored: state.non_striker_runs ?? bp.runs_scored,
               balls_faced: state.non_striker_balls ?? bp.balls_faced,
+              is_out: false,
               is_current_batsman: true,
               is_striker: false,
             };
@@ -3180,6 +3184,8 @@ export function useScoring(
         setStrikerId((id) => (id === payload.playerId ? null : id));
         setNonStrikerId((id) => (id === payload.playerId ? null : id));
         showWaiting();
+        // Out, they are not among those who can come in.
+        if (payload.type === "retired_out") setMatch((prev) => prev && matchWithOut(prev, payload.playerId));
         return true;
       },
     );

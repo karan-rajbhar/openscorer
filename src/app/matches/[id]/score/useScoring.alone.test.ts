@@ -48,6 +48,7 @@ import type { InningsRow, MatchesRow } from "~/lib/firebase/types";
 import { rememberScorer } from "~/lib/offline-match-cache";
 import { getDeadLetterActions, getPendingActions } from "~/lib/offline-queue";
 import type { ReplayBatch } from "~/lib/scoring-replay/protocol";
+import { wicketsOfInnings } from "./innings-notice";
 import { useScoring } from "./useScoring";
 
 // The replay route takes no other ids.
@@ -237,6 +238,47 @@ describe.each(["with a signal", "without a signal", "in offline mode"])("the las
     expect((await doing(() => r.current.handleBatsAlone("a7"))).error).toBeNull();
     expect(shown(r)).toEqual(["0/1", "a7", null, true]);
     await same(r);
+  });
+
+  it.each(["bowled", "retired out"])("ends the innings when they are %s: nobody else is asked for", async (how) => {
+    const r = await ready(line, { last_man_stands: true, wickets_per_innings: 1 });
+    await out(r);
+    await tap(r, 1);
+    vi.clearAllMocks();
+    const go = async () => {
+      if (how === "bowled") return out(r);
+      const res = await doing(() => r.current.handleRetireBatter({ playerId: "a2", type: "retired_out" }));
+      expect(res.error).toBeNull();
+    };
+    await go();
+    expect(asked.batter).not.toHaveBeenCalledWith({ inningsBreak: false });
+    if (line !== "with a signal") {
+      const over = () => {
+        const inn = r.current.match!.innings![0]!;
+        return [inn.is_completed || wicketsOfInnings(r.current.match!, inn).allOut, wicketsOfInnings(r.current.match!, inn).inHand];
+      };
+      expect(shown(r)).toEqual(["1/2", null, null, false]);
+      expect(over()).toEqual([true, 0]);
+      // Taken back, they are in as before.
+      await doing(() => r.current.handleUndo());
+      expect(shown(r)).toEqual(["1/1", "a2", null, true]);
+      expect(over()).toEqual([false, 1]);
+      await go();
+      expect(over()).toEqual([true, 0]);
+      expect(asked.batter).not.toHaveBeenCalledWith({ inningsBreak: false });
+      // The scorer ends it here, and the other side bats.
+      expect((await doing(() => r.current.handleEndInnings())).error).toBeNull();
+      await bat(r, "b1", "b2");
+      await bowl(r, "a1");
+      await tap(r, 2);
+      signal(true);
+    }
+    await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
+    await settled();
+    expect(getDeadLetterActions(M)).toEqual([]);
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(r.current.match!.current_innings).toBe(2);
+    expect(stored()).toMatchObject({ is_completed: true, total_runs: 1, total_wickets: 2, lone_batter_id: "a2" });
   });
 
   it("can have been somebody else", async () => {
