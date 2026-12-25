@@ -53,11 +53,12 @@ async function change(
   } = await db.auth.getUser();
   if (!user) return { success: false, error: "You must be logged in" };
   if (scores) {
-    const { data: target } = await db
+    const { data: target, error } = await db
       .from("users")
       .select("id, is_placeholder, is_former")
       .eq("id", userId)
       .maybeSingle();
+    if (error) return { success: false, error: friendlyError(error.message) };
     if (!isHere(target) || target.is_placeholder) {
       return { success: false, error: "Player not found" };
     }

@@ -59,6 +59,7 @@ describe("a message with a link in it", () => {
     clubInviteMessage: invites.clubInviteMessage(asha, email, named),
     ownerInviteMessage: invites.ownerInviteMessage(asha, email, "Lions", named),
     streamerInviteMessage: invites.streamerInviteMessage(asha, email, ID),
+    tournamentScorerMessage: invites.tournamentScorerMessage(asha, email, named),
     scoringLinkMessage: invites.scoringLinkMessage(match),
   };
 
