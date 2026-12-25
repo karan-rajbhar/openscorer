@@ -1,6 +1,6 @@
 import type { Entry, TournamentPage, TournamentRow } from "../data/tournament";
 import { tournamentFormatLabel } from "~/app/matches/create/match-setup";
-import { endedByDate, isBracketFormat, isTournamentOver, tournamentStage } from "~/app/tournaments/rules";
+import { endedByDate, isBracketFormat, isTournamentOver, meetingsOf, tournamentStage } from "~/app/tournaments/rules";
 import type { TournamentViewer } from "~/app/tournaments/viewer";
 import { dateRange, shortDate } from "~/lib/dates";
 import { todayLocalDateInput } from "~/lib/local-datetime";
@@ -101,8 +101,8 @@ const hasBegun = (matches: TournamentPage["matches"], round: NextRound | null) =
 function matchesToMake({ tournament: t, entries, matches }: TournamentPage, round: NextRound | null): Todo | null {
   const teams = teamsIn(entries);
   if (!isBracketFormat(t.tournament_format) && !matches.length) {
-    const { matches: n } = fixturesToMake(teams.map((e) => e.team_id), []);
-    return { key: "fixtures", title: "Make the matches", note: `${count(n, "match", "matches")}: everyone against everyone` };
+    const { matches: n } = fixturesToMake(teams.map((e) => e.team_id), [], t);
+    return { key: "fixtures", title: "Make the matches", note: `${count(n, "match", "matches")}: everyone against everyone${meetingsOf(t.tournament_format) > 1 ? ", twice" : ""}` };
   }
   if (round?.kind === "knockout" && round.left !== undefined) {
     // Of two teams nobody can tell which match is the last.

@@ -189,3 +189,40 @@ describe("a league's final on the site", () => {
     expect(screen.queryByRole("button", { name: "Final or semi-finals" })).toBeNull();
   });
 });
+
+describe("a league's matches on the site", () => {
+  const makeThem = () => screen.queryByRole("button", { name: "Generate fixtures" });
+
+  it("are made all at once, both meetings where everyone meets everyone twice", async () => {
+    await league([], { tournament_format: "round_robin" });
+    await open("fixtures");
+    fireEvent.click(makeThem()!);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Every confirmed team plays every other team twice, home and away swapped, a round at a time from the first match.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Generate" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Generated 6 matches"));
+    await open("fixtures");
+    expect(makeThem()).toBeNull();
+
+    await league([]);
+    await open("fixtures");
+    fireEvent.click(makeThem()!);
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Every confirmed team plays every other team once, a round at a time from the first match.");
+  });
+
+  it("are made where some are there already: the second half, or those of a team that came late", async () => {
+    await league(LEAGUE, { tournament_format: "round_robin" });
+    await open("fixtures", null);
+    expect(makeThem()).toBeNull();
+    await open("fixtures");
+    fireEvent.click(makeThem()!);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Matches that are there already stay as they are.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Generate" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Generated 3 matches"));
+
+    await league(LEAGUE);
+    await open("fixtures");
+    expect(makeThem()).toBeNull();
+  });
+});

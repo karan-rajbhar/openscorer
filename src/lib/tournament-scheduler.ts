@@ -79,21 +79,41 @@ export const byEntry = (a: Entered, b: Entered): number =>
 
 /**
  * The matches a league still lacks: every pair without one, either way
- * round. `turn` counts the rounds that are left, from 1 and without gaps:
- * whichever match is missing, the first is on the day the organiser chose.
+ * round. Where two meet twice (`meetings`), the second half comes after the
+ * first, home and away swapped. `turn` counts the rounds that are left, from
+ * 1 and without gaps: whichever match is missing, the first is on the day the
+ * organiser chose.
  */
 export function missingFixtures(
   teamIds: string[],
   matches: readonly { team1_id: string | null; team2_id: string | null }[],
+  meetings = 1,
 ): (ScheduledFixture & { turn: number })[] {
-  const taken = new Set(
-    matches.map((m) => pairKey(String(m.team1_id), String(m.team2_id))),
-  );
-  const left = generateRoundRobinFixtures(teamIds).filter(
-    (f) => !taken.has(pairKey(f.homeTeamId, f.awayTeamId)),
-  );
-  const rounds = [...new Set(left.map((f) => f.round))];
-  return left.map((f) => ({ ...f, turn: rounds.indexOf(f.round) + 1 }));
+  /** Who was at home each time the two met. */
+  const met = new Map<string, string[]>();
+  for (const m of matches) {
+    const pair = pairKey(String(m.team1_id), String(m.team2_id));
+    met.set(pair, [...(met.get(pair) ?? []), String(m.team1_id)]);
+  }
+  const once = generateRoundRobinFixtures(teamIds);
+  const rounds = once.at(-1)?.round ?? 0;
+  const left = Array.from({ length: meetings }, (_, before) =>
+    once.flatMap(({ round, homeTeamId: a, awayTeamId: b }) => {
+      const homes = met.get(pairKey(a, b)) ?? [];
+      if (homes.length > before) return [];
+      // The other way round than the first time; so one that was deleted is
+      // made again as it was, whichever of the two it is.
+      const swap = before > 0 && (homes[0] ?? a) === a;
+      return {
+        after: round + before * rounds,
+        round: round + (swap ? rounds : 0),
+        homeTeamId: swap ? b : a,
+        awayTeamId: swap ? a : b,
+      };
+    }),
+  ).flat();
+  const turns = [...new Set(left.map((f) => f.after))];
+  return left.map(({ after, ...f }) => ({ ...f, turn: turns.indexOf(after) + 1 }));
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -1071,8 +1091,8 @@ function afterLeague(input: PlanInput, seeds: string[]): NextRound {
   const made = its.map((m) => ({ team1_id: m.team1Id, team2_id: m.team2Id }));
   const toCome = its.filter((m) => m.status === "scheduled" || m.status === "live");
   // Nobody will make one now for a team that is out.
-  const left = toCome.length + missingFixtures(seeds, made).length;
-  return { ...next, left };
+  const missing = missingFixtures(seeds, made, meetingsOf(input.format));
+  return { ...next, left: toCome.length + missing.length };
 }
 
 /** What "Create next round" creates for a knockout, a mixed tournament, or after a league. */

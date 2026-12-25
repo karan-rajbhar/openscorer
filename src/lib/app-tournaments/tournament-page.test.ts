@@ -129,6 +129,7 @@ describe("what waits for the organiser", () => {
       { key: "teams", title: "Add more teams", note: "Two are needed for a match" },
     ]);
     expect(todosOf(cup({ entries: four }), NOW)).toEqual([{ key: "fixtures", title: "Make the matches", note: "6 matches: everyone against everyone" }]);
+    expect(todosOf(cup({ entries: four, tournament: { tournament_format: "round_robin" } }), NOW)).toEqual([{ key: "fixtures", title: "Make the matches", note: "12 matches: everyone against everyone, twice" }]);
     expect(todos(cup({ entries: four, matches: [match("a", "b")] }))).toEqual([]);
   });
 
@@ -267,6 +268,19 @@ describe("matches to be made", () => {
     const league = generateRoundRobinFixtures(["a", "b", "c", "d"]);
     const last = league.at(-1)!;
     expect(fixturesToMake(["a", "b", "c", "d"], league.filter((f) => f !== last).map((f) => match(f.homeTeamId, f.awayTeamId)))).toEqual({ matches: 1, rounds: 1 });
+  });
+
+  it("counts and names both meetings, where everyone meets everyone twice", () => {
+    const twice = { tournament_format: "round_robin" };
+    const ids = ["a", "b", "c"];
+    const teams = ids.map((id) => ({ team_id: id, team: { name: `Team ${id.toUpperCase()}` } }));
+    const some = [match("a", "b"), match("b", "a"), match("a", "c")];
+    expect(fixturesToMake(ids, [], twice)).toEqual({ matches: 6, rounds: 6 });
+    expect(fixturesToMake(ids, some, twice)).toEqual({ matches: 3, rounds: 3 });
+    // These two have met, once: "No match yet" would not be true.
+    expect(stillToMeet(teams, some, twice)).toBe("Still to make: Team B v Team C, Team C v Team B, Team C v Team A");
+    expect(stillToMeet(teams, some.slice(0, 1), twice)).toBe("Still to make: 5 matches");
+    expect(stillToMeet(teams, [...some, match("c", "a"), match("b", "c"), match("c", "b")], twice)).toBeNull();
   });
 
   it("does not take a final that was made early for the match its two still lack", () => {

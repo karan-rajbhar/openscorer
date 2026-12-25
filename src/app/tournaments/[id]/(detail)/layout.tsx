@@ -72,6 +72,7 @@ import { hasMissedResult } from "~/lib/table-check";
 import {
   bracketMatches,
   finalByHand,
+  missingFixtures,
   planNextRound,
   remainingMatchesByTeam,
   tableMatches,
@@ -197,13 +198,15 @@ export default async function TournamentLayout({
   if (!tournament) notFound();
   await attachMatchTeams(db, matches ?? []);
   const typedMatches = (matches ?? []) as unknown as MatchRow[];
+  // Those in the points table: not the final of a league.
+  const counted = tableMatches(tournament, typedMatches);
 
   // A result the stored table missed (its update failed after the match was
   // saved) is put in before anyone reads the table.
   let standingRows = storedTable.data;
   if (
     !storedTable.error &&
-    hasMissedResult(standingRows ?? [], tableMatches(tournament, typedMatches))
+    hasMissedResult(standingRows ?? [], counted)
   ) {
     const { error } = await db.rpc("recalculate_tournament_standings", {
       p_tournament_id: id,
@@ -303,22 +306,31 @@ export default async function TournamentLayout({
   // Scheduling and following are over when the tournament is.
   const over = isTournamentOver(tournament.status);
 
+  const league = !isBracketFormat(tournament.tournament_format);
+  const meetings = meetingsOf(tournament.tournament_format);
+  // The matches of a league that nobody has made yet.
+  const unmade = league
+    ? missingFixtures(
+        confirmedRegistrations.map((r) => r.team_id),
+        counted,
+        meetings,
+      ).length
+    : 0;
+
   // Those still to be made count too, but no more are made once it is over.
   // Null: nobody can tell how many, or points do not decide (a cup, or a
   // league whose final is made).
   const remainingMatches =
-    isBracketFormat(tournament.tournament_format) ||
-    typedMatches.some((m) => m.stage === "knockout")
+    !league || typedMatches.some((m) => m.stage === "knockout")
       ? null
       : remainingMatchesByTeam(
           over ? [] : confirmedRegistrations.map((r) => r.team_id),
-          tableMatches(tournament, typedMatches),
-          over ? Infinity : meetingsOf(tournament.tournament_format),
+          counted,
+          over ? Infinity : meetings,
         );
 
   // A league can go on with a final: then its winner is not simply the first
   // of the table, which stays as the league left it.
-  const league = !isBracketFormat(tournament.tournament_format);
   const afterLeague =
     league && typedMatches.length > 0
       ? planNextRound({
@@ -831,10 +843,12 @@ export default async function TournamentLayout({
                 leagueOver && "md:hidden",
               )}
             >
-              {typedMatches.length === 0 && league && (
+              {unmade > 0 && (
                 <GenerateFixturesButton
                   tournamentId={tournament.id}
                   startDate={tournament.start_date}
+                  twice={meetings > 1}
+                  some={typedMatches.length > 0}
                 />
               )}
               {/* Where the league is over, the notice above has it. */}

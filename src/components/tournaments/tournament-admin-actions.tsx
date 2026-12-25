@@ -113,10 +113,16 @@ export function QualificationCalculatorButton({
 export function GenerateFixturesButton({
   tournamentId,
   startDate,
+  twice,
+  some,
 }: {
   tournamentId: string;
   /** The tournament's start date ("2026-11-01"), the first day offered. */
   startDate?: string | null;
+  /** Everyone meets everyone twice. */
+  twice: boolean;
+  /** There are matches already: only those that are missing are made. */
+  some: boolean;
 }) {
   const router = useRouter();
   const ids = { day: useId(), time: useId(), error: useId() };
@@ -169,7 +175,11 @@ export function GenerateFixturesButton({
   return (
     <Dialog open={open} onOpenChange={openDialog}>
       <DialogTrigger asChild>
-        <Button size="sm" className="gap-1.5">
+        <Button
+          size="sm"
+          variant={some ? "outline" : "default"}
+          className="gap-1.5"
+        >
           Generate fixtures
         </Button>
       </DialogTrigger>
@@ -180,9 +190,11 @@ export function GenerateFixturesButton({
               Generate fixtures
             </DialogTitle>
             <DialogDescription>
-              Every confirmed team plays every other team once, a round at a
-              time from the first match. You can reschedule any match
-              afterwards.
+              Every confirmed team plays every other team{" "}
+              {twice ? "twice, home and away swapped" : "once"}, a round at a
+              time from the first match.{" "}
+              {some && "Matches that are there already stay as they are. "}
+              You can reschedule any match afterwards.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 sm:grid-cols-2">

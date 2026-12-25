@@ -18,7 +18,7 @@ import { useColors } from "@/ui/theme";
 import { rescheduleMatch } from "~/app/matches/reschedule";
 import { generateTournamentFixtures } from "~/app/tournaments/actions";
 import { createNextRound, previewNextRound, putThrough, type UndecidedMatch } from "~/app/tournaments/bracket-actions";
-import { isBracketFormat } from "~/app/tournaments/rules";
+import { isBracketFormat, meetingsOf } from "~/app/tournaments/rules";
 import { cardDate } from "~/lib/dates";
 import { localDateTimeToIso, todayLocalDateInput } from "~/lib/local-datetime";
 import { roundAt } from "~/lib/tournament-scheduler";
@@ -53,11 +53,11 @@ export function FixturesView({ d, onClose }: { d: TournamentPage; onClose: () =>
   const make = () => {
     if (at) void send("fixtures", () => generateTournamentFixtures(d.tournament.id, at, every), (_, there) => { toast.success(`${matchesOf(n)} made`); if (there) onClose(); });
   };
-  if (!n) return <T c="muted">Every pair of teams has a match already. You can still add one with New match.</T>;
+  if (!n) return <T c="muted">All the matches are made already. You can still add one with New match.</T>;
   return (
     <>
       <T>
-        {left ?? `${matchesOf(n)}: every team against every other${d.tournament.tournament_format === "round_robin" ? ", once. Add the second meetings with New match" : ""}`}.
+        {left ?? `${matchesOf(n)}: every team against every other${meetingsOf(d.tournament.tournament_format) > 1 ? ", twice" : ""}`}.
       </T>
       <WhenFields value={when} onChange={setWhen} />
       {rounds > 1 ? <Segmented label="A round" items={[{ value: "day", label: "A round a day" }, { value: "week", label: "A round a week" }]} value={every} onChange={setEvery} /> : null}

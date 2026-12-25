@@ -428,7 +428,7 @@ describe("what the sheet says before a league's matches are made", () => {
     // As on another day: so many are not made in one.
     await ds().delete(ACCOUNT_USAGE, "org");
     const page = await open();
-    const { matches, rounds } = fixturesToMake(teamsIn(page.entries).map((e) => e.team_id), page.matches);
+    const { matches, rounds } = fixturesToMake(teamsIn(page.entries).map((e) => e.team_id), page.matches, page.tournament);
     const before = new Set((await listed()).map((m) => m.id));
     expect(await generateTournamentFixtures(CUP, FIRST, every)).toMatchObject({ count: matches });
     const days = [...new Set((await listed()).filter((m) => !before.has(m.id)).map((m) => String(m.scheduled_at)))].sort();
@@ -449,6 +449,17 @@ describe("what the sheet says before a league's matches are made", () => {
       }
     }
     expect([...said].sort()).toEqual([1, 2]);
+  });
+
+  it("is so where everyone meets everyone twice, also for the second half alone", async () => {
+    cup("league", ["f", "b", "d", "a", "e", "c"]);
+    expect(await make()).toBe(5);
+    await ds().update("tournaments", CUP, { tournament_format: "round_robin" });
+    expect(await make("week")).toBe(5);
+    cup("round_robin", ["f", "b", "d", "a", "e", "c"]);
+    expect(await make()).toBe(10);
+    await ds().delete("matches", String((await between("a", "b"))[0]!.id));
+    expect(await make("week")).toBe(1);
   });
 
   it("is so for a team that came late, with no round free", async () => {

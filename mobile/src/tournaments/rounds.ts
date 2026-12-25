@@ -1,5 +1,5 @@
 import type { CupMatch, TournamentPage } from "../data/tournament";
-import { isBracketFormat } from "~/app/tournaments/rules";
+import { isBracketFormat, meetingsOf } from "~/app/tournaments/rules";
 import { firstFixtureDay, todayLocalDateInput, toLocalDateTimeInput } from "~/lib/local-datetime";
 import { bracketMatches, missingFixtures, planNextRound, tableMatches, type LeagueOf, type NextRound } from "~/lib/tournament-scheduler";
 
@@ -26,18 +26,22 @@ export function nextRoundOf({ tournament, entries, matches, table }: TournamentP
   return planNextRound({ format: tournament.tournament_format, seeds, matches: bracketMatches(matches, tournament), table, knockoutSeeds: tournament.knockout_seeds, knockoutMadeAt: tournament.knockout_made_at });
 }
 
-/** Every pair of teams without a match of the league yet, as the server will make them: how many, over how many rounds. */
+/** The league's matches that nobody has made yet, both of a pair where everyone meets everyone twice. */
+const toMakeOf = (teamIds: string[], matches: Pick<CupMatch, "team1_id" | "team2_id">[], league: LeagueOf) => missingFixtures(teamIds, tableMatches(league, matches), meetingsOf(league.tournament_format));
+
+/** As the server will make them: how many, over how many rounds. */
 export function fixturesToMake(teamIds: string[], matches: Pick<CupMatch, "team1_id" | "team2_id">[], league: LeagueOf = {}): { matches: number; rounds: number } {
-  const left = missingFixtures(teamIds, tableMatches(league, matches));
+  const left = toMakeOf(teamIds, matches, league);
   return { matches: left.length, rounds: left.at(-1)?.turn ?? 0 };
 }
 
-/** Who still has to meet, once some matches are made: "No match yet: Mill Owls v Harbour Kites". */
+/** Who still has to meet, once some matches are made: "No match yet: Mill Owls v Harbour Kites". Where all meet twice these two may have met. */
 export function stillToMeet(teams: { team_id: string; team: { name: string } | null }[], matches: Pick<CupMatch, "team1_id" | "team2_id">[], league: LeagueOf = {}): string | null {
-  const left = missingFixtures(teams.map((t) => t.team_id), tableMatches(league, matches));
+  const left = toMakeOf(teams.map((t) => t.team_id), matches, league);
   if (!matches.length || !left.length) return null;
   const name = (id: string) => teams.find((t) => t.team_id === id)?.team?.name ?? "A team";
-  return `No match yet: ${left.length > 3 ? `${left.length} pairs of teams` : left.map((f) => `${name(f.homeTeamId)} v ${name(f.awayTeamId)}`).join(", ")}`;
+  const [words, many] = meetingsOf(league.tournament_format) > 1 ? ["Still to make", "matches"] : ["No match yet", "pairs of teams"];
+  return `${words}: ${left.length > 3 ? `${left.length} ${many}` : left.map((f) => `${name(f.homeTeamId)} v ${name(f.awayTeamId)}`).join(", ")}`;
 }
 
 const addDays = (day: string, days: number) => {

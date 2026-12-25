@@ -7,6 +7,7 @@ import {
   groupStandings,
   knockoutFirstRound,
   knockoutRoundLabel,
+  missingFixtures,
   PLAY_ON,
   planNextRound,
   playOnWords,
@@ -918,6 +919,46 @@ describe("planNextRound: what the organisers set in the table", () => {
   });
 });
 
+describe("missingFixtures: everyone meets everyone twice", () => {
+  const met = (home: string, away: string) => ({ team1_id: home, team2_id: away });
+  const said = (left: ReturnType<typeof missingFixtures>) => left.map((f) => `${f.homeTeamId}-${f.awayTeamId}`);
+  const other = (pair: string) => pair.split("-").reverse().join("-");
+  const matchesOf = (left: ReturnType<typeof missingFixtures>) => left.map((f) => met(f.homeTeamId, f.awayTeamId));
+
+  it("has the second half after the first, home and away swapped", () => {
+    for (const n of [2, 3, 4, 7]) {
+      const once = missingFixtures(teams(n), []);
+      const twice = missingFixtures(teams(n), [], 2);
+      const rounds = once.at(-1)!.round;
+      expect(said(twice)).toEqual([...said(once), ...said(once).map(other)]);
+      expect(twice.map((f) => f.round)).toEqual([...once.map((f) => f.round), ...once.map((f) => f.round + rounds)]);
+      expect(twice.map((f) => f.turn)).toEqual(twice.map((f) => f.round));
+    }
+  });
+
+  it("lacks one for two who met once, the other way round, and none for two who met twice", () => {
+    expect(said(missingFixtures(["a", "b"], [met("b", "a")], 2))).toEqual(["a-b"]);
+    expect(said(missingFixtures(["a", "b"], [met("a", "b")], 2))).toEqual(["b-a"]);
+    // By hand both were put the same way: it is two all the same.
+    expect(missingFixtures(["a", "b"], [met("a", "b"), met("a", "b")], 2)).toEqual([]);
+    expect(missingFixtures(["a", "b"], [met("b", "a")])).toEqual([]);
+    // Whoever made the first half, the second begins on the day that is chosen, with no more rounds than it needs.
+    for (const first of [matchesOf(missingFixtures(teams(4), [])), [met("t1", "t2"), met("t3", "t1"), met("t1", "t4"), met("t2", "t3"), met("t4", "t2"), met("t3", "t4")]]) {
+      const left = missingFixtures(teams(4), first, 2);
+      expect(said(left).sort()).toEqual(first.map((m) => `${m.team2_id}-${m.team1_id}`).sort());
+      expect(left.map((f) => f.turn)).toEqual([1, 1, 2, 2, 3, 3]);
+    }
+  });
+
+  it("makes one that was deleted again as it was, whichever of the two", () => {
+    const all = missingFixtures(teams(5), [], 2);
+    for (const gone of all) {
+      const rest = matchesOf(all.filter((f) => f !== gone));
+      expect(missingFixtures(teams(5), rest, 2)).toEqual([{ ...gone, turn: 1 }]);
+    }
+  });
+});
+
 describe("planNextRound: a league", () => {
   const on = (day: number) => ({ created_at: new Date(Date.UTC(2026, 6, day, 10)).toISOString(), actual_end_time: new Date(Date.UTC(2026, 6, day, 14)).toISOString() });
   const rank = (t: string) => Number(t.slice(1));
@@ -974,6 +1015,9 @@ describe("planNextRound: a league", () => {
     expect(next(teams(5), [{ ...first!, ...toPlay }, ...rest])).toMatchObject({ label: "Final", left: 2 });
     // Rain ended one, and one was called off: they are over all the same.
     expect(next(teams(5), [{ ...first!, ...washedOut }, { ...second!, ...toPlay, status: "cancelled" }, ...rest])).toMatchObject({ left: 0 });
+    // Twice each it is only half over.
+    expect(next(teams(5), five, { format: "round_robin" })).toMatchObject({ label: "Final", left: 10 });
+    expect(next(teams(5), [...five, ...all(teams(5), 5)], { format: "round_robin" })).toMatchObject({ label: "Final", left: 0 });
     // Nor does the final wait for matches that nobody made with a team that is out.
     const without = five.filter((m) => ![m.team1_id, m.team2_id].includes("t5"));
     expect(next(teams(5), without)).toMatchObject({ left: 4 });

@@ -21,6 +21,7 @@ import { redirect } from "next/navigation";
 import {
   fixtureRulesOf,
   isTournamentOver,
+  meetingsOf,
   TOURNAMENT_STATUSES,
   tournamentRulesFrom,
   tournamentShapeFrom,
@@ -536,7 +537,8 @@ export async function updateRegistrationStatus(
  * the start date (or today) at 10:00 UTC. Matches take the rules the match
  * wizard would (`fixtureRulesOf`); a pair that already has a fixture gets
  * none, so generating again, from a stale page or by a second organiser,
- * creates no fixture twice.
+ * creates no fixture twice. Where everyone meets everyone twice, the second
+ * half follows the first: a pair with one fixture gets the other.
  */
 export async function generateTournamentFixtures(
   tournamentId: string,
@@ -622,9 +624,15 @@ async function makeFixtures(
     .sort(byEntry)
     .map((r) => r.team_id)
     .filter(Boolean) as string[];
-  const pairings = missingFixtures(teamIds, tableMatches(tournament, made ?? []));
+  const meetings = meetingsOf(tournament.tournament_format);
+  const pairings = missingFixtures(
+    teamIds,
+    tableMatches(tournament, made ?? []),
+    meetings,
+  );
   if (pairings.length === 0) {
-    return { error: "Every pair of teams already has a fixture." };
+    const all = meetings > 1 ? "both its fixtures" : "a fixture";
+    return { error: `Every pair of teams already has ${all}.` };
   }
 
   const teamById = new Map<string, TeamSnapshot>();

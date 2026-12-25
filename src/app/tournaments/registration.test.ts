@@ -10,7 +10,7 @@ vi.mock("~/lib/firebase/server", () => ({
 }));
 
 import type { AppUser } from "~/lib/firebase/auth-types";
-import { MemoryDataSource } from "~/lib/firebase/datasource";
+import { MemoryDataSource, type Doc } from "~/lib/firebase/datasource";
 import {
   ACCOUNT_USAGE,
   BLOCKED_MESSAGE,
@@ -522,6 +522,35 @@ describe("generateTournamentFixtures", () => {
         expect([title, made?.scheduled_at]).toEqual([title, AGAIN]);
         await ds.update("matches", made!.id, { scheduled_at: FIRST });
       }
+    });
+
+    it("is made with its second meeting, where everyone meets everyone twice", async () => {
+      await ds.update("tournaments", "tour", { tournament_format: "round_robin" });
+      await league("f", "b", "d", "a");
+      const all = await fixtures();
+      expect(all).toHaveLength(12);
+      // The second half after the first, a round a day, home and away swapped.
+      const at = (home: unknown, away: unknown) => all.find((m) => m.team1_id === home && m.team2_id === away)!;
+      const round = (m: Doc) => Number(/\(Round (\d+)\)$/.exec(String(m.title))![1]);
+      for (const m of all) {
+        const [first, second] = [m, at(m.team2_id, m.team1_id)].sort((x, y) => round(x) - round(y));
+        expect(round(second!) - round(first!)).toBe(3);
+        expect(m.scheduled_at).toBe(new Date(Date.parse(FIRST) + (round(m) - 1) * 86_400_000).toISOString());
+      }
+      expect(await generateTournamentFixtures("tour", AGAIN)).toEqual({ error: "Every pair of teams already has both its fixtures." });
+      for (const { id, title } of all) {
+        await ds.delete("matches", id);
+        expect(await generateTournamentFixtures("tour", AGAIN)).toEqual({ success: true, count: 1 });
+        expect((await fixtures()).find((m) => m.title === title)?.scheduled_at).toBe(AGAIN);
+      }
+    });
+
+    it("gets the second half where only the first was made", async () => {
+      await league("f", "b", "d");
+      await ds.update("tournaments", "tour", { tournament_format: "round_robin" });
+      expect(await generateTournamentFixtures("tour", AGAIN)).toEqual({ success: true, count: 3 });
+      const second = (await fixtures()).filter((m) => String(m.scheduled_at) >= AGAIN);
+      expect(second.map((m) => m.scheduled_at).sort()).toEqual([0, 1, 2].map(day));
     });
 
     it("begins on the day that was chosen, and leaves no round free", async () => {
