@@ -556,6 +556,12 @@ describe("ControlClient", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(sentPayload()).toMatchObject({ type: "PANIC_CLEAR" });
+    // A box that was just ticked takes no letters.
+    const box = screen.getByLabelText("Leave it there until I take it off");
+    fireEvent.keyDown(box, { key: "6" });
+    expect(sentPayload()).toMatchObject({ stingType: "six" });
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(sentPayload()).toMatchObject({ type: "PANIC_CLEAR" });
   });
 
   it("does with a shortcut what a click on its key does", () => {
