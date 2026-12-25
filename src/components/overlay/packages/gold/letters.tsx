@@ -39,6 +39,8 @@ interface NameProps {
   min: number;
   /** The width of the letters where there is room, in percent. */
   wide?: number;
+  /** Rather smaller than shorter: beside their crest a side's code says nothing new. */
+  whole?: boolean;
   className?: string;
   style?: CSSProperties;
   /** Draws the form that fits, where its words differ: no wider than its plain letters. */
@@ -46,7 +48,7 @@ interface NameProps {
 }
 
 /** What somebody typed, on one line. */
-export function Name({ forms, max, min, wide = 82, className, style, children }: NameProps) {
+export function Name({ forms, max, min, wide = 82, whole, className, style, children }: NameProps) {
   const texts = typeof forms === "string" ? [forms] : forms;
   const key = texts.join("\n");
   const box = useRef<HTMLSpanElement>(null);
@@ -63,7 +65,7 @@ export function Name({ forms, max, min, wide = 82, className, style, children }:
         return probe.offsetWidth + 1;
       };
       let next = { form: 0, stretch: NARROW };
-      for (const [form, text] of texts.entries()) {
+      for (const [form, text] of (whole ? texts.slice(0, 1) : texts).entries()) {
         const least = widthOf(text, NARROW);
         if (least > room) continue;
         const most = widthOf(text, wide);
