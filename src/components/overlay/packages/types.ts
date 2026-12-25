@@ -65,6 +65,7 @@ export const OVERLAY_ELEMENTS = [
   "sponsors",
   "sponsorWall",
   "ticker",
+  "comparison",
   "runsPerOver",
   "worm",
   "runRates",
@@ -196,6 +197,8 @@ export interface OverlayElementProps {
   sponsorWall: ElementBaseProps & { sponsors: SponsorItem[] };
   /** The running text where no bar carries it: without a bar, and beside the corner. */
   ticker: ElementBaseProps & { text: string };
+  /** Both sides after as many balls as the second has faced; after the match their whole innings. */
+  comparison: ElementBaseProps;
   runsPerOver: ElementBaseProps;
   worm: ElementBaseProps;
   runRates: ElementBaseProps;

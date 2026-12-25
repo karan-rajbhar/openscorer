@@ -303,6 +303,7 @@ export function galleryElementProps<E extends OverlayElementId>(
       ...base,
       text: TICKER_TEXT,
     }),
+    comparison: () => base,
     runsPerOver: () => base,
     worm: () => base,
     runRates: () => base,
