@@ -5,7 +5,7 @@
  * on air (its palette, variables and fonts on the root; its components and
  * motion for every `OverlayElement` inside).
  *
- * Adding a look: build it in `packages/<id>/` as a `BroadcastPackage`, add
+ * Adding a look: build it in a folder of its own as a `BroadcastPackage`, add
  * it to {@link OVERLAY_PACKAGES} and its name to `manifest.ts`.
  */
 
@@ -20,21 +20,20 @@ import {
 } from "../overlay-themes";
 import type { LiveMatchState } from "../types";
 import { OverlayStageContext } from "./element";
-import { FRANCHISE_NIGHT } from "./franchise-night";
+import { CLEAN_AIR } from "./clean-air";
+import { ELECTRIC } from "./electric";
+import { GOLD } from "./gold";
 import { AUCTION_LOOK } from "./manifest";
 import { MotionPreferenceContext } from "./motion";
 import { StageStyleContext } from "./palette-context";
 import { LookPartsContext } from "./parts";
-import { SUMMER_BASH } from "./summer-bash";
 import type { BroadcastPackage, PaletteContext } from "./types";
-import { WORLD_EVENT_PACKAGE } from "./world-event";
+import { WORLD_STAGE } from "./world-stage";
 
 /** Every look of a match's stream by id. */
-export const OVERLAY_PACKAGES: Record<string, BroadcastPackage> = {
-  [FRANCHISE_NIGHT.id]: FRANCHISE_NIGHT,
-  [WORLD_EVENT_PACKAGE.id]: WORLD_EVENT_PACKAGE,
-  [SUMMER_BASH.id]: SUMMER_BASH,
-};
+export const OVERLAY_PACKAGES: Record<string, BroadcastPackage> = Object.fromEntries(
+  [GOLD, ELECTRIC, WORLD_STAGE, CLEAN_AIR].map((look) => [look.id, look]),
+);
 
 /** The colours and type of a look, without its elements. */
 type LookStyle = Pick<BroadcastPackage, "id" | "palette" | "vars" | "fonts">;
