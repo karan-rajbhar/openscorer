@@ -5,9 +5,11 @@
 import { describe, expect, it } from "vitest";
 import { DEMO_MATCH_DETAILS } from "~/app/overlay/[matchId]/demo-data";
 import { drawElement } from "~/test/draw-element";
+import type { ActiveEventSting, LiveMatchState } from "../types";
 import type { GalleryOptions } from "./gallery";
 import { galleryMatch } from "./gallery-data";
 import { PACKAGE_MANIFEST } from "./manifest";
+import { avatarOf } from "./shared/derive";
 import type { OverlayElementId } from "./types";
 
 const RIV = /Riverside Rangers|\bRIV\b/i;
@@ -92,6 +94,55 @@ describe.each(PACKAGE_MANIFEST.map((p) => p.id))("on %s", (look) => {
     expect(words).toMatch(/138/);
     expect(words).toMatch(/156/);
     expect(words).not.toMatch(/\bneed/i);
+  });
+
+  it.each(["bottom", "top"] as const)("the bar at the %s says a free hit and the powerplay, for as long as they are on", (layout) => {
+    const { state } = galleryMatch("first", "normal");
+    const words = (more: Partial<LiveMatchState>) => drawElement(look, "scoreBug", { state: "first", layout }, { state: { ...state, ...more } }).words;
+    const on = words({ free_hit: true, powerplay: { end_over: 20 } });
+    expect(on).toMatch(/free hit/i);
+    expect(on).toMatch(/power ?play|\bPP?\b/i);
+    const off = words({ free_hit: false, powerplay: null });
+    expect(off).not.toMatch(/free hit/i);
+    expect(off).not.toMatch(/power ?play|\bPP?\b/i);
+  });
+
+  it.each(["bottom", "top", "compact"] as const)("the bar at the %s says that it is a super over", (layout) => {
+    const { state } = galleryMatch("first", "normal");
+    const over = { ...state, innings_number: 3, dls_overs: null, overs_per_innings: 1, total_runs: 7, total_wickets: 1, total_balls: 3, this_over_balls: "1 6 W" };
+    const { words } = drawElement(look, "scoreBug", { state: "first", layout }, { state: over });
+    expect(words).toMatch(/super over/i);
+    expect(words).toMatch(/\b7\D{1,3}1\b/);
+  });
+
+  it("somebody who has a photo is seen: at a wicket, a fifty, at the crease and with the ball", () => {
+    const { state, match } = galleryMatch("live", "photos");
+    const [striker, bowler] = [avatarOf(match, state.striker_id)!, avatarOf(match, state.bowler_id)!];
+    const out = match.team1!.team_players!.find((p) => p.user?.full_name === "Leo Fernandes")!.user!.avatar_url!;
+    const html = (id: OverlayElementId, options: Partial<GalleryOptions>) => drawElement(look, id, { data: "photos", ...options }).html;
+    expect(html("sting", { kind: "wicket" })).toContain(out);
+    expect(html("sting", { kind: "fifty" })).toContain(striker);
+    expect(html("batterLowerThird", {})).toContain(striker);
+    expect(html("newBowler", {})).toContain(bowler);
+    // And nobody else gets an empty frame.
+    for (const id of ["batterLowerThird", "newBowler", "playerProfile"] as const) expect(drawElement(look, id).html).not.toMatch(/<img[^>]*src=""/);
+  });
+
+  it("how somebody was out is told on their card and in the line after it", () => {
+    const how = /\bb(owled)?\b\.? .*Moss/i;
+    expect(drawElement(look, "sting", { kind: "wicket" }).words).toMatch(how);
+    expect(drawElement(look, "batterLowerThird", { variant: "last_out" }).words).toMatch(how);
+  });
+
+  it("the card of an innings' last ball is about that ball, though the score is already the next side's", () => {
+    const { state, match } = galleryMatch("break", "normal");
+    const hitter = [...match.team1!.team_players!, ...match.team2!.team_players!].find((p) => p.user?.full_name === "Noah Pereira")!;
+    const about = { player_id: hitter.user_id, name: "Noah Pereira", runs: 17, balls: 9, fours: 1, sixes: 2, wickets: null };
+    const sting: ActiveEventSting = { id: "last", type: "six", title: "Six", durationMs: 4_200, about };
+    const { words } = drawElement(look, "sting", { kind: "six" }, { state, sting });
+    expect(words).toMatch(/Pereira/i);
+    expect(words).toMatch(/\b17\b/);
+    expect(words).not.toMatch(/Iyer/i);
   });
 
   it("a chase that rain cut short has its own overs and target", () => {

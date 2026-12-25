@@ -12,6 +12,7 @@ import {
   ballsText,
   economyText,
   oversText,
+  oversWords,
   strapText,
   strikeRateText,
   type StrapText,
@@ -25,6 +26,7 @@ export {
   ballsText,
   economyText,
   oversText,
+  oversWords,
   overTokens,
   playingXi,
   strapText,
@@ -36,12 +38,6 @@ export {
 /** Legal deliveries per over (live_state does not carry it; the match does). */
 export const ballsPerOverOf = (match: Match | null | undefined) =>
   match?.balls_per_over && match.balls_per_over > 0 ? match.balls_per_over : 6;
-
-/** "18.4 overs", "20 overs", "1 over". */
-export function oversWords(balls: number | null | undefined, ballsPerOver = 6): string {
-  const overs = oversText(balls, ballsPerOver).replace(/\.0$/, "");
-  return `${overs} ${overs === "1" ? "over" : "overs"}`;
-}
 
 /** A team's short code: its own, else the first three letters. */
 export function teamCode(

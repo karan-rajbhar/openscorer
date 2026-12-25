@@ -36,7 +36,7 @@ describe("a match with five balls an over", () => {
 
   it("says so in a bowler's lower third, asked for or automatic", () => {
     expect(strapText({ id: "s", type: "bowler", title: "" }, bowling, 5)).toMatchObject({
-      subtitle: "1-12 off 2.0 overs",
+      subtitle: "1-12 off 2 overs",
     });
     const event: LiveEvent = {
       type: "new_bowler",
@@ -51,7 +51,7 @@ describe("a match with five balls an over", () => {
     const prev: LiveMatchState = { ...DEMO_MATCH_STATE, events: [] };
     const next: LiveMatchState = { ...prev, bowler_id: "x", events: [event] };
     const auto = autoGraphics(prev, next, null, 5).find((i) => i.kind === "strap");
-    expect(auto?.kind === "strap" && auto.strap.subtitle).toBe("1-12 off 2.0 overs");
+    expect(auto?.kind === "strap" && auto.strap.subtitle).toBe("1-12 off 2 overs");
   });
 
   it("counts the win predictor's balls left in them", () => {
