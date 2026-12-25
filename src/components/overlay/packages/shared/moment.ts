@@ -12,7 +12,7 @@ import type { ActiveEventSting, LiveMatchState } from "../../types";
 import type { FactItem, PersonMark } from "../parts";
 import type { OverlayElementProps, StingKind } from "../types";
 import { bowlerFigures, playerTeamOf } from "./derive";
-import { ballsPerOverOf, oversText } from "./facts";
+import { ballsPerOverOf, oversWords } from "./facts";
 import { battingMarks, personMark, teamMarks, type MatchSide } from "./marks";
 
 /** The word of each kind. A look may have these as pictures; any other is a title of its own ("Double hundred"). */
@@ -66,7 +66,7 @@ export function momentOf({ state, match, sting, kind }: Pick<OverlayElementProps
     side,
     person: personMark(match, about.player_id, about.name, own),
     figure: bowls
-      ? { value: bowlerFigures(about.wickets, about.runs), note: balls ? `${oversText(balls, ballsPerOverOf(match))} overs` : null }
+      ? { value: bowlerFigures(about.wickets, about.runs), note: balls ? oversWords(balls, ballsPerOverOf(match)) : null }
       : about.runs === null
         ? null
         : { value: String(about.runs), note: `${balls} ${balls === 1 ? "ball" : "balls"}` },

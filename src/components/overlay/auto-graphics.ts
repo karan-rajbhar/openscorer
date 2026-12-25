@@ -14,7 +14,7 @@
 
 import { formatDismissalType } from "~/lib/cricket";
 import type { LiveEvent } from "~/lib/firebase/types";
-import { oversText } from "~/lib/overlay/strap-text";
+import { oversWords } from "~/lib/overlay/strap-text";
 import type {
   ActiveEventSting,
   ActiveLowerThirdStrap,
@@ -345,11 +345,11 @@ function stingFor(
   }
 }
 
-/** "2-14 off 3.0 overs". */
+/** "2-14 off 3 overs". */
 const bowlingText = (
   f: Pick<LiveEvent, "wickets" | "runs" | "balls">,
   ballsPerOver: number,
-) => `${f.wickets ?? 0}-${f.runs ?? 0} off ${oversText(f.balls, ballsPerOver)} overs`;
+) => `${f.wickets ?? 0}-${f.runs ?? 0} off ${oversWords(f.balls, ballsPerOver)}`;
 
 function strapFor(
   e: LiveEvent,

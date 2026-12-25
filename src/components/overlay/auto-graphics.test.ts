@@ -83,7 +83,7 @@ describe("autoGraphics", () => {
     ).toMatchObject({
       badge: "End of over 3",
       title: "7 runs, 1 wicket",
-      subtitle: "K Bowler 2-14 off 2.0 overs",
+      subtitle: "K Bowler 2-14 off 2 overs",
     });
     // A row written before the figures came with it.
     expect(strapOf(ev("over_end", over))?.subtitle).toBe("K Bowler");
