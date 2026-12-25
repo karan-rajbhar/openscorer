@@ -101,6 +101,9 @@ export function boundaryPct(
 export interface PhaseSplit {
   label: string;
   overs: string;
+  /** Its first over and its last; none in between where `from` is after `to`. */
+  from: number;
+  to: number;
   runs: number;
   wickets: number;
   balls: number;
@@ -139,6 +142,8 @@ export function phaseSplits(
     return {
       label,
       overs,
+      from,
+      to,
       runs: slice.reduce(
         (s, d) => s + (d.runs_scored ?? 0) + (d.extras ?? 0),
         0,

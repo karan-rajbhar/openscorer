@@ -100,7 +100,7 @@ const shade = (c: Colors): Record<Side["kinds"][number]["key"], string> => ({
   dot: alpha(c.mutedText, 0.25), one: alpha(c.mutedText, 0.45), two: alpha(c.mutedText, 0.7), more: c.mutedText, four: c.four, six: c.six, extra: c.extra, wicket: c.wicket,
 });
 
-/** Every ball of an innings by what it brought, as one bar. */
+/** How an innings went from phase to phase, and every ball of it by what it brought, as one bar. */
 function Balls({ side }: { side: Side }) {
   const colors = useColors();
   const paint = shade(colors);
@@ -112,6 +112,16 @@ function Balls({ side }: { side: Side }) {
           <T v="strong" numberOfLines={1} style={{ flex: 1 }}>{side.name}</T>
           <T v="strong" figures>{side.score}</T>
         </View>
+        {side.phases.length > 0 && (
+          <View style={{ gap: 4 }}>
+            {side.phases.map(({ label, score }) => (
+              <View key={label} accessible accessibilityLabel={`${label}: ${score.replace("/", " for ")}`} style={{ flexDirection: "row", gap: 12 }}>
+                <T v="small" c="muted" figures style={{ flex: 1 }}>{label}</T>
+                <T v="label" figures>{score}</T>
+              </View>
+            ))}
+          </View>
+        )}
         <View accessible accessibilityLabel={side.kinds.map((k) => `${k.label}: ${k.count}`).join(", ")} style={{ gap: 12 }}>
           <View style={{ flexDirection: "row", height: 14, borderRadius: 7, overflow: "hidden", gap: 2 }}>
             {side.kinds.map((k) => <View key={k.key} style={{ flex: k.count, backgroundColor: paint[k.key] }} />)}

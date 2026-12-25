@@ -217,6 +217,7 @@ Two parts the club and tournament pages share.
 - While a finger slides, the card and the mark in the chart are drawn again and the chart is not. So what the gestures and the drawing are made from has to stay the same from over to over: where the compiler does not see to it, `useMemo` does.
 - A tap anywhere else on the page closes it. `TabbedPage` hears of every touch (`OnPage`); who has dealt with one says so with `preventDefault`. Never `stopPropagation`: the page would think the finger is still down, and swallow the next tap.
 - "Where the runs came from" (`shots.tsx`, its sums in `shot-field.ts`) is the site's wagon wheel, with the same lines (`placeShots`). The names of the parts stand on it, as a phone has nothing to hover with. Only an innings or a batter with a shot that has a place can be chosen, and without one the card is not there.
+- The phases of an innings (`match-figures.ts`) are the site's, in overs and not by name: "Overs 7 to 15". The last says how far it went ("Overs 7 to 12.3"). They are left out where balls are missing and they would not add up to the score.
 
 **"Reconnecting" stands in the place of "Live"** while the score may be old: on the page, on the cards and in the rows (`use-line-down.ts`). Without a network that is at once. With bars but no data the listener itself takes minutes to notice, so while a live score is in front `line.ts` asks the database's computer every ten seconds whether it answers. That is not a read.
 
