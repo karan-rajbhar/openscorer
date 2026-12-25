@@ -29,6 +29,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "~/components/ui/dialog";
+import { useAsSent } from "~/lib/hooks/useAsSent";
 import { AMOUNTS, OTHER, useLater, WAYS } from "~/lib/hooks/useLater";
 import { useTimesToSend } from "~/lib/hooks/useTimesToSend";
 import { useWhen } from "~/lib/hooks/useWhen";
@@ -133,7 +134,8 @@ function DayField({
 }
 
 /** A day that runs late: what is marked in the list moves, and says to when. */
-function Later({ matches, save, ...foot }: Saving & Pick<TimesOf, "matches">) {
+function Later({ save: send, ...of }: Saving & Pick<TimesOf, "matches">) {
+  const { matches, save } = useAsSent(of.matches, send);
   const it = useLater(matches);
   return (
     <>
@@ -193,7 +195,7 @@ function Later({ matches, save, ...foot }: Saving & Pick<TimesOf, "matches">) {
         </ListCard>
       </div>
       <Foot
-        {...foot}
+        {...of}
         label={it.label ?? "Choose by how much"}
         disabled={!it.label}
         onSave={() => save(it.moves)}
@@ -204,12 +206,12 @@ function Later({ matches, save, ...foot }: Saving & Pick<TimesOf, "matches">) {
 
 /** All that is left planned again, as matches are planned when they are made. */
 function PlanAgain({
-  matches,
   cup,
-  save,
+  save: send,
   onError,
-  ...foot
+  ...of
 }: Saving & Pick<TimesOf, "matches" | "cup">) {
+  const { matches, save } = useAsSent(of.matches, send);
   const left = daysToCome(matches).flat();
   const { when, choose } = useWhen(presentWhen(left, cup));
   const plan = () => {
@@ -223,7 +225,7 @@ function PlanAgain({
         For all that have not begun. Who plays whom stays as it is.
       </p>
       <WhenFields value={when} onChange={choose} toPlan={toPlanAgain(left)} />
-      <Foot {...foot} label={`Move ${matchCount(left.length)}`} onSave={plan} />
+      <Foot {...of} label={`Move ${matchCount(left.length)}`} onSave={plan} />
     </>
   );
 }

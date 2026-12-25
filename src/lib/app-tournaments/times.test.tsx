@@ -17,6 +17,15 @@ const MORNING = [
 ];
 const morning = (more: object[] = []) => cup(["A", "B", "C", "D"], { overs_per_innings: 5 }, { matches: structuredClone([...MORNING, ...more]) as never });
 
+/** Writing fails for some of the matches, until what this gives back is called. */
+function without(...ids: string[]) {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const update = state.ds.update.bind(state.ds);
+  const line = vi.spyOn(state.ds, "update").mockImplementation((table, id, patch) => (ids.includes(id) ? Promise.reject(new Error("unavailable")) : update(table, id, patch)));
+  return () => line.mockRestore();
+}
+const NOT_ALL = "Not all of them were moved. Please try again";
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   now(26, 11, 5);
@@ -92,6 +101,23 @@ describe("later", () => {
     expect(heard.toasts.at(-1)).toBe("4 matches moved");
     expect(await times()).toMatchObject({ CD: "26 10:45 Mill Lane", AC: "26 12:00 Mill Lane" });
   });
+
+  it("moves none of them twice when only some went and it is sent again", async () => {
+    const page = await later();
+    await page.tap("tile-30");
+    const back = without("BD", "BC");
+    await page.tap("move-times");
+    expect(heard.toasts).toEqual([NOT_ALL]);
+    // The page has read them again by now: three are at their new times.
+    expect(await times()).toMatchObject({ CD: "26 11:15 Mill Lane", BD: "26 12:15 Mill Lane" });
+    expect(page.sheet()).toContain("Team C v Team D 11:15, was 10:45");
+    back();
+    await page.tap("move-times");
+    expect(heard.toasts).toEqual([NOT_ALL, "5 matches moved"]);
+    expect(await times()).toEqual({
+      AB: "26 10:00 Mill Lane", CD: "26 11:15 Mill Lane", AC: "26 12:00 Mill Lane", BD: "26 12:45 Mill Lane", AD: "26 13:30 Mill Lane", BC: "26 14:15 Mill Lane",
+    });
+  });
 });
 
 describe("plan them again", () => {
@@ -117,6 +143,27 @@ describe("plan them again", () => {
     expect(slots.map(([time]) => time).sort()).toEqual(["11:15", "11:15", "12:00", "12:00", "12:45"]);
     for (const time of ["11:15", "12:00"]) expect(new Set(slots.filter(([t]) => t === time).flatMap(([, id]) => [...id])).size).toBe(4);
     expect(Object.values(after).filter((at) => /pitch [12]$/.test(at))).toHaveLength(5);
+  });
+
+  it("comes to the same when only some went and it is sent again", async () => {
+    const all = async (gone: string[]) => {
+      morning();
+      const page = await again();
+      await page.tap("Pitches more");
+      const shown = page.sheet();
+      if (gone.length) {
+        const back = without(...gone);
+        await page.tap("plan-again");
+        expect(heard.toasts).toEqual([NOT_ALL]);
+        back();
+        expect(page.sheet()).toBe(shown);
+      }
+      await page.tap("plan-again");
+      expect(heard.toasts.at(-1)).toBe("5 matches moved");
+      page.close();
+      return times();
+    };
+    expect(await all(["AC", "BD"])).toEqual(await all([]));
   });
 
   it("makes one day of a cup that had a round a day, all at the same minute", async () => {
