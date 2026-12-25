@@ -13,6 +13,9 @@ let wizard: object;
 /** What it knows of the tournament it is for: who is in it, and what it is. */
 let entered: Set<string> | undefined;
 let scope: object | undefined;
+/** Who scored the match before with them. */
+let also: object;
+const createMatch = vi.fn();
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
 vi.doMock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: async () => undefined }) }));
 vi.doMock("@/bridge/toast", () => ({ toast: { error: vi.fn() } }));
@@ -21,8 +24,8 @@ vi.doMock("@/claims/kept", () => ({ noteRuns: () => undefined }));
 vi.doMock("@/data/one-request", () => ({ requestIds: () => ({ of: (request: string) => request, done: () => undefined }) }));
 vi.doMock("@/data/use-making", () => ({ useGoOn: () => ({ made: false, goOn: () => undefined }) }));
 vi.doMock("@/data/use-sending", () => ({ useSending: () => ({ busy: null, once: (_what: string, send: () => unknown) => send() }) }));
-vi.doMock("~/app/matches/create/use-also-scoring", () => ({ useAlsoScoring: () => ({ people: [], loading: false, chosen: {} }) }));
-vi.doMock("~/app/matches/mutations", () => ({ createMatch: vi.fn() }));
+vi.doMock("~/app/matches/create/use-also-scoring", () => ({ useAlsoScoring: () => also }));
+vi.doMock("~/app/matches/mutations", () => ({ createMatch }));
 vi.doMock("~/app/teams/actions", () => ({ createTeamQuick: async (name: string, short_name: string) => ({ data: { id: name, name, short_name, club_id: null }, error: null }) }));
 vi.doMock("~/app/tournaments/actions", () => ({ createTournamentTeam: vi.fn() }));
 vi.doMock("~/lib/hooks/useMatchQueries", () => ({
@@ -36,6 +39,7 @@ interface Form {
   sides: Record<1 | 2, SetupTeam | undefined>;
   names: Record<1 | 2, string>;
   makeTeam: (name: string) => Promise<SetupTeam | null>;
+  create: () => Promise<void>;
   choose: (side: 1 | 2, id: string) => void;
 }
 const { useNewMatch } = (await import(`${APP}/src/new-match/use-new-match` as string)) as { useNewMatch: (uid: string, asked: Asked) => Form };
@@ -50,6 +54,8 @@ function open(asked: Asked = {}) {
     get names() { return result.current.names; },
     hears: (...teams: SetupTeam[]) => { knows(teams); rerender(); },
     again: () => rerender(),
+    /** "Start the match". */
+    start: () => act(() => result.current.create()),
     makes: async (side: 1 | 2, name: string) => {
       await act(async () => { await result.current.makeTeam(name); });
       act(() => result.current.choose(side, name));
@@ -60,6 +66,7 @@ function open(asked: Asked = {}) {
 beforeEach(() => {
   localStorage.clear();
   entered = scope = undefined;
+  also = { people: [], loading: false, chosen: {} };
 });
 
 it("has your team chosen in a first match, where you run one, and keeps it beside an opponent made here", async () => {
@@ -109,4 +116,24 @@ it("is chosen in somebody else's tournament, and left to who organises it, also 
     expect(form.names[1]).toBe(first ? "Your team" : "First team");
     expect(form.sides).toEqual([first, undefined]);
   }
+});
+
+it("asks for the same match again after a lost answer, also when it is known only by then who scores it too", async () => {
+  knows([team("Lions")]);
+  const form = open();
+  await form.makes(2, "Tigers");
+  createMatch.mockRejectedValue(new Error("Network request failed"));
+  await form.start();
+  const scorers = (on: boolean) => ({ people: [{ id: "per", name: "Per Dal", on }], loading: false, chosen: on ? { scorerIds: ["per"], scorersOf: "m0" } : {} });
+  also = scorers(true);
+  form.again();
+  await form.start();
+  // Taken off, they are not to be in it: that is another one.
+  also = scorers(false);
+  form.again();
+  await form.start();
+  const [first, second, third] = createMatch.mock.calls as [object, string][];
+  expect(second![0]).toMatchObject({ scorerIds: ["per"], scorersOf: "m0" });
+  expect(second![1]).toBe(first![1]);
+  expect(third![1]).not.toBe(first![1]);
 });

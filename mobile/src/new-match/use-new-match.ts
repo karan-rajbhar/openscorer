@@ -161,10 +161,11 @@ export function useNewMatch(uid: string, asked: { tournamentId?: string; clubId?
     const [team1, team2] = [sides[1], sides[2]];
     if (missing || !team1 || !team2) return;
     setProblem(null);
-    const match = { ...matchToMake(rules, details, team1, team2, { tournamentId, clubId, clubSide }), ...also.chosen };
-    // Sent again after no answer came it is one match; with something changed, another. "Now" is no change.
-    const request = JSON.stringify({ ...match, scheduledAt: details.later && match.scheduledAt });
-    const answer = await createMatch(match, requests.of(request)).catch((e) => ({ data: null, error: whyNotDone(e) }));
+    const match = matchToMake(rules, details, team1, team2, { tournamentId, clubId, clubSide });
+    const off = also.people.filter((p) => !p.on).map((p) => p.id);
+    // Sent again after no answer came it is one match; with something changed, another. "Now" is no change, nor is a scorer who came to light only since.
+    const request = JSON.stringify({ ...match, scheduledAt: details.later && match.scheduledAt, off });
+    const answer = await createMatch({ ...match, ...also.chosen }, requests.of(request)).catch((e) => ({ data: null, error: whyNotDone(e) }));
     const id = (answer.data as { id?: string } | null)?.id;
     if (answer.error || !id) {
       setProblem(answer.error ?? "The match was not made. Try again.");

@@ -389,7 +389,20 @@ export async function createMatch(sent: MatchFormData, requestId?: string) {
 
   return inTurn(db, request.id, async () => {
     const before = await madeBefore(db, "matches", request.id);
-    if (before) return { data: before, error: null };
+    if (before) {
+      // Who scores it too may be known only since the first try.
+      const named: string[] = before.match_admins ?? [];
+      const since = formData.scorerIds?.filter((id) => !named.includes(id));
+      const more = await alsoScoring(db, user.id, { ...formData, scorerIds: since });
+      for (const id of more.error === null ? more.ids : []) {
+        await db.rpc("change_match_scorer", {
+          p_match_id: before.id,
+          p_user_id: id,
+          p_scores: true,
+        });
+      }
+      return { data: before, error: null };
+    }
     const others = await alsoScoring(db, user.id, formData);
     if (others.error !== null) return { data: null, error: others.error };
     const refusal = await allowanceRefusal(db, "match");

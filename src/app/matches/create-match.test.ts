@@ -398,4 +398,14 @@ describe("who scored a match with them and scores the next one too", () => {
     await setBlock(ds, "per", "u1", true);
     expect((await make()).data!.id).toBe(first.data!.id);
   });
+
+  it("scores the match also when a first try, whose answer was lost, did not name them yet", async () => {
+    const make = (more: object = {}) => createMatch({ ...base, ...more }, "1766000000000_ab12cd3");
+    const id = (await make()).data!.id as string;
+    expect((await make({ scorerIds: ["per", "noor"], scorersOf: "last" })).data!.id).toBe(id);
+    expect((await ds.getById("matches", id))!.match_admins).toEqual(["u1", "per", "noor"]);
+    // Nobody comes in this way who could not before.
+    expect((await make({ scorerIds: ["stranger"], scorersOf: "last" })).data!.id).toBe(id);
+    expect((await ds.getById("matches", id))!.match_admins).toEqual(["u1", "per", "noor"]);
+  });
 });
