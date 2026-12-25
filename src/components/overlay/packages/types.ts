@@ -264,7 +264,7 @@ export interface BroadcastPackage {
   /** Motion per element; none: the element appears and goes at once. */
   motion?: Partial<Record<OverlayElementId, ElementMotion>>;
   /** What the shared pieces are put together from (`parts.ts`). */
-  parts?: LookParts;
+  parts: LookParts;
   elements: PackageElements;
 }
 

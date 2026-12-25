@@ -1,5 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PLAIN_PARTS } from "~/test/plain-parts";
 import { STANDARD_PALETTE } from "../overlay-themes";
 import type { LiveMatchState } from "../types";
 import { OverlayElement } from "./element";
@@ -24,6 +25,7 @@ const STRIPES: BroadcastPackage = {
   vars: () => ({ "--stripe": "#ff0066" }),
   fonts: { className: "font-stripes", display: "'Stripes', sans-serif" },
   motion: { scoreBug: { enter: MOTION.slideUp(300), exit: MOTION.slideDown(200) } },
+  parts: PLAIN_PARTS,
   elements: { scoreBug: ({ state }) => <p>Stripes {state.total_runs}</p> } as PackageElements,
 };
 

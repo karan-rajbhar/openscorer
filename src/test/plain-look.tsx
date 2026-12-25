@@ -15,6 +15,7 @@ import type {
   ActiveLowerThirdStrap,
 } from "~/components/overlay/types";
 import type { Innings } from "~/lib/match-types";
+import { PLAIN_PARTS } from "./plain-parts";
 
 type Given = Partial<OverlayElementProps["scoreBug"]> & {
   innings?: Innings;
@@ -30,7 +31,7 @@ function Says({ state, innings, strap, sting, sponsorLine, text }: Given) {
   return <p>{[`${total_runs}/${total_wickets}`, ...words].join(" ")}</p>;
 }
 
-const PARTS = Object.fromEntries(
+const ELEMENTS = Object.fromEntries(
   OVERLAY_ELEMENTS.map((id) => [id, Says]),
 ) as unknown as PackageElements;
 
@@ -40,7 +41,8 @@ const SAYS: BroadcastPackage = {
     ...STANDARD_PALETTE,
     ...(colours && { bar: colours.primary, accent: colours.accent }),
   }),
-  elements: PARTS,
+  parts: PLAIN_PARTS,
+  elements: ELEMENTS,
 };
 
 /**
