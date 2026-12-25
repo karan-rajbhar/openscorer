@@ -15,6 +15,7 @@ vi.mock("~/lib/firebase/server", () => ({
 
 import type { AppUser } from "~/lib/firebase/auth-types";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
+import { failReads, failWrites } from "~/lib/firebase/scoring/__fixtures__/failing";
 import { serverClientFor } from "~/lib/firebase/server-client";
 import { refreshRoster } from "~/lib/firebase/denorm";
 import { getMatch } from "~/app/matches/queries";
@@ -26,6 +27,13 @@ import {
 
 let ds: MemoryDataSource;
 const T = "lions";
+const signIn = (id: string) => {
+  state.client = serverClientFor({
+    ds,
+    db: null,
+    getUser: async () => ({ id, email: null, phone: null, user_metadata: {} }) as AppUser,
+  });
+};
 
 beforeEach(() => {
   // Captain A, vice-captain B, player C; the organiser runs the team.
@@ -51,12 +59,7 @@ beforeEach(() => {
       { id: "tp-c", team_id: T, user_id: "c", role_in_team: "player" },
     ],
   });
-  state.client = serverClientFor({
-    ds,
-    db: null,
-    getUser: async () =>
-      ({ id: "org", email: null, phone: null, user_metadata: {} }) as AppUser,
-  });
+  signIn("org");
 });
 
 /** The team's two columns and each squad row's role, side by side. */
@@ -111,6 +114,23 @@ describe("captain and vice-captain stay in step with the squad", () => {
       squad: { c: "player" },
     });
   });
+
+  it.each([
+    ["the team could not be read", () => failReads(ds, "teams")],
+    ["the team could not be written", () => failWrites(ds, "teams")],
+    ["the squad could not be written", () => failWrites(ds, "team_players")],
+  ])(
+    "a captain who leaves runs the team no more: when %s, leaving again does it",
+    async (_, fails) => {
+      signIn("a");
+      fails();
+      expect(await removePlayerFromTeam(T, "a")).toEqual({ error: expect.any(String) });
+      const { captain, squad } = await roles();
+      expect(captain === "a" && !("a" in squad)).toBe(false);
+      expect(await removePlayerFromTeam(T, "a")).toEqual({ success: true });
+      expect(await roles()).toEqual({ captain: null, vice: "b", squad: { b: "vice_captain", c: "player" } });
+    },
+  );
 
   it("adds only someone who exists, with a role it knows, in step too", async () => {
     expect(await addPlayerToTeam(T, "ghost")).toEqual({
