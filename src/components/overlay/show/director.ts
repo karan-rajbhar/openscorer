@@ -303,6 +303,8 @@ const nextLine = ({ lines }: ShowMemory) => lines.find(({ rule }) => rule === "b
 /** When what is up goes for the line that waits: at its end, unless that would be too late. */
 function makesWayAt(up: Turn, { rule, late }: WaitingLine): number {
   if (rule === "batter_out") return -Infinity;
+  // A break's line comes round again and again; the openers come once, and are two.
+  if (up.rule === "break_cards") return up.from + SEEN_MS;
   return up.until <= late - EARLY_MS ? up.until : Math.max(up.from + SEEN_MS, late - EARLY_MS);
 }
 
