@@ -15,6 +15,7 @@ export function Narrow({
   least = size * 0.86,
   wide = 92,
   narrow = 78,
+  hug,
   className,
   style,
   children: draw = (text) => text,
@@ -26,12 +27,15 @@ export function Narrow({
   /** How wide they are, %: this family has them from 75 to 125. */
   wide?: number;
   narrow?: number;
+  /** It is as wide as its letters, and so wide at the most (else as its place is). */
+  hug?: number;
   className?: string;
   style?: CSSProperties;
   /** Draws a form where it is more than its letters: its numbers larger. */
   children?: (text: string) => ReactNode;
 }) {
   const texts = typeof forms === "string" ? [forms] : forms;
+  const key = texts.join("\n");
   const box = useRef<HTMLSpanElement>(null);
   const probe = useRef<HTMLSpanElement>(null);
   const [fit, setFit] = useState({ form: 0, size, stretch: wide });
@@ -51,7 +55,7 @@ export function Narrow({
       return { form: all.length - 1, size: least, stretch: narrow };
     };
     const measure = () => {
-      const room = box.current?.clientWidth;
+      const room = hug ?? box.current?.clientWidth;
       if (!room || !probe.current) return;
       const next = pick(probe.current, room);
       setFit((now) => (now.form === next.form && now.size === next.size && now.stretch === next.stretch ? now : next));
@@ -64,10 +68,10 @@ export function Narrow({
       watcher?.disconnect();
       document.fonts?.removeEventListener?.("loadingdone", measure);
     };
-  }, [texts.join("\n"), size, least, wide, narrow]);
+  }, [key, size, least, wide, narrow, hug]);
 
   return (
-    <span ref={box} className={cn("relative block min-w-0 overflow-hidden", className)} style={style}>
+    <span ref={box} className={cn("relative block min-w-0 overflow-hidden", className)} style={{ ...style, maxWidth: hug }}>
       <span className="block overflow-hidden text-ellipsis whitespace-nowrap" style={{ fontSize: fit.size, fontStretch: `${fit.stretch}%` }}>
         {draw(texts[fit.form] ?? texts[0] ?? "")}
       </span>
