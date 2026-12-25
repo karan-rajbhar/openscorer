@@ -1,6 +1,6 @@
 /* The parts that cards and lower thirds are put together from. Colours are --ws-* of theme.ts, sizes are px of the 1920x1080 picture. */
 .under { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
-.box { position: relative; display: block; flex: none; }
+.box { position: relative; isolation: isolate; display: block; flex: none; }
 .pane { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; }
 
 /* ---- letters ---- */
