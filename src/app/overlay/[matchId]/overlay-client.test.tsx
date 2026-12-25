@@ -358,11 +358,11 @@ describe("OverlayClient", () => {
     act(() => watchOf("overlay_state").next({ ...line, version: 2, cue }));
     wait(0);
     expect(element("sting")).toBeInTheDocument();
-    // The line under it goes too.
     fireEvent.keyDown(window, { key: "Escape" });
     wait(0);
-    expect(element("message")).toBeNull();
     expect(element("sting")).toBeNull();
+    // Nor does the line come up that was waiting under it.
+    expect(element("message")).toBeNull();
     expect(element("scoreBug")).toBeInTheDocument();
 
     const guides = () => screen.queryByRole("img", { name: /Safe-zone/ });

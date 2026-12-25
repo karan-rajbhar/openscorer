@@ -9,11 +9,13 @@
  * - the score bar, and the sponsor in the corner;
  * - the lower third, clear of the bar.
  *
- * A running text has the picture's lower edge, and what stands there is
- * lifted over it.
+ * An event card (six, wicket ...) has the picture to itself but for the bar:
+ * what else is there makes way until it is over. A four is only a band over
+ * the bar, and the sponsor's corner stays.
  *
- * Over them go the event cards (four, six, wicket ...). What is on air at
- * any moment is decided before it gets here (`use-overlay-state.ts`).
+ * A running text has the picture's lower edge, and what stands there is
+ * lifted over it. What is on air at any moment is decided before it gets here
+ * (`use-overlay-state.ts`).
  * Nothing here is a control: what is drawn goes on air.
  *
  * Rendered by the page OBS shows and, scaled down, by the control room's
@@ -35,7 +37,7 @@ import { OnAir, OverlayElement } from "./packages/element";
 import { OverlayPackageScope } from "./packages/registry";
 import { overlayPhaseOf } from "./packages/shared/facts";
 import { TICKER } from "./packages/shared/layout";
-import type { ElementBaseProps } from "./packages/types";
+import type { ElementBaseProps, StingKind } from "./packages/types";
 import { stingKindOf } from "./stings";
 import type { LiveMatchState } from "./types";
 import { useHeldState } from "./use-held-state";
@@ -54,6 +56,9 @@ export interface OverlayStageProps {
   /** A preview (control room, setup): honours prefers-reduced-motion. */
   preview?: boolean;
 }
+
+/** The event cards that leave the upper half of the picture free, in every look. */
+const BANDS: ReadonlySet<StingKind> = new Set(["four", "free_hit"]);
 
 /** What stands at the foot of the picture, lifted. A transformed box is where its fixed parts are placed. */
 function Lifted({ by, children }: { by: number; children: ReactNode }) {
@@ -105,13 +110,15 @@ export function OverlayStage({
   };
   // "Black" and "clean" show nothing but themselves, a holding card nothing beside it.
   const held = hold !== null;
-  const picked = held
+  const sting = held ? null : layers.sting;
+  const kind = sting && stingKindOf(sting);
+  const picked = held || sting
     ? null
     : (cardGraphic(layers.card, base, innings) ??
       viewGraphic(layers.view, base, innings, scene.sponsors));
   const full = picked?.size === "full" ? picked : null;
   const third =
-    full || held
+    full || held || sting
       ? null
       : (strapGraphic(layers.strap, base) ??
         (picked?.size === "third" ? picked : null));
@@ -154,7 +161,7 @@ export function OverlayStage({
 
         <OverlayElement
           id="sponsors"
-          present={!!sponsor && !full && !held}
+          present={!!sponsor && !full && !held && (!kind || BANDS.has(kind))}
           motionKey={sponsor?.id}
           props={sponsor ? { ...base, sponsor } : undefined}
         />
@@ -170,17 +177,9 @@ export function OverlayStage({
 
         <OverlayElement
           id="sting"
-          present={!!layers.sting && !held}
-          motionKey={layers.sting?.id}
-          props={
-            layers.sting
-              ? {
-                  ...base,
-                  sting: layers.sting,
-                  kind: stingKindOf(layers.sting),
-                }
-              : undefined
-          }
+          present={!!sting}
+          motionKey={sting?.id}
+          props={sting && kind ? { ...base, sting, kind } : undefined}
         />
 
         <HoldScreen mode={hold} layout={scene.layout} />
