@@ -1395,6 +1395,26 @@ describe("what the review found", () => {
     expect((await results()).sales.map((s) => s.player_id)).toEqual(["p2"]);
   });
 
+  it("keeps a bought player in the category of the sale when two profiles become one", async () => {
+    await ready({
+      categories: [
+        { id: "m", name: "Marquee", base_price: 900, max_per_team: 2 },
+      ],
+    });
+    await updatePoolPlayer(ds, ORG, T, "p2", { category_id: "m" });
+    await send({ type: "start" });
+    await send({ type: "next", player_id: "p2" });
+    await send({ type: "bid", team_id: "ta", amount: 900 });
+    await send({ type: "sell" });
+    // Entered twice: the card that comes first in the pool is in no category.
+    await remapAuctionUser(ds, "p2", "p1");
+    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+    expect(pool.players.map((p) => [p.id, p.category_id])).toEqual([
+      ["p1", "m"],
+      ...["p3", "p4", "p5", "p6"].map((id) => [id, null]),
+    ]);
+  });
+
   it("recounts the teams when two profiles become one player", async () => {
     await ready();
     await send({ type: "start" });
@@ -2193,6 +2213,29 @@ describe("a new player who was somebody already", () => {
       category_id: "m",
       base_price: 1_000,
     });
+  });
+
+  it("stays in the category the sale was made in, whoever of the two was sold", async () => {
+    const categories = [
+      { id: "m", name: "Marquee", base_price: 900, max_per_team: 2 },
+    ];
+    for (const sold of ["made", "p2"]) {
+      ds = seed();
+      await ready({ categories });
+      const made = await newOne();
+      const [up, other] = sold === "p2" ? ["p2", made] : [made, "p2"];
+      await updatePoolPlayer(ds, ORG, T, other, { category_id: "m" });
+      await send({ type: "start" });
+      await send({ type: "next", player_id: up });
+      await send({ type: "bid", team_id: "ta", amount: 200 });
+      await send({ type: "sell" });
+      await mergePoolPlayer(ds, ORG, T, made, "p2");
+      const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+      expect([
+        pool.players.find((p) => p.id === "p2")!.category_id,
+        (await results()).sales[0]!.category_id,
+      ]).toEqual([null, null]);
+    }
   });
 
   it("cannot bring in another team's player without an account", async () => {

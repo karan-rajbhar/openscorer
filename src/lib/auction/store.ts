@@ -1167,9 +1167,15 @@ export async function mergePoolPlayer(
     // the category and price set for the new name where theirs are unset.
     const made = current.players.find((p) => p.id === from);
     const own = current.players.find((p) => p.id === to);
+    // Whoever of the two is in a team stays in the category of that sale.
+    const sold = [made, own].find((p) =>
+      results.sales.some((sale) => sale.player_id === p?.id),
+    );
     const kept: PoolPlayer = {
       ...card,
-      category_id: own?.category_id ?? made?.category_id ?? null,
+      category_id: sold
+        ? sold.category_id
+        : (own?.category_id ?? made?.category_id ?? null),
       base_price: own?.base_price ?? made?.base_price ?? null,
     };
     putPool(
