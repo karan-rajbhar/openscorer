@@ -9,17 +9,20 @@ import { formatHowOut } from "~/lib/cricket";
 import { playingXi, tossWinnerName, overTokens } from "~/lib/overlay/card-data";
 import type { Innings, Match } from "~/lib/match-types";
 import {
+  ballsText,
   economyText,
   oversText,
   strapText,
   strikeRateText,
   type StrapText,
 } from "~/lib/overlay/strap-text";
+import { ownWords } from "~/lib/share-match";
 import { surnameOf } from "~/lib/surname";
 import { winPredictorFromLive, type WinEstimate } from "~/lib/win-predictor";
 import type { LiveMatchState } from "../../types";
 
 export {
+  ballsText,
   economyText,
   oversText,
   overTokens,
@@ -33,6 +36,12 @@ export {
 /** Legal deliveries per over (live_state does not carry it; the match does). */
 export const ballsPerOverOf = (match: Match | null | undefined) =>
   match?.balls_per_over && match.balls_per_over > 0 ? match.balls_per_over : 6;
+
+/** "18.4 overs", "20 overs", "1 over". */
+export function oversWords(balls: number | null | undefined, ballsPerOver = 6): string {
+  const overs = oversText(balls, ballsPerOver).replace(/\.0$/, "");
+  return `${overs} ${overs === "1" ? "over" : "overs"}`;
+}
 
 /** A team's short code: its own, else the first three letters. */
 export function teamCode(
@@ -50,6 +59,14 @@ export function battingSide(state: LiveMatchState): 1 | 2 | null {
   if (bat === state.team1_name) return 1;
   if (bat === state.team2_name) return 2;
   return null;
+}
+
+/** "Metro T20 League · Semi-final 1": the tournament, and what the match's title says beside it and the two names. */
+export function eventOf(state: LiveMatchState): string | null {
+  const event = state.tournament_name ?? "";
+  const own = ownWords({ title: state.title ?? "", team1: { name: state.team1_name ?? "" }, team2: { name: state.team2_name ?? "" } });
+  const rest = own.replace(event, "").replace(/^[\s·:,-]+/, "");
+  return [event, rest].filter(Boolean).join(" · ") || null;
 }
 
 /** "Tournament · label" for a card's eyebrow. */
@@ -100,13 +117,13 @@ export function inningsLabel(
   return n === 2 ? "2nd innings" : "1st innings";
 }
 
-/** The same on a card, which says which super over it was: "Super over 2". */
+/** The same on a card, which tells a second super over from the first: "Super over 2". */
 export function cardInningsLabel(
   n: number,
   state?: Pick<LiveMatchState, "innings_per_side"> | null,
 ): string {
-  if (state?.innings_per_side === 2) return n <= 2 ? "1st innings" : "2nd innings";
-  return n === 1 ? "1st innings" : n === 2 ? "2nd innings" : `Super over ${Math.ceil((n - 2) / 2)}`;
+  const which = Math.ceil((n - 2) / 2);
+  return state?.innings_per_side !== 2 && which > 1 ? `Super over ${which}` : inningsLabel(n, state);
 }
 
 export interface Side {
@@ -218,9 +235,9 @@ export function inningsBreakOf(
     innings.find((i) => i.innings_number === n) ??
     innings.find((i) => i.innings_number === 1);
   if (!done) return null;
-  const target =
-    state.target_runs ??
-    (done.innings_number === 1 ? (done.total_runs ?? 0) + 1 : null);
+  // A Test has none before its last innings.
+  const chase = done.innings_number === 1 && state.innings_per_side !== 2;
+  const target = state.target_runs ?? (chase ? (done.total_runs ?? 0) + 1 : null);
   return { innings: done, target };
 }
 
@@ -243,18 +260,20 @@ export function summaryInningsOf(
   return { shown: brk ? [brk.innings] : [], target: brk?.target ?? null };
 }
 
-/** "b 1, lb 2, w 5, nb 0": what the extras are made of, with penalty and bonus runs where there are any. */
-export function extrasParts(innings: Innings): string {
-  const parts = [
-    `b ${innings.extras_byes ?? 0}`,
-    `lb ${innings.extras_leg_byes ?? 0}`,
-    `w ${innings.extras_wides ?? 0}`,
-    `nb ${innings.extras_no_balls ?? 0}`,
-  ];
-  if (innings.extras_penalties) parts.push(`pen ${innings.extras_penalties}`);
-  if (innings.extras_bonuses) parts.push(`bonus ${innings.extras_bonuses}`);
-  return parts.join(", ");
-}
+/** "lb 2, w 5": what the extras are made of; "" without any. */
+export const extrasParts = (innings: Innings): string =>
+  (
+    [
+      ["b", innings.extras_byes],
+      ["lb", innings.extras_leg_byes],
+      ["w", innings.extras_wides],
+      ["nb", innings.extras_no_balls],
+      ["pen", innings.extras_penalties],
+      ["bonus", innings.extras_bonuses],
+    ] as const
+  )
+    .flatMap(([what, runs]) => (runs ? [`${what} ${runs}`] : []))
+    .join(", ");
 
 export type PlayerSlot = "striker" | "non_striker" | "bowler" | "last_out";
 

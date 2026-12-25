@@ -42,9 +42,32 @@ export interface PersonMark {
 export interface FactItem {
   label: string;
   value: string | number;
+  /** Small, after the value: what the extras are made of, "4 overs" after "2-26". */
+  note?: string | null;
   /** The one that matters most here. */
   strong?: boolean;
 }
+
+/** Who stands out on a card. */
+export interface StarMark {
+  person: PersonMark;
+  /** "Player of the match". Without it the card says why: the most runs on a batting card. */
+  label?: string | null;
+  /** "34*", "2-26". */
+  value: string;
+  /** "28 balls", "4 overs". */
+  note?: string | null;
+}
+
+/** A card's foot: a few facts, and at its end what it comes to. */
+export interface CardFoot {
+  facts?: readonly FactItem[];
+  /** The one strong statement: "Need 19 from 8 balls". Without it a look may put the card's `figure` there. */
+  end?: Forms | null;
+}
+
+/** What a card leaves to its body at the least, px: a table's columns and a chart are made for it. */
+export const CARD_BODY = { wide: 1560, mid: 1240, slim: 880, height: 620 } as const;
 
 /** A card over the picture: the ground behind it, the panel, its head and its foot. */
 export interface CardProps {
@@ -62,8 +85,9 @@ export interface CardProps {
   figure?: { value: string; note?: string | null; label?: string | null } | null;
   /** `wide`: the whole card, for tables with many columns and two halves; `mid`: one table, one chart; `slim`: a list, one statement. */
   size?: "wide" | "mid" | "slim";
-  /** In the card's foot, under a rule of its own. */
-  foot?: ReactNode;
+  /** Who stands out here, the first one most: on a batting card the two at the crease. A look may show one or both large beside it, or none. */
+  stars?: readonly StarMark[];
+  foot?: CardFoot | null;
   /** The sponsor whose turn it is: a card covers their corner. */
   sponsor?: SponsorItem | null;
   children: ReactNode;
@@ -73,7 +97,7 @@ export interface TableColumn {
   id: string;
   /** Empty: a column that needs no name (how a batter was out). */
   label: string;
-  /** What a screen reader says where the label is empty or short ("Strike rate" for "SR"). */
+  /** What a screen reader says where the label is empty or short ("Strike rate" for "SR"). A look that has the room may write it out. */
   says?: string;
   align?: "left" | "right" | "center";
   /** `name`: who; `text`: words; `figure`: the number the table is about; `quiet`: a number beside it. Every name and text is fitted to its column. */
@@ -83,11 +107,15 @@ export interface TableColumn {
   share?: number;
 }
 
+/** That as `grid-template-columns`. */
+export const gridColumns = (columns: readonly TableColumn[]): string =>
+  columns.map((c) => (c.width ? `${c.width}px` : `minmax(0, ${c.share ?? 1}fr)`)).join(" ");
+
 export interface TableRow {
   id: string;
   cells: Partial<Record<string, Forms | number | null>>;
-  /** `now`: at the crease, bowling, one of today's sides; `quiet`: yet to bat; `best`: the first. */
-  tone?: "now" | "quiet" | "best";
+  /** `now`: not out, bowling, one of today's sides; `best`: the first, the most. */
+  tone?: "now" | "best";
   side?: SideNo | null;
   /** On strike: the look's mark of it beside the name. */
   mark?: boolean;
@@ -134,13 +162,13 @@ export interface HeroProps {
   /** The one number it is about: "78" with "41 balls". */
   figure?: { value: string; note?: string | null } | null;
   facts: readonly FactItem[];
-  foot?: ReactNode;
+  foot?: CardFoot | null;
   sponsor?: SponsorItem | null;
 }
 
 export interface VersusHalf {
   team: TeamMark;
-  /** "156/6", "Won the toss". */
+  /** "156-6", "Bats first". */
   value?: string | null;
   note?: string | null;
   /** The winner; who chose. */
@@ -152,11 +180,11 @@ export interface LookParts {
   Table: ComponentType<TableProps>;
   Third: ComponentType<ThirdProps>;
   Hero: ComponentType<HeroProps>;
-  /** `row`: in a lower third or a card's foot; `grid`: a card is about them. */
-  Facts: ComponentType<{ items: readonly FactItem[]; layout?: "row" | "grid"; side?: SideNo | null }>;
+  /** `row`: in a lower third; `grid`: a card is about them. `label`: what all of them are of ("This innings"): a lower third may have two such rows. */
+  Facts: ComponentType<{ label?: string | null; items: readonly FactItem[]; layout?: "row" | "grid"; side?: SideNo | null }>;
   /** Two sides facing each other, large, in a card. */
   Versus: ComponentType<{ left: VersusHalf; right: VersusHalf; middle?: string }>;
-  /** One line cut in two: the chances of both sides, what each batter made of a stand. `part` is the left one's, 0 to 100. */
+  /** One line cut in two: the chances of both sides, what each batter made of a stand. `part` is the left one's, 0 to 100. Both may be of one side: then the look sets the right one off from the left. */
   Share: ComponentType<{
     part: number;
     left: { label: string; value: string; side: SideNo | null };
@@ -172,12 +200,14 @@ export interface LookParts {
     /** Photos are shown where at least one of them has one. */
     photos?: boolean;
   }>;
+  /** One line of names: who is yet to bat. The look puts its own mark between two; `namesInLine` (`shared/fit.tsx`) says which have room ("Shah and 3 more"). */
+  Names: ComponentType<{ label: string; names: readonly string[] }>;
   /** The balls of an over as chips; `toCome`: empty ones after them. */
   Balls: ComponentType<{ tokens: readonly string[]; toCome?: number; size?: "third" | "card" }>;
-  /** A strong line in a card: "Harbour Hawks need 157 from 20 overs". */
-  Banner: ComponentType<{ side?: SideNo | null; text: Forms }>;
-  /** A quiet line: extras, umpires, "Estimate". */
-  Note: ComponentType<{ text: Forms }>;
+  /** A strong line in a card: "Harbour Hawks need 157 from 20 overs"; over a list the side it is about, with their crest and the score at its end. */
+  Banner: ComponentType<{ side?: SideNo | null; text: Forms; crest?: TeamMark | null; figure?: { value: string; note?: string | null } | null }>;
+  /** A quiet sentence under or beside the rest. A producer's may take two lines. */
+  Note: ComponentType<{ text: string }>;
   /** In the box it is given. Without a photo: the look's figure in the side's colours. */
   Portrait: ComponentType<{ person: PersonMark; width: number; height: number }>;
   /** As high as `size`. Without a logo: the look's own crest with the side's letters. */
@@ -185,7 +215,7 @@ export interface LookParts {
   /** A sponsor's logo on a light plate, or their name, as large as the box allows. */
   Sponsor: ComponentType<{ sponsor: SponsorItem; width: number; height: number }>;
   /** A producer's words on one line over the whole width: in the place of the bar, or where a lower third stands. */
-  Line: ComponentType<{ label: string; badge?: string | null; text: string; place: "bar" | "third"; layout: LayoutMode }>;
+  Line: ComponentType<{ label: string; badge?: string | null; text: Forms; place: "bar" | "third"; layout: LayoutMode }>;
   chart: ChartInk;
 }
 
@@ -205,6 +235,9 @@ export interface ChartInk {
   four: string;
   six: string;
   run: string;
+  /** Letters, px: the words along an axis; a side's name at the end of its line. */
+  small: number;
+  large: number;
 }
 
 export const LookPartsContext = createContext<LookParts | null>(null);

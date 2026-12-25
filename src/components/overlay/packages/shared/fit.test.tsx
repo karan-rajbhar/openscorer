@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Fit, fitOf, nameForms, teamForms } from "./fit";
+import { Fit, fitOf, nameForms, namesInLine, teamForms } from "./fit";
 
 describe("which form fits, and how large", () => {
   it("keeps the first one at its largest while it fits", () => {
@@ -36,6 +36,21 @@ describe("the forms of a name", () => {
   });
 });
 
+describe("names in one line", () => {
+  it("are the surnames, then fewer of them, where they have no room: how many more there are is said", () => {
+    expect(namesInLine(["Omar Siddiqui", "Venkatanarasimha Raghavan", "Dev Nair"])).toEqual([
+      ["Omar Siddiqui", "Venkatanarasimha Raghavan", "Dev Nair"],
+      ["Siddiqui", "Raghavan", "Nair"],
+      ["Siddiqui", "Raghavan and 1 more"],
+      ["Siddiqui and 2 more"],
+    ]);
+  });
+  it("are left alone where there is nothing to shorten", () => {
+    expect(namesInLine(["Raj"])).toEqual([["Raj"]]);
+    expect(namesInLine([])).toEqual([[]]);
+  });
+});
+
 describe("Fit", () => {
   // Every letter is half as wide as it is high.
   const room = 200;
@@ -61,6 +76,14 @@ describe("Fit", () => {
   it("lets a shorter name stand in for one that has no room", () => {
     const { container } = render(<Fit forms={nameForms("Guillermina Santamaria")} max={40} min={24} />);
     expect(shown(container).textContent).toBe("G. Santamaria");
+  });
+  it("draws the one that fits its own way", () => {
+    const { container } = render(
+      <Fit forms={["Siddiqui / Raghavan / Nair", "Siddiqui / Nair"]} max={40} min={24}>
+        {(form) => <b>form {form}</b>}
+      </Fit>,
+    );
+    expect(shown(container).innerHTML).toBe("<b>form 1</b>");
   });
   it("measures again when the text changes", () => {
     const { container, rerender } = render(<Fit forms="Tom Ashby-Moor" max={40} min={24} />);
