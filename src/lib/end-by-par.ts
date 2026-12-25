@@ -4,7 +4,7 @@
  * and the server that ends the match: none of them can say another winner.
  */
 
-import { oversFromBalls } from "./cricket";
+import { oversFromBalls, overWord } from "./cricket";
 import { calculateDlsParScore } from "./dls";
 import type { DlsRevision } from "./firebase/types";
 import type { Match } from "./match-types";
@@ -151,7 +151,7 @@ export function parWords(match: Match): ParWords | null {
       balls < least * bpo &&
         `Only ${oversFromBalls(balls, bpo)} overs of the chase were bowled. Many cups ask for ${least} before there is a result. If yours does, abandon the match instead.`,
       endedEarly &&
-        `${batted} batted only ${oversFromBalls(first.total_balls, bpo)} of ${overs} overs. If rain stopped them, this sum is wrong: work it out by hand.`,
+        `${batted} batted only ${oversFromBalls(first.total_balls, bpo)} of ${overs} ${overWord(overs)}. If rain stopped them, this sum is wrong: work it out by hand.`,
     ].filter((note) => note !== false),
     yes: runs === par ? "End as a tie" : "End the match",
   };

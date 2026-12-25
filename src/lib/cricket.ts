@@ -412,10 +412,12 @@ export function namedFormat(match: MatchFormatFields): string | null {
 export function matchFormatName(match: MatchFormatFields): string {
   const { overs_per_innings: overs } = match;
   if (isTwoInningsMatch(match)) return namedFormat(match) ?? "Two innings";
-  return namedFormat(match) ?? (overs ? `${overs} ${wordFor(overs)}` : "Match");
+  return namedFormat(match) ?? (overs ? `${overs} ${overWord(overs)}` : "Match");
 }
 
-const wordFor = (overs: number) => (overs === 1 ? "over" : "overs");
+/** After a match's number of overs: "1 over", "8 overs". */
+export const overWord = (overs: number | null | undefined) =>
+  overs === 1 ? "over" : "overs";
 
 /**
  * The format with its length: "T20 · 20 overs", or just "8 overs"; a
@@ -424,7 +426,7 @@ const wordFor = (overs: number) => (overs === 1 ? "over" : "overs");
  */
 export function matchFormatLabel(
   match: MatchFormatFields,
-  oversWord = wordFor(match.overs_per_innings ?? 0),
+  oversWord = overWord(match.overs_per_innings),
 ): string {
   const { overs_per_innings: overs } = match;
   const named = namedFormat(match);

@@ -743,7 +743,7 @@ export function MatchIntroCard(p: P<"matchIntro">) {
       "Format",
       isMultiInnings(state.match_format) || !state.overs_per_innings
         ? state.match_format
-        : `${state.match_format}, ${state.overs_per_innings} overs a side`,
+        : `${state.match_format}, ${plural(state.overs_per_innings, "over")} a side`,
     ]);
   }
   const umps = officialsLine(state);

@@ -15,7 +15,7 @@ import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { CloudRain, Check } from "lucide-react";
 import { targetAfterStop } from "~/lib/dls";
-import { dlsRevisionFor, oversFromBalls } from "~/lib/cricket";
+import { dlsRevisionFor, oversFromBalls, overWord } from "~/lib/cricket";
 import { ASK_END, NOT_ENDED, parWords, type ParWords } from "~/lib/end-by-par";
 import type { Match } from "~/lib/match-types";
 import { getPendingCount } from "~/lib/offline-queue";
@@ -99,7 +99,7 @@ export function DlsCalculatorModal({
         toast.error(res.error);
       } else {
         toast.success(
-          `Target revised to ${calculation.targetRuns} runs in ${t2Overs} overs`,
+          `Target revised to ${calculation.targetRuns} runs in ${t2Overs} ${overWord(t2Overs)}`,
         );
         setOpen(false);
       }
@@ -272,7 +272,7 @@ export function DlsCalculatorModal({
                 Second innings overs
               </Label>
               <span className="text-xs font-medium tabular-nums text-link">
-                {t2Overs} overs
+                {t2Overs} {overWord(t2Overs)}
               </span>
             </div>
             <input
@@ -293,7 +293,7 @@ export function DlsCalculatorModal({
                 {calculation.targetRuns}
               </span>
               <span className="text-sm text-muted-foreground">
-                runs in {t2Overs} overs
+                runs in {t2Overs} {overWord(t2Overs)}
               </span>
             </div>
             <p className="mt-3 border-t border-border/40 pt-2 text-xs tabular-nums text-muted-foreground">
@@ -360,7 +360,7 @@ export function DlsCalculatorModal({
               <Check className="h-4 w-4" />
               {isApplying
                 ? "Revising the target…"
-                : `Set target: ${calculation.targetRuns} runs in ${t2Overs} overs`}
+                : `Set target: ${calculation.targetRuns} runs in ${t2Overs} ${overWord(t2Overs)}`}
             </Button>
           )}
         </div>

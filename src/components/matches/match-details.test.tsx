@@ -25,6 +25,20 @@ describe("MatchDetails", () => {
     ).toBeInTheDocument();
   });
 
+  it("speaks of one over as one", () => {
+    render(
+      <MatchDetails
+        match={makeMatch({
+          match_format: "Custom",
+          overs_per_innings: 1,
+          dls_revision: { innings_number: 2, target_runs: 9, overs: 1 },
+        })}
+      />,
+    );
+    expect(screen.getByText("1 over per innings")).toBeInTheDocument();
+    expect(screen.getByText("9 runs in 1 over")).toBeInTheDocument();
+  });
+
   it("says who created the match, first, with a link to their profile", () => {
     render(
       <MatchDetails
