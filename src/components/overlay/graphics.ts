@@ -10,9 +10,11 @@ import { playingXi, presentationCardAvailable } from "~/lib/overlay/desk";
 import type { Innings, Match } from "~/lib/match-types";
 import { winPredictorFromLive } from "~/lib/win-predictor";
 import {
+  ballsPerOverOf,
   chartAvailable,
   inningsTeamName,
   playerInSlot,
+  strapText,
   wagonWheelAvailable,
   winPredictorAvailable,
   type PlayerSlot,
@@ -224,10 +226,10 @@ export function viewGraphic(
   if (!known) return null;
   const { state, match, snapshots } = base;
   if (!viewAvailable(known.id, { state, match, snapshots, sponsors })) return null;
-  const key = `view-${known.id}`;
   const slot = SLOT[known.id];
+  // One view has two elements: a projected score before the chase, chances in it.
   const put = <E extends OverlayElementId>(element: E, props: OverlayElementProps[E]) =>
-    graphic(key, element, known.size, props);
+    graphic(`view-${known.id}-${element}`, element, known.size, props);
   const of = (n: number) => inningsWithSides(base, innings, n);
   switch (known.id) {
     case "2":
@@ -355,12 +357,13 @@ const BREAKS: Partial<Record<LowerThirdStrapType, BreakKind>> = {
   powerplay: "powerplay",
 };
 
-/** What a lower third puts on air. */
+/** What a lower third puts on air; null: nothing to say (a wicket ends the partnership it was about). */
 export function strapGraphic(
   strap: ActiveLowerThirdStrap | null,
   base: ElementBaseProps,
 ): Graphic | null {
   if (!strap || strap.type === "none") return null;
+  if (!strapText(strap, base.state, ballsPerOverOf(base.match))) return null;
   // The same element with another strap is an update, not another graphic.
   const put = <E extends OverlayElementId>(element: E, props: OverlayElementProps[E]) =>
     graphic(`strap-${element}`, element, "third", props);

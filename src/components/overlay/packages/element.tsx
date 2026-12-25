@@ -81,15 +81,18 @@ export function OverlayElement<E extends OverlayElementId>({
   if (present && props && !mounted) setMounted(true);
   if (present && props && props !== shown) setShown(props);
 
-  // Enter on mount (the layout effect: before the first paint).
+  // Enter on mount (the layout effect: before the first paint). What changed
+  // while it was off air is no update.
+  const lastKey = useRef(motionKey);
   useLayoutEffect(() => {
-    if (mounted) playMotion(ref.current, spec.enter, respectReducedMotion);
+    if (!mounted) return;
+    lastKey.current = motionKey;
+    playMotion(ref.current, spec.enter, respectReducedMotion);
     // Only when it mounts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mounted]);
 
   // Update while on air.
-  const lastKey = useRef(motionKey);
   useEffect(() => {
     if (!mounted || !present || lastKey.current === motionKey) return;
     lastKey.current = motionKey;
