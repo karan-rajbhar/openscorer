@@ -278,7 +278,7 @@ export function TimesDialog({
   };
   const openDialog = (next: boolean) => {
     if (pending) return;
-    show(first);
+    if (next) show(first);
     setOpen(next);
   };
   const save = (moves: MatchMove[]) => {
@@ -327,6 +327,7 @@ export function TimesDialog({
             options={PARTS}
             value={part}
             onChange={show}
+            className="flex w-full [&>button]:flex-1"
           />
         )}
         {part === "later" ? (
