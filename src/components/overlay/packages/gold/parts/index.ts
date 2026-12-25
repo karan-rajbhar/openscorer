@@ -5,9 +5,11 @@ import { g, inkOf } from "../colours";
 import { Crest } from "../crest";
 import { Card } from "./card";
 import { Facts } from "./facts";
+import { Balls, Share } from "./over";
 import { Portrait } from "./portrait";
 import { Sponsor } from "./sponsor";
 import { Names, Table } from "./table";
+import { Line, Note, Third } from "./third";
 
 const chart: ChartInk = {
   side1: inkOf(1)("line"),
@@ -25,4 +27,4 @@ const chart: ChartInk = {
   large: 36,
 };
 
-export const GOLD_PARTS = { Card, Table, Facts, Names, Portrait, Crest, Sponsor, chart };
+export const GOLD_PARTS = { Card, Table, Third, Facts, Share, Names, Balls, Note, Portrait, Crest, Sponsor, Line, chart };
