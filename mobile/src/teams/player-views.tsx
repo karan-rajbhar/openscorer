@@ -1,4 +1,5 @@
-import { Mail, Send, UserMinus, Users } from "lucide-react-native";
+import { useQueryClient } from "@tanstack/react-query";
+import { Mail, Pencil, Send, UserMinus, Users } from "lucide-react-native";
 import { useState } from "react";
 import { ActivityIndicator, Share } from "react-native";
 import { SITE_URL } from "@/bridge/env";
@@ -13,7 +14,9 @@ import { T } from "@/ui/text";
 import { useColors } from "@/ui/theme";
 import { removePlayerFromTeam, setPlayerClaimEmail, updatePlayerRole } from "~/app/teams/actions";
 import { useAuth } from "~/lib/auth";
+import { correctName } from "~/lib/correct-name";
 import { formatPlayerRole } from "~/lib/cricket";
+import { NameForm } from "./name-form";
 import { claimText, SQUAD_ROLES } from "./team";
 import type { ViewProps } from "./team-sheet";
 
@@ -37,11 +40,25 @@ export function PlayerMenu({ d: { team }, viewer, player, onView, onClose }: OfP
       <List>
         {claim ? <Row testID="send-link" icon={Send} title={note ? "Send it" : "Send their link"} note={note ?? `Whoever opens it and signs in is ${name}`} noteLines={5} disabled={sending} end={sending ? <ActivityIndicator color={colors.brand} /> : undefined} onPress={() => void send(team.id).then((sent) => sent && onClose())} /> : null}
         {claim ? <Row testID="claim" icon={Mail} title={claim.state === "invited" ? "Change or take back the invitation" : "Invite them by email"} note={claim.state === "invited" ? claim.maskedEmail : "If you know the Google email they sign in with"} onPress={() => onView({ at: "claim", player })} /> : null}
+        {claim ? <Row testID="correct-name" icon={Pencil} title="Correct the name" note="If it was misspelt" onPress={() => onView({ at: "name", player })} /> : null}
         {claim?.state === "placeholder" ? <Row testID="merge" icon={Users} title="Same person as someone else" note="Puts their two profiles together" onPress={() => onView({ at: "merge", from: { id: player.user_id, name } })} /> : null}
         <Row testID="remove-player" icon={UserMinus} danger title="Remove from the squad" onPress={() => onView({ at: "drop-player", player })} />
       </List>
     </>
   );
+}
+
+export function CorrectName({ d: { team }, player, onClose }: OfPlayer) {
+  const queries = useQueryClient();
+  const { act, busy } = useAct();
+  const name = nameOf(player);
+  const save = (to: string) => act(async () => {
+    const answer = await correctName(team.id, player.user_id, to);
+    // They may play in the match that lies open under this page.
+    for (const list of ["matchDetail", "matchBallLog"]) void queries.invalidateQueries({ queryKey: [list] });
+    return answer;
+  }, `${name} is now ${to}`).then((done) => done && onClose());
+  return <NameForm name={name} busy={busy} onSave={(to) => void save(to)} onKeep={onClose} />;
 }
 
 export function DropPlayer({ d: { team }, player, onClose }: OfPlayer) {

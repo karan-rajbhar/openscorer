@@ -8,7 +8,7 @@ import { createServerClient } from "~/lib/firebase/server";
 import { validateUsername } from "~/lib/username";
 import { cleanPlayerDetails } from "~/lib/player-profile";
 import { parsePlayerRef, playerLookup } from "~/lib/player-ref";
-import { cleanName } from "~/lib/person-name";
+import { cleanName, personNameError } from "~/lib/person-name";
 
 export interface UsernameCheckResult {
   available: boolean;
@@ -154,8 +154,6 @@ export interface UpdateProfileResult {
   error?: string;
 }
 
-const FULL_NAME_MAX = 60;
-
 /**
  * Updates the authenticated user's display name and self-described details
  * (location, role, batting hand, bowling style). Search keys and the name
@@ -171,15 +169,8 @@ export async function updateProfile(input: {
   const fullName = cleanName(
     typeof input.full_name === "string" ? input.full_name : "",
   );
-  if (fullName.length < 2) {
-    return { success: false, error: "Enter at least 2 characters" };
-  }
-  if (fullName.length > FULL_NAME_MAX) {
-    return {
-      success: false,
-      error: `Use at most ${FULL_NAME_MAX} characters`,
-    };
-  }
+  const nameError = personNameError(fullName);
+  if (nameError) return { success: false, error: nameError };
   const details = cleanPlayerDetails(input);
   if (!details.ok) return { success: false, error: details.error };
 

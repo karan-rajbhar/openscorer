@@ -29,6 +29,7 @@ import { parseTeamColor } from "~/lib/team-colors";
 import { readImageUpload } from "~/lib/image-upload";
 import { idOfRequest, inTurn, madeBefore } from "~/lib/made-once";
 import { maskEmail } from "~/lib/mask-email";
+import { personNameError } from "~/lib/person-name";
 import { SQUAD_REQUEST_ID, squadPlayerIdOf } from "~/lib/squad-player-id";
 import {
   isPlaceholderProfile,
@@ -443,15 +444,16 @@ async function placeholderRefusal(
   return error?.message ?? null;
 }
 
-/** Why the caller may not invite a squad player to claim their profile. */
-async function claimRefusal(
+/** Why the caller has no say over a player of this squad. `may`: what they want to do. */
+async function squadRefusal(
   db: ServerClient,
   callerId: string,
   teamId: string,
   playerId: string,
+  may: string,
 ): Promise<string | null> {
   if (!(await canManageTeam(db, teamId, callerId))) {
-    return "Only the team's creator, captain, vice-captain or a club admin can invite its players";
+    return `Only the team's creator, captain, vice-captain or a club admin can ${may}`;
   }
   const { data: entry } = await db
     .from("team_players")
@@ -459,7 +461,18 @@ async function claimRefusal(
     .eq("team_id", teamId)
     .eq("user_id", playerId)
     .maybeSingle();
-  if (!entry) return "That player is not in this team's squad";
+  return entry ? null : "That player is not in this team's squad";
+}
+
+/** Why the caller may not invite a squad player to claim their profile. */
+async function claimRefusal(
+  db: ServerClient,
+  callerId: string,
+  teamId: string,
+  playerId: string,
+): Promise<string | null> {
+  const refusal = await squadRefusal(db, callerId, teamId, playerId, "invite its players");
+  if (refusal) return refusal;
   const refused = await placeholderRefusal(db, teamId, playerId, true);
   if (refused?.includes(PLACEHOLDER_IN_OTHER_TEAMS)) {
     return "Only an admin of every team they play for can invite this player";
@@ -574,6 +587,58 @@ export async function setPlayerClaimEmail(
   return clean
     ? { error: null, maskedEmail: maskEmail(clean), shareEmail: clean }
     : { error: null, maskedEmail: null, shareEmail: null };
+}
+
+/**
+ * Corrects the name of a squad player who has no account: it was typed at the
+ * ground, in a hurry. By the rules of a new player's name, and counted as one.
+ * Its copies follow, also in a match being played (`DerivedFieldsDataSource`);
+ * their @username stays, as links lead to it. `name`: as it is kept.
+ */
+export async function correctPlayerName(
+  teamId: string,
+  playerId: string,
+  fullName: string,
+): Promise<{ error: string } | { error: null; name: string }> {
+  const db = await createServerClient();
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) return { error: "You must be logged in" };
+
+  const refusal = await squadRefusal(db, user.id, teamId, playerId, "correct its players' names");
+  if (refusal) return { error: refusal };
+  const [{ data: profile }, { data: priv }] = await Promise.all([
+    db
+      .from("users")
+      .select("id, full_name, is_placeholder, is_former")
+      .eq("id", playerId)
+      .maybeSingle(),
+    db.from("users_private").select("email").eq("id", playerId).maybeSingle(),
+  ]);
+  if (!isHere(profile)) return { error: "That player no longer exists" };
+  if (!isPlaceholderProfile(profile.is_placeholder, priv?.email)) {
+    return { error: `${profile.full_name} has an account, so only they can change their name` };
+  }
+
+  const name = withoutContact(typeof fullName === "string" ? fullName : "");
+  const wrong = name ? personNameError(name) : "Enter the player's name";
+  if (wrong) return { error: wrong };
+  if (name === profile.full_name) return { error: null, name };
+  const limited = await allowanceRefusal(db, "player");
+  if (limited) return { error: limited };
+  const { error } = await db
+    .from("users")
+    .update({ full_name: name, updated_at: new Date().toISOString() })
+    .eq("id", playerId);
+  if (error) {
+    console.error("Error correcting a player's name:", error);
+    return { error: error.message };
+  }
+
+  revalidatePath(`/teams/${teamId}`);
+  revalidatePath(`/players/${playerId}`);
+  return { error: null, name };
 }
 
 /**

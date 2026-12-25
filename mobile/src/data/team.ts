@@ -79,10 +79,15 @@ const viewerOf = callAction("teams", "getTeamViewer") as (id: string) => Promise
 
 export const VISITOR: TeamViewerInfo = { manages: false, claims: {} };
 
-/** What this person may do here; undefined while it is asked. No answer makes them a visitor. */
-export function useTeamViewer(id: string): TeamViewerInfo | undefined {
+/** What this person may do here; undefined while it is asked. No answer makes them a visitor. `about`: a player, who may have been added since: not known here, they are asked about anew. */
+export function useTeamViewer(id: string, about?: string): TeamViewerInfo | undefined {
   const { user, loading } = useAuth();
-  const { data, isError } = useQuery({ queryKey: ["app", "team-viewer", id, user?.id ?? null], queryFn: () => viewerOf(id), enabled: Boolean(user) });
+  const { data, isError } = useQuery({
+    queryKey: ["app", "team-viewer", id, user?.id ?? null],
+    queryFn: () => viewerOf(id),
+    enabled: Boolean(user),
+    refetchOnMount: (query) => (about && !(query.state.data as TeamViewerInfo | undefined)?.claims[about] ? "always" : true),
+  });
   if (!user) return loading ? undefined : VISITOR;
   return data ?? (isError ? VISITOR : undefined);
 }

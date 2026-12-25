@@ -5,7 +5,14 @@ import Link from "next/link";
 import { Avatar } from "~/components/ds/avatar";
 import { ListCard } from "~/components/ds/list";
 import { Button } from "~/components/ui/button";
-import { Mail, MoreHorizontal, Send, Trash2, Users } from "lucide-react";
+import {
+  Mail,
+  MoreHorizontal,
+  Pencil,
+  Send,
+  Trash2,
+  Users,
+} from "lucide-react";
 import { EmptyState } from "~/components/ui/empty-state";
 import {
   DropdownMenu,
@@ -23,6 +30,7 @@ import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { SendLinkDialog, SendToGroup } from "~/components/claims/send-link";
 import { ClaimProfileDialog } from "~/components/teams/claim-profile-dialog";
+import { CorrectNameDialog } from "~/components/teams/correct-name-dialog";
 import { MergePlayerDialog } from "~/components/teams/merge-player-dialog";
 import type { PlayerClaim } from "~/lib/squad-claims";
 import { possibleDuplicates, type DuplicatePair } from "~/lib/player-search";
@@ -95,6 +103,9 @@ export function PlayerList({
     null,
   );
   const [linking, setLinking] = useState<{ id: string; name: string } | null>(
+    null,
+  );
+  const [naming, setNaming] = useState<{ id: string; name: string } | null>(
     null,
   );
 
@@ -301,6 +312,12 @@ export function PlayerList({
                           ? "Change or remove the email"
                           : "Invite by email"}
                       </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onSelect={() => setNaming({ id: player.user_id, name })}
+                      >
+                        <Pencil className="mr-2 h-4 w-4" />
+                        Correct the name
+                      </DropdownMenuItem>
                     </>
                   )}
                   {claimOf(player.user_id)?.state === "placeholder" && (
@@ -341,6 +358,13 @@ export function PlayerList({
         team={{ id: teamId, name: teamName }}
         player={linking}
         onClose={() => setLinking(null)}
+      />
+    )}
+    {naming && (
+      <CorrectNameDialog
+        teamId={teamId}
+        player={naming}
+        onClose={() => setNaming(null)}
       />
     )}
     {claiming && (

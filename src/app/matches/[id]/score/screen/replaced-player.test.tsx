@@ -1,8 +1,9 @@
 /**
  * A player recorded by mistake is replaced while the scoring screen is open:
  * the phone app keeps it under Replace a player, and another scorer may do it
- * from their phone. The real screen, engine and reads, and the live document
- * as the engine writes it. Only the network is made up.
+ * from their phone. So with a name that is corrected. The real screen, engine
+ * and reads, and the live document as the engine writes it. Only the network
+ * is made up.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
@@ -40,7 +41,7 @@ vi.mock("sonner", () => ({ toast: { info: vi.fn(), error: vi.fn(), success: vi.f
 
 import { toast } from "sonner";
 import { replayActions } from "~/app/api/scoring/replay/dispatch";
-import { createPlayerQuick } from "~/app/teams/actions";
+import { correctPlayerName, createPlayerQuick } from "~/app/teams/actions";
 import { setMatchClub } from "~/app/matches/club";
 import { removeReplacedPlayer, replacePlayerInMatch } from "~/app/matches/mutations";
 import { getScoringState } from "~/app/matches/queries";
@@ -302,6 +303,55 @@ describe("the scoring screen while a player is replaced", () => {
     expect(r.current.match?.player_of_the_match_id).toBe("a1");
     await replace("a1", "a5");
     expect(r.current.match?.player_of_the_match_id).toBe("a5");
+  });
+});
+
+describe("the scoring screen while a name is corrected", () => {
+  /** As the app's Squads do it: the server first, then the squads as it has them now. */
+  const correct = async (r: Screen, id: string, name: string) => {
+    expect(await doing(() => correctPlayerName("TA", id, name))).toEqual({ error: null, name });
+    await doing(() => r.current.refreshSquads());
+  };
+  const board = ({ current: s }: Screen) => [s.strikerDisplay?.name, s.strikerDisplay?.runs, s.nonStrikerDisplay?.name];
+  const listed = (r: Screen, id: string) => r.current.battingTeamPlayers.find((p) => p.user_id === id)?.user?.full_name;
+  beforeEach(() => side.ds.update("teams", "TA", { created_by: ADMIN }));
+
+  it("says the new name at once, on the board and in the lists, and with the next ball", async () => {
+    const r = await begun();
+    await correct(r, "a1", "Asha Rao");
+    expect(board(r)).toEqual(["Asha Rao", 4, "Player A2"]);
+    expect(listed(r, "a1")).toBe("Asha Rao");
+    // On the card, which the app shows on the match's page, with the live news.
+    await heard();
+    expect(card(r).batting).toEqual([["Asha Rao", 4], ["Player A2", 0]]);
+    await ball(r, 2);
+    expect(board(r)).toEqual(["Asha Rao", 6, "Player A2"]);
+    expect(card(r).batting).toEqual([["Asha Rao", 6], ["Player A2", 0]]);
+  });
+
+  it("keeps a ball that waits meanwhile, and sends it", async () => {
+    const r = await begun();
+    slow = true;
+    await doing(() => r.current.onScore(2));
+    expect(getPendingActions(M)).toHaveLength(1);
+    await correct(r, "a1", "Asha Rao");
+    expect(board(r)).toEqual(["Asha Rao", 6, "Player A2"]);
+    expect(getPendingActions(M)).toHaveLength(1);
+    slow = false;
+    answer!();
+    await saved();
+    await ball(r, 1);
+    expect(card(r).batting).toEqual([["Asha Rao", 7], ["Player A2", 0]]);
+    expect(getDeadLetterActions(M)).toEqual([]);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("shows it to the other scorer too, whose screen is open", async () => {
+    const r = await begun();
+    expect(await doing(() => correctPlayerName("TA", "a1", "Asha Rao"))).toMatchObject({ error: null });
+    await heard();
+    await waitFor(() => expect(board(r)).toEqual(["Asha Rao", 4, "Player A2"]));
+    expect(card(r).batting).toEqual([["Asha Rao", 4], ["Player A2", 0]]);
   });
 });
 

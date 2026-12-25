@@ -8,14 +8,14 @@ import type { ClaimToAnswer } from "~/lib/claims/types";
 import { formatPlayerRole } from "~/lib/cricket";
 import { useAddPlayers } from "./add-players";
 import { FindKeeper, MergePlayers, type Person } from "./merge-player";
-import { ClaimProfile, DropPlayer, nameOf, PlayerMenu } from "./player-views";
+import { ClaimProfile, CorrectName, DropPlayer, nameOf, PlayerMenu } from "./player-views";
 import { SquadPicture } from "./squad-picture";
 import { LeaveClub, MoveClub, TeamMenu } from "./team-menu";
 
 /** What a team's sheet shows. */
 export type TeamView =
   | { at: "menu" | "picture" | "add" | "club" | "leave-club" }
-  | { at: "player" | "drop-player" | "claim"; player: SquadPlayer }
+  | { at: "player" | "name" | "drop-player" | "claim"; player: SquadPlayer }
   /** The first is asked about, the others after it. */
   | { at: "answer"; claims: ClaimToAnswer[] }
   /** `to`: who it may be. `onApart`: they are two people after all. */
@@ -40,6 +40,7 @@ function shownOf(view: TeamView, p: ViewProps, add: Pick<Shown, "body" | "footer
     case "club": return { title: "Which club?", body: <MoveClub {...p} /> };
     case "leave-club": return { title: `Take ${team.name} out of ${team.club?.name ?? "its club"}?`, note: "Its squad and matches stay as they are. It is no longer among the club's teams, until one of its admins adds it again.", body: <LeaveClub {...p} /> };
     case "player": return { title: nameOf(view.player), note: formatPlayerRole(view.player.role_in_team), body: <PlayerMenu {...p} player={view.player} /> };
+    case "name": return { title: "Correct the name", note: nameOf(view.player), body: <CorrectName {...p} player={view.player} /> };
     case "drop-player": return { title: `Remove ${nameOf(view.player)} from the squad?`, note: "Their past matches stay.", body: <DropPlayer {...p} player={view.player} /> };
     case "claim": return { title: `Invite ${nameOf(view.player)}`, note: "Once they sign in with Google by this email, the profile and every match it has played become theirs.", body: <ClaimProfile {...p} player={view.player} /> };
     case "report": case "block": return reportShown(view, { kind: "team", id: team.id, onView: p.onView, onClose: p.onClose });
