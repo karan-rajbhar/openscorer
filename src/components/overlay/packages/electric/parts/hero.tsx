@@ -157,7 +157,7 @@ export function Hero({ label, person, side, crest, eyebrow, title, sub, figure, 
           {face && crest && <Crest team={crest} size={158} style={{ position: "absolute", left: 1662, top: 290 }} />}
         </Comes>
         {figure && (
-          <Comes how="lands" ms={320}>
+          <Comes how="wipes" ms={320}>
             <span style={{ color: el("tile-ink") }}>
               <Number {...figure} x1={FROM} x2={part} y1={BODY} y2={end} />
             </span>
