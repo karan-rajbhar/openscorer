@@ -365,11 +365,13 @@ export const INNINGS_SUMMARY_FIELDS = /** @type {const} */ ([
 
 /**
  * Flags a summary entry carries only when true (a two-innings match's
- * declaration or follow-on), so other matches' summaries stay as they were.
+ * declaration or follow-on, a side all out with its last batter alone), so
+ * other matches' summaries stay as they were.
  */
 export const INNINGS_SUMMARY_FLAGS = /** @type {const} */ ([
   "declared",
   "follow_on",
+  "all_out",
 ]);
 
 /**
@@ -384,6 +386,12 @@ export function inningsSummaryEntry(innings) {
   // happened, so the summaries of every other match stay as they were.
   if (innings.declared === true) out.declared = true;
   if (innings.follow_on === true) out.follow_on = true;
+  // Whoever batted on alone is out: that is the side, however few they were.
+  const alone = innings.lone_batter_id;
+  /** @type {Record<string, any>[]} */
+  const batting = innings.batting ?? [];
+  if (alone && batting.some((b) => b.user_id === alone && b.is_out))
+    out.all_out = true;
   return out;
 }
 

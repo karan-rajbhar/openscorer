@@ -308,7 +308,7 @@ export function inningsLimits(match: LimitsMatch, inningsNumber: number) {
 
 /** What tells how an innings stands with its wickets. */
 type Wickets = Pick<InningsRow, "innings_number"> &
-  Partial<Pick<InningsRow, "total_wickets" | "lone_batter_id">>;
+  Partial<Pick<InningsRow, "total_wickets" | "lone_batter_id" | "is_completed">>;
 
 /** The batters of an innings, as its row or a screen has them. */
 type Batters =
@@ -331,9 +331,10 @@ export const wicketsFallen = (match: LimitsMatch, innings: Wickets): boolean =>
 export function isAllOut(match: LimitsMatch, innings: Wickets, batters: Batters): boolean {
   const alone = innings.lone_batter_id;
   if (alone) return (batters ?? []).some((b) => b.user_id === alone && b.is_out);
+  const left = (batters ?? []).filter((b) => b.is_current_batsman).length;
+  // Over, and nobody named to bat on: it ended with its wickets, before the rule.
   const batsOn =
-    lastBatsOn(match, innings.innings_number) &&
-    (batters ?? []).some((b) => b.is_current_batsman);
+    lastBatsOn(match, innings.innings_number) && left > (innings.is_completed ? 1 : 0);
   return wicketsFallen(match, innings) && !batsOn;
 }
 

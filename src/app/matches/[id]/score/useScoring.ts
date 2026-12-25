@@ -659,9 +659,10 @@ export function useScoring(
   const restoreRedoRef = useRef<() => void>(() => {});
   /**
    * Puts what waits and is not on the screen there (set further down). `copied`:
-   * the match of this device's copy, which has just been shown.
+   * the match of this device's copy, which has just been shown. `justSaved`:
+   * the action that was, a moment ago.
    */
-  const showOnItsWayRef = useRef<(copied?: Match) => void>(() => {});
+  const showOnItsWayRef = useRef<(copied?: Match, justSaved?: string) => void>(() => {});
 
   /** Save the undo history on the device (debounced; on page hide too). */
   const saveUndoHistory = useCallback(() => {
@@ -1498,6 +1499,9 @@ export function useScoring(
       // An earlier save is still to be read back (that read failed): this
       // one's documents alone do not bring the state up to date.
       const behind = savedRef.current.length > 0;
+      // Under way since the page before this one: its answer can be from
+      // before the score that was read here.
+      const joined = flushInProgress(matchId) !== undefined;
       const notSaved = () => getDeadLetterActions(matchId);
       const already = new Set(notSaved().map((d) => d.action.queueId));
       let res: FlushResult = { synced: 0, failed: 1 };
@@ -1560,6 +1564,7 @@ export function useScoring(
             before &&
             res.delta &&
             !behind &&
+            !joined &&
             snapshotRef.current === before.snapshot
               ? applyScoringDelta(before.snapshot, res.delta, squadNames())
               : null;
@@ -1918,9 +1923,10 @@ export function useScoring(
   /**
    * Show what the server now has after an action of this screen's: from
    * the documents it committed, or one re-read; nothing patched in between.
+   * `queueId`: that action, shown all the same when nothing can be read.
    */
   const confirmChange = useCallback(
-    async (delta: ScoringDelta | null) => {
+    async (delta: ScoringDelta | null, queueId?: string) => {
       const before = snapshotRef.current;
       if (delta) await applyDelta(delta);
       else await syncFromDb();
@@ -1928,7 +1934,7 @@ export function useScoring(
       if (savedRef.current.length === 0) return;
       // Not read back (no answer): a ball is shown all the same, or it would
       // be entered once more, and it is read again shortly.
-      showOnItsWayRef.current();
+      showOnItsWayRef.current(undefined, queueId);
       retryIfStuck(false, true);
     },
     [applyDelta, syncFromDb, announceChange, retryIfStuck],
@@ -2576,7 +2582,7 @@ export function useScoring(
       setIsProcessing(false);
       return { data: null, error: res.error };
     }
-    await confirmChange(res.delta);
+    await confirmChange(res.delta, actionId);
     // Asked for the next batter / bowler as after any ball of the scorer's.
     const after = snapshotRef.current;
     if (after && before && after.match.current_innings === before.snapshot.match.current_innings) {
@@ -2853,11 +2859,17 @@ export function useScoring(
   // read back, or that was tapped just before the app was killed: missing on
   // the screen, it would be entered once more.
   useEffect(() => {
-    showOnItsWayRef.current = (copied) => {
+    showOnItsWayRef.current = (copied, justSaved) => {
       const confirmed = snapshotRef.current ?? deviceConfirmedRef.current;
       const shown = localCtxRef.current;
       const waiting = notConfirmed();
       const last = waiting.filter(inOfflineMode).at(-1);
+      // Without the server's to count on (see `showWaiting`): on what shows.
+      if (!confirmed && shown && last && last.queueId === justSaved) {
+        const ball = last.type === "recordBall" ? last.payload.event : undefined;
+        showOnDevice(replayOnDevice(shown, [last], match), ball);
+        return;
+      }
       if (!confirmed || !shown || !last || !(copied || last.unseen)) return;
       const at = copied ?? match ?? confirmed.match;
       const { counts, start, rest } = countOnDevice(waiting, confirmed);
@@ -2908,6 +2920,10 @@ export function useScoring(
       setLastBalls((prev) => prev.slice(0, -1));
     }
     if (undone.type === "endInnings") reopenOnDevice(ctx.currentInnings);
+    // The pick had brought the rule: the server never hears of either.
+    if (undone.type === "setBatsmen" && undone.payload.nonStrikerId === null) {
+      setMatch((prev) => prev && { ...prev, last_man_stands: ctx.lastBatsOn });
+    }
     showOnDevice(ctx);
     const ball = undoneOnDevice(undone, ctx);
     if (ball) noteUndone(ball);
@@ -3217,7 +3233,7 @@ export function useScoring(
     const res = await sendNow(type, payload, actionId, entered);
     // No reply: queued as sent (the server may have it).
     if (res.offline) return queueIt(true, res.basis);
-    if (!res.error) await confirmChange(res.delta);
+    if (!res.error) await confirmChange(res.delta, actionId);
     setIsProcessing(false);
     return { error: res.error, queued: false };
   };

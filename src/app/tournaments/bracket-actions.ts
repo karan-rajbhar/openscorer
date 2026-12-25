@@ -199,7 +199,7 @@ async function load({
     db
       .from("matches")
       .select(
-        "id, title, status, stage, round, group_name, team1_id, team2_id, winning_team_id, result_type, through, scheduled_at, created_at, actual_end_time, balls_per_over, overs_per_innings, innings_per_side, wickets_per_innings, dls_revision, innings_summary",
+        "id, title, status, stage, round, group_name, team1_id, team2_id, winning_team_id, result_type, through, scheduled_at, created_at, actual_end_time, balls_per_over, overs_per_innings, innings_per_side, wickets_per_innings, last_man_stands, dls_revision, innings_summary",
       )
       .eq("tournament_id", tournamentId),
     db

@@ -143,6 +143,7 @@ import {
   endedByPar,
   expectedTarget,
   inningsLimits,
+  isAllOut,
   isDecidingInnings,
   isSuperOverInnings,
   lastBatsOn,
@@ -581,7 +582,12 @@ function writeRecompute(
     carried_penalties: carriedPenaltiesOf(bundle.innings, sorted),
     ...extra,
   };
-  Object.assign(patch, loneBatterPatch(bundle.match, { ...bundle.innings, ...patch }));
+  const { match, innings } = bundle;
+  const after = { ...innings, ...patch };
+  // One that ended with its wickets before the rule was on stays all out.
+  const ended =
+    after.is_completed && !innings.lone_batter_id && isAllOut(match, innings, innings.batting);
+  if (!ended) Object.assign(patch, loneBatterPatch(match, after));
   patchInningsIfChanged(t, bundle.innings, patch);
   writeOvers(
     t,
