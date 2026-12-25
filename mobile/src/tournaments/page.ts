@@ -1,6 +1,6 @@
 import type { Entry, TournamentPage, TournamentRow } from "../data/tournament";
 import { tournamentFormatLabel } from "~/app/matches/create/match-setup";
-import { endedByDate, isBracketFormat, isTournamentOver, meetingsOf, tournamentStage } from "~/app/tournaments/rules";
+import { endedByDate, FORMAT_NOTES, isBracketFormat, isTournamentOver, meetingsOf, tournamentStage } from "~/app/tournaments/rules";
 import type { TournamentViewer } from "~/app/tournaments/viewer";
 import { dateRange, shortDate } from "~/lib/dates";
 import { todayLocalDateInput } from "~/lib/local-datetime";
@@ -73,10 +73,10 @@ export function statusOf({ tournament: t, matches }: Pick<TournamentPage, "tourn
 }
 
 export const FORMATS = [
-  { value: "league", label: "League", note: "Everyone plays everyone once. The table decides." },
-  { value: "knockout", label: "Knockout", note: "The loser is out. You make each round from the winners." },
-  { value: "mixed", label: "Groups", note: "Small leagues first, then the best of each group play a knockout." },
-  { value: "round_robin", label: "Twice each", note: "A league where everyone meets everyone twice." },
+  { value: "league", label: "League", note: FORMAT_NOTES.league },
+  { value: "knockout", label: "Knockout", note: FORMAT_NOTES.knockout },
+  { value: "mixed", label: "Groups", note: FORMAT_NOTES.mixed },
+  { value: "round_robin", label: "Twice each", note: FORMAT_NOTES.round_robin },
 ] as const;
 
 /** "15 Jul to 30 Aug 2026 · Mill Lane". */

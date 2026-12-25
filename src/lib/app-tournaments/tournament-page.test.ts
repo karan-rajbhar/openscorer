@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CupMatch, Entry, Standing, TournamentPage } from "../../../mobile/src/data/tournament";
 import { inParts, listOf } from "../../../mobile/src/tournaments/list";
 import { inTurn } from "../../../mobile/src/tournaments/in-turn";
-import { askedBy, factsOf, roundTitle, siteTab, squadOf, statusOf, tabFrom, tabsOf, teamsIn, todosOf, winnerOf, withEntry } from "../../../mobile/src/tournaments/page";
+import { askedBy, factsOf, FORMATS, roundTitle, siteTab, squadOf, statusOf, tabFrom, tabsOf, teamsIn, todosOf, winnerOf, withEntry } from "../../../mobile/src/tournaments/page";
 import { byStage, firstDay, fixturesToMake, stageOf, stillToMeet } from "../../../mobile/src/tournaments/rounds";
 import { generateRoundRobinFixtures } from "~/lib/tournament-scheduler";
 import { makeMatch } from "~/test/factories";
@@ -232,6 +232,15 @@ describe("what waits for the organiser", () => {
   });
 });
 
+it("says of each way to play what decides it", () => {
+  expect(FORMATS.map((f) => `${f.label}: ${f.note}`)).toEqual([
+    "League: Everyone plays everyone once. The table decides, or a final after it.",
+    "Knockout: The loser is out. You make each round from the winners.",
+    "Groups: Small leagues first, then the best of each group play a knockout.",
+    "Twice each: A league where everyone meets everyone twice.",
+  ]);
+});
+
 describe("the rounds of a cup", () => {
   it("are named as the server named them in the title", () => {
     const knockout = (title: string, round = 1) => stageOf({ stage: "knockout", round, title });
@@ -248,6 +257,17 @@ describe("the rounds of a cup", () => {
     expect(byStage(played).map((s) => [s.stage, s.matches.map((m) => m.id)])).toEqual([["Final", ["ab"]], ["Semi-final", ["bc", "ad"]]]);
     expect(byStage([match("a", "b"), match("c", "d")])).toMatchObject([{ stage: null, matches: [{}, {}] }]);
     expect(byStage([])).toEqual([]);
+  });
+
+  it("have a league's own matches beside them, under a name of their own", () => {
+    const own = [match("a", "b"), won("a", "c")];
+    const final = match("a", "b", { id: "final", stage: "knockout", round: 1, title: "Final: x vs y", created_at: "2099-07-18T10:00:00.000Z" });
+    const parts = (listed: CupMatch[], matches: CupMatch[], tournament_format = "league") => byStage(listed, cup({ matches, tournament: { tournament_format } })).map((s) => [s.stage, s.matches.map((m) => m.id)]);
+    expect(parts([final, ...own], [...own, final])).toEqual([["Final", ["final"]], ["League", ["ab", "ac"]]]);
+    // Also in a list without the final; before that a league needs no name.
+    expect(parts(own, [...own, final])).toEqual([["League", ["ab", "ac"]]]);
+    expect(parts(own, own)).toEqual([[null, ["ab", "ac"]]]);
+    expect(parts([final, ...own], [...own, final], "mixed")).toEqual([["Final", ["final"]], [null, ["ab", "ac"]]]);
   });
 });
 

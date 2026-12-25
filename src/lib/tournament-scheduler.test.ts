@@ -1055,7 +1055,7 @@ describe("planNextRound: a league", () => {
       expect(next(teams(5), [...five, { ...final, ...toPlay }], two)).toEqual({ kind: "waiting", matchIds: ["Final"] });
       expect(next(teams(5), [...five, final], two)).toEqual({ kind: "complete", championIds: ["t2"] });
       expect(next(teams(5), [...five, { ...final, ...washedOut }], two)).toEqual({ kind: "undecided", label: "Final", matchIds: ["Final"] });
-      expect(next(teams(5), [...five, { ...final, ...washedOut, through: { team_ids: ["t1", "t2"], cup: true, by: "org", at: on(11).created_at } }], two)).toEqual({ kind: "complete", championIds: ["t1", "t2"] });
+      expect(next(teams(5), [...five, { ...final, ...washedOut, through: { team_ids: ["t1", "t2"], cup: true, at: on(11).created_at } }], two)).toEqual({ kind: "complete", championIds: ["t1", "t2"] });
       expect(next(teams(5), [...five, ...semis], four)).toMatchObject({ kind: "knockout", round: 2, label: "Final", fixtures: [{ homeTeamId: "t1", awayTeamId: "t3" }] });
       expect(next(teams(5), [...five, ...semis], four)).not.toHaveProperty("left");
     });

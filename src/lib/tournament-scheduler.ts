@@ -445,6 +445,38 @@ function inOneGroup(
   );
 }
 
+type StagedMatch = Pick<TournamentMatch, "stage" | "round" | "title">;
+
+/** "Group stage", "Semi-final", "Final", as the server put it in the title. Null for a match outside the rounds. */
+export function stageOf({ stage, round, title }: StagedMatch): string | null {
+  if (stage === "group") return "Group stage";
+  if (stage !== "knockout") return null;
+  return /^(.+?)(?: \d+)?: /.exec(title ?? "")?.[1] ?? `Round ${round ?? 1}`;
+}
+
+/**
+ * Matches under the round each belongs to, rounds and matches in the order
+ * given. In a tournament (`of`, with all its matches) that is a league, its
+ * own stand under "League" once a final or semi-finals are there; until then
+ * they are one part, without a name.
+ */
+export function byStage<M extends StagedMatch & CountedMatch>(
+  matches: readonly M[],
+  of?: { tournament: LeagueOf; matches: readonly M[] },
+): { stage: string | null; matches: M[] }[] {
+  const goesOn =
+    of &&
+    !isBracketFormat(of.tournament.tournament_format) &&
+    of.matches.some((m) => m.stage === "knockout");
+  const own = new Set(goesOn ? tableMatches(of.tournament, of.matches) : []);
+  const stages = new Map<string | null, M[]>();
+  for (const m of matches) {
+    const stage = own.has(m) ? LEAGUE : stageOf(m);
+    stages.set(stage, [...(stages.get(stage) ?? []), m]);
+  }
+  return [...stages].map(([stage, listed]) => ({ stage, matches: listed }));
+}
+
 /** The matches as the planner takes them. `tournament`: whose they are, to plan what comes after a league. */
 export function bracketMatches(
   matches: readonly TournamentMatch[],

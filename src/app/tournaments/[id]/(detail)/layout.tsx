@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -71,6 +72,7 @@ import { matchGroupsOf } from "~/lib/match-groups";
 import { hasMissedResult } from "~/lib/table-check";
 import {
   bracketMatches,
+  byStage,
   finalByHand,
   missingFixtures,
   planNextRound,
@@ -396,6 +398,28 @@ export default async function TournamentLayout({
   } = matchGroupsOf(typedMatches);
 
   const liveBeside = liveMatches.length === 1 && upcomingMatches.length > 0;
+
+  const matchCard = (m: MatchRow) => (
+    <MatchCard key={m.id} match={m as unknown as Match} showActions={false} />
+  );
+  /** Under the round each belongs to: a card does not say that it is the final. */
+  const inRounds = (
+    listed: MatchRow[],
+    card: (m: MatchRow) => React.ReactNode = matchCard,
+    grid = MATCH_GRID,
+  ) =>
+    byStage(listed, { tournament, matches: typedMatches }).map(
+      ({ stage: round, matches: its }) => (
+        <Fragment key={round ?? ""}>
+          {round && (
+            <h4 className="text-sm font-medium text-muted-foreground">
+              {round}
+            </h4>
+          )}
+          <div className={grid}>{its.map(card)}</div>
+        </Fragment>
+      ),
+    );
 
   const trail = tournamentTrail({
     club: tournament.club as { id: string; name: string } | null,
@@ -889,15 +913,11 @@ export default async function TournamentLayout({
                   />
                   Live now
                 </h3>
-                <div className={liveBeside ? "grid gap-4" : MATCH_GRID}>
-                  {liveMatches.map((m) => (
-                    <MatchCard
-                      key={m.id}
-                      match={m as unknown as Match}
-                      showActions={false}
-                    />
-                  ))}
-                </div>
+                {inRounds(
+                  liveMatches,
+                  matchCard,
+                  liveBeside ? "grid gap-4" : MATCH_GRID,
+                )}
               </div>
             )}
 
@@ -913,35 +933,22 @@ export default async function TournamentLayout({
                   description="Scheduled matches appear here."
                 />
               ) : (
-                <div
-                  className={
-                    liveBeside ? "grid gap-4 md:grid-cols-2" : MATCH_GRID
-                  }
-                >
-                  {upcomingMatches.map((m) =>
-                    isTournamentAdmin ? (
-                      <div key={m.id} className="flex min-w-0 flex-col gap-2">
-                        {/* The card fills what the button leaves: at the full
-                            height it pushed it onto the next match. */}
-                        <div className="min-w-0 flex-1">
-                          <MatchCard
-                            match={m as unknown as Match}
-                            showActions={false}
-                          />
+                inRounds(
+                  upcomingMatches,
+                  isTournamentAdmin
+                    ? (m) => (
+                        <div key={m.id} className="flex min-w-0 flex-col gap-2">
+                          {/* The card fills what the button leaves: at the
+                              full height it pushed it onto the next match. */}
+                          <div className="min-w-0 flex-1">{matchCard(m)}</div>
+                          <div>
+                            <RescheduleMatchDialog match={m} />
+                          </div>
                         </div>
-                        <div>
-                          <RescheduleMatchDialog match={m} />
-                        </div>
-                      </div>
-                    ) : (
-                      <MatchCard
-                        key={m.id}
-                        match={m as unknown as Match}
-                        showActions={false}
-                      />
-                    ),
-                  )}
-                </div>
+                      )
+                    : matchCard,
+                  liveBeside ? "grid gap-4 md:grid-cols-2" : MATCH_GRID,
+                )
               )}
             </div>
           </div>
@@ -952,15 +959,7 @@ export default async function TournamentLayout({
               <h3 className="text-base font-semibold text-foreground">
                 Results
               </h3>
-              <div className={MATCH_GRID}>
-                {completedMatches.map((m) => (
-                  <MatchCard
-                    key={m.id}
-                    match={m as unknown as Match}
-                    showActions={false}
-                  />
-                ))}
-              </div>
+              {inRounds(completedMatches)}
             </div>
           )}
 
@@ -970,15 +969,7 @@ export default async function TournamentLayout({
               <h3 className="text-base font-semibold text-foreground">
                 No result
               </h3>
-              <div className={MATCH_GRID}>
-                {noResultMatches.map((m) => (
-                  <MatchCard
-                    key={m.id}
-                    match={m as unknown as Match}
-                    showActions={false}
-                  />
-                ))}
-              </div>
+              {inRounds(noResultMatches)}
             </div>
           )}
         </TabsContent>

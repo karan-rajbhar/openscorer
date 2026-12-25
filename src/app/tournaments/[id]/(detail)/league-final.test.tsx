@@ -39,6 +39,7 @@ import { MemoryDataSource, type Doc } from "~/lib/firebase/datasource";
 import { recalculateTournamentStandings } from "~/lib/firebase/rpc/standings";
 import { getQueryClient, QueryProvider } from "~/providers/query-provider";
 import { readPage } from "~/test/read-page";
+import CreateTournament from "../../create/page";
 import TournamentLayout from "./layout";
 
 const ID = "850e8400-e29b-41d4-a716-4466554400aa";
@@ -170,9 +171,24 @@ describe("a league's final on the site", () => {
 
     await ds().update("matches", String(final.id), { status: "completed", result_type: "win", winning_team_id: "owls", actual_end_time: new Date().toISOString() });
     await recalculateTournamentStandings(ds(), ID);
+    expect(table()).toEqual(["Harbour Kites 2 4", "Mill Owls 2 2", "Red Foxes 2 0"]);
     await open("standings", null);
     expect(screen.getByRole("link", { name: /Mill Owls\s*Winners/ })).toHaveAttribute("href", `/teams/owls?tournamentId=${ID}`);
-    expect(table()).toEqual(["Harbour Kites 2 4", "Mill Owls 2 2", "Red Foxes 2 0"]);
+  });
+
+  it("stands under a line of its own among the matches, as the cards do not say it", async () => {
+    const lines = () => screen.getAllByRole("heading").map((h) => h.textContent).filter((t) => /^(Upcoming|Results|League|Final)$/.test(String(t)));
+    const final = { stage: "knockout", round: 1, title: "Final: Harbour Kites vs Mill Owls" };
+    await league([...LEAGUE, won("kites", "owls", 9, final)]);
+    await open("fixtures", null);
+    expect(lines()).toEqual(["Upcoming", "Results", "League", "Final"]);
+    await league([...LEAGUE.slice(0, 2), { ...LEAGUE[2]!, ...toPlay }, won("kites", "owls", 9, { ...final, ...toPlay })]);
+    await open("fixtures");
+    expect(lines()).toEqual(["Upcoming", "League", "Final", "Results", "League"]);
+    // A league alone needs none.
+    await league(LEAGUE);
+    await open("fixtures", null);
+    expect(lines()).toEqual(["Upcoming", "Results"]);
   });
 
   it("is not wanted where the table decides: the tournament is closed", async () => {
@@ -225,4 +241,15 @@ describe("a league's matches on the site", () => {
     await open("fixtures");
     expect(makeThem()).toBeNull();
   });
+});
+
+it("the form for a new tournament says how each is played", async () => {
+  Element.prototype.hasPointerCapture ??= vi.fn(() => false);
+  at.ds = new MemoryDataSource({});
+  at.user = "org";
+  render(<CreateTournament />, { wrapper: QueryProvider });
+  expect(screen.getByLabelText("Tournament format")).toHaveAccessibleDescription("Everyone plays everyone once. The table decides, or a final after it.");
+  fireEvent.click(screen.getByLabelText("Tournament format"));
+  fireEvent.click(await screen.findByRole("option", { name: "Double round robin" }));
+  expect(screen.getByLabelText("Tournament format")).toHaveAccessibleDescription("A league where everyone meets everyone twice.");
 });

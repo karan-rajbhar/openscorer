@@ -25,6 +25,7 @@ import {
   ROUND_NAME,
   usualThrough,
   type BracketMatch,
+  type LeagueOf,
   type NextRound,
   type TableMark,
   type TournamentMatch,
@@ -91,7 +92,7 @@ const UUID_RE =
 interface Loaded {
   db: ServerClient;
   userId: string;
-  tournament: Record<string, unknown> & { id: string };
+  tournament: Record<string, unknown> & LeagueOf & { id: string };
   seeds: string[];
   teams: Map<string, TeamSnapshot>;
   matches: BracketMatch[];
@@ -247,7 +248,7 @@ function askedIn(loaded: Loaded, match: BracketMatch): string | null {
   const planned =
     match.stage === "group" &&
     (match.round !== null ||
-      !isBracketFormat(loaded.tournament.tournament_format as string | null));
+      !isBracketFormat(loaded.tournament.tournament_format));
   if (match.winnerId || planned) return null;
   const matches = loaded.matches.map((m) =>
     m === match ? { ...m, through: undefined } : m,
