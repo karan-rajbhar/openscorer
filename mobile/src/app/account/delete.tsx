@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { Bell, HardDrive, KeyRound, PencilLine, ScrollText, UserRound, Users, type LucideIcon } from "lucide-react-native";
+import { Bell, Flag, HardDrive, KeyRound, PencilLine, ScrollText, UserRound, Users, type LucideIcon } from "lucide-react-native";
 import { useState, useSyncExternalStore } from "react";
 import { Keyboard } from "react-native";
 import { toast } from "@/bridge/toast";
@@ -21,7 +21,7 @@ import { whyNotDone } from "~/lib/network-error";
 import { getTotalPendingCount } from "~/lib/offline-queue";
 
 const GOES = [KeyRound, UserRound, Users, Bell];
-const STAYS = [ScrollText, PencilLine, HardDrive];
+const STAYS = [ScrollText, PencilLine, Flag, HardDrive];
 const never = () => () => undefined;
 
 /** Read before it is done: none of it is cut. */
