@@ -193,6 +193,61 @@ describe("New match form", () => {
     expect(recent).toHaveTextContent("Hawks");
   });
 
+  it("has your team chosen in a first match, where you run one, and keeps it beside an opponent made here", async () => {
+    // A copy from before the team was made may be there first.
+    wizard.teams = [TEAMS[3]!];
+    const { rerender } = render(<CreateMatchPage />);
+    const yours = () => screen.getByRole("button", { name: /your team/i });
+    expect(yours()).not.toHaveTextContent("Strangers");
+    wizard.teams = [TEAMS[0]!, TEAMS[3]!];
+    rerender(<CreateMatchPage />);
+    expect(yours()).toHaveTextContent("Lions");
+    expect(startButton()).toHaveAccessibleDescription("Choose the opponent");
+    vi.mocked(createTeamQuick).mockResolvedValue({
+      data: { id: "new", name: "Rivals", short_name: "RIV", club_id: null },
+      error: null,
+    } as never);
+    fireEvent.click(screen.getByRole("button", { name: /opponent/i }));
+    const dialog = screen.getByRole("dialog");
+    // (With no other team to pick, the form for a new one is open.)
+    fireEvent.change(within(dialog).getByLabelText("Team name"), {
+      target: { value: "Rivals" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create team" }));
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    expect(yours()).toHaveTextContent("Lions");
+    expect(screen.getByRole("button", { name: /opponent/i })).toHaveTextContent("Rivals");
+  });
+
+  it("leaves the first team to who organises the tournament, also when that is known later", () => {
+    search = new URLSearchParams({ tournamentId: "cup" });
+    wizard.teams = [TEAMS[0]!];
+    const { rerender } = render(<CreateMatchPage />);
+    wizard.tournaments = [{ id: "cup", name: "Sunday Cup", created_by: "u1" }];
+    rerender(<CreateMatchPage />);
+    expect(screen.getByRole("button", { name: /first team/i })).not.toHaveTextContent("Lions");
+    expect(startButton()).toHaveAccessibleDescription("Choose the first team");
+  });
+
+  it("leaves both sides empty for who has no team and makes the opponent first", async () => {
+    wizard.teams = [];
+    vi.mocked(createTeamQuick).mockResolvedValue({
+      data: { id: "new", name: "Rivals", short_name: "RIV", club_id: null },
+      error: null,
+    } as never);
+    render(<CreateMatchPage />);
+    fireEvent.click(screen.getByRole("button", { name: /opponent/i }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Team name"), {
+      target: { value: "Rivals" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create team" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /opponent/i })).toHaveTextContent("Rivals"),
+    );
+    expect(startButton()).toHaveAccessibleDescription("Choose your team");
+  });
+
   it("creates an opponent inline with a short name and selects it", async () => {
     vi.mocked(createTeamQuick).mockResolvedValue({
       data: { id: "new", name: "Rivals", short_name: "RIV", club_id: null },

@@ -414,7 +414,7 @@ A page is drawn behind the clock and the phone's own bar, and Android no longer 
 
 `mobile/src/new-match`: what is chosen and what is asked of the server in `use-new-match.ts`, sums and words in `setup.ts` (tests: `src/lib/app-new-match`). Who may play whom is the site's (`src/app/matches/create/match-setup.ts`), and what `createMatch` would refuse is not offered.
 
-- **It begins as the last match was** (`loadSetup`, kept on the phone), with the teams of last time a tap each. `?tournamentId=` and `?clubId=` open it for one of those. A club that somebody does not run goes with their own team.
+- **It begins as the last match was** (`loadSetup`, kept on the phone), with the teams of last time a tap each. The first one on a phone has the one team somebody runs in it already (`onlyTeamOf`; the site's form too). `?tournamentId=` and `?clubId=` open it for one of those. A club that somebody does not run goes with their own team.
 - **The button is the next thing to do**: it says what is missing and opens it. It is grey only while there is nothing to do, with the reason in it.
 - **Asked again after a lost answer**, the same teams with the same rules are the same match for as long as the page is open. Opened anew, it makes another.
 

@@ -280,6 +280,27 @@ export function teamGroups(input: EligibilityInput): {
 }
 
 /**
+ * "Your team" in the first match made on a device (later it is the last
+ * one's): the one team somebody runs. "" where they run none or several, for
+ * a club it is not in, and for an organiser, who names both teams.
+ */
+export function onlyTeamOf({
+  teams,
+  userId,
+  clubAdminIds,
+  clubId,
+  isTournamentOrganizer,
+}: Omit<
+  EligibilityInput,
+  "playerTeamIds" | "tournamentId" | "tournamentTeamIds"
+>): string {
+  const [id, another] = myTeamIdsOf(teams, userId, [], clubAdminIds);
+  if (!id || another || isTournamentOrganizer) return "";
+  const team = teams.find((t) => t.id === id);
+  return clubId && team?.club_id !== clubId ? "" : id;
+}
+
+/**
  * Whether a match hosted by `team1` may be put in the club, as `createMatch`
  * asks: the user runs the club, or that team is in it.
  */

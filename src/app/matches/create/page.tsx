@@ -50,6 +50,7 @@ import {
   LIMITS,
   loadSetup,
   looksLikeOutsideOpponent,
+  onlyTeamOf,
   saveSetup,
   setupBlocker,
   teamGroups,
@@ -269,6 +270,17 @@ function MatchSetupForm({ userId }: { userId: string }) {
       isTournamentOrganizer,
     ],
   );
+  // Nothing remembered, chosen or made here yet (an opponent made here is one
+  // more team they run): the one team somebody runs is theirs.
+  const only =
+    !stored.lastTeam1Id &&
+    !team1Id &&
+    !team2Id &&
+    createdTeams.length === 0 &&
+    // Known by now whether they organise it.
+    (!tournamentId || selectedTournament) &&
+    onlyTeamOf({ teams, userId, clubAdminIds, clubId, isTournamentOrganizer });
+  if (only) setTeam1Id(only);
   const eligible1 = new Set(groups.team1.flatMap((g) => g.teams.map((t) => t.id)));
   const eligible2 = new Set(groups.team2.flatMap((g) => g.teams.map((t) => t.id)));
   // A remembered team only counts while it is still eligible.
