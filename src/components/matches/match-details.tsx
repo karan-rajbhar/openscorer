@@ -4,7 +4,7 @@ import { Disclosure } from "~/components/ds/disclosure";
 import { Facts, factsOf } from "~/components/ds/facts";
 import { PlayerLink } from "~/components/ds/player-link";
 import { fullDateTime, timeOfDay } from "~/lib/dates";
-import { namedFormat, tossSentence } from "~/lib/cricket";
+import { namedFormat, overWord, tossSentence } from "~/lib/cricket";
 import { clubStatsFact } from "~/lib/club-side-text";
 import { endedByParText } from "~/lib/end-by-par";
 import type { MatchCreator } from "~/lib/match-share-server";
@@ -58,12 +58,15 @@ export function MatchDetails({
       />,
     ],
     format && ["Format", format],
-    ["Overs", `${match.overs_per_innings} overs per innings`],
+    [
+      "Overs",
+      `${match.overs_per_innings} ${overWord(match.overs_per_innings)} per innings`,
+    ],
     parAtTheEnd
       ? ["Par score (DLS)", parAtTheEnd]
       : match.dls_revision && [
           match.dls_revision.by_hand ? "Revised target" : "Revised target (DLS)",
-          `${match.dls_revision.target_runs} runs in ${match.dls_revision.overs} overs`,
+          `${match.dls_revision.target_runs} runs in ${match.dls_revision.overs} ${overWord(match.dls_revision.overs)}`,
         ],
     match.ball_type && [
       "Ball",

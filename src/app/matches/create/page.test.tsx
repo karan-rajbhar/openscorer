@@ -30,15 +30,24 @@ const wizard = {
   clubAdminIds: [],
   error: null,
 };
+/** False: what is the user's own is still being read. */
+let wizardThere = true;
+/** False: it is what a page before has read, and is being read again. */
+let wizardAnew = true;
+/** How reading it again ended, when that broke off. */
+let wizardBroke: Error | null = null;
+/** What a tournament or a club chosen adds. */
+let scope: object | undefined;
 vi.mock("~/lib/hooks/useMatchQueries", () => ({
   useMatchWizardDataQuery: () => ({
-    data: wizard,
-    isLoading: false,
-    error: null,
+    data: wizardThere ? wizard : undefined,
+    isLoading: !wizardThere,
+    isFetchedAfterMount: wizardAnew,
+    error: wizardBroke,
     refetch: vi.fn(),
   }),
   useTournamentRegistrationsQuery: () => ({ data: undefined }),
-  useMatchWizardScopeQuery: () => ({ data: undefined }),
+  useMatchWizardScopeQuery: () => ({ data: scope }),
   useMatchBeforeQuery: (id: string) => (id ? before : { data: undefined }),
   useClubRecordsQuery: (clubId: string, ids: string[]) => ({
     data: clubId && ids.length ? ids.some((id) => knownToClub.has(id)) : undefined,
@@ -98,6 +107,10 @@ describe("New match form", () => {
     wizard.clubs = [];
     wizard.clubAdminIds = [];
     wizard.teams = [...TEAMS];
+    wizardThere = true;
+    wizardAnew = true;
+    wizardBroke = null;
+    scope = undefined;
     before = {};
     scorersOf.mockReset().mockReturnValue({ isLoading: false });
     knownToClub = new Set();
@@ -241,6 +254,24 @@ describe("New match form", () => {
     expect(startButton()).toHaveAccessibleDescription("Choose the first team");
   });
 
+  it("takes no team of the club for their only one before it knows what else they run", () => {
+    search = new URLSearchParams({ clubId: "c1" });
+    const teams = [
+      { ...TEAMS[0]!, club_id: "c1" },
+      { ...TEAMS[3]!, club_id: "c1" },
+    ];
+    // The club's teams come in one reading, their own in two.
+    scope = { teams, tournaments: [], clubs: [{ id: "c1", name: "Riverside" }] };
+    wizardThere = false;
+    const { rerender } = render(<CreateMatchPage />);
+    wizard.teams = teams;
+    wizard.clubAdminIds = ["c1"] as never;
+    wizardThere = true;
+    rerender(<CreateMatchPage />);
+    expect(screen.getByRole("button", { name: /your team/i })).not.toHaveTextContent("Lions");
+    expect(startButton()).toHaveAccessibleDescription("Choose your team");
+  });
+
   it("leaves both sides empty for who has no team and makes the opponent first", async () => {
     wizard.teams = [];
     vi.mocked(createTeamQuick).mockResolvedValue({
@@ -314,7 +345,7 @@ describe("New match form", () => {
       data: { user_id: "p1", full_name: "Ravi" },
       error: null,
     } as never);
-    render(<CreateMatchPage />);
+    const { rerender } = render(<CreateMatchPage />);
     chooseTeam(/opponent/i, "Hawks");
     fireEvent.click(screen.getByRole("button", { name: "Add players to Hawks" }));
     const input = screen.getByLabelText("Add a player to Hawks");
@@ -323,9 +354,14 @@ describe("New match form", () => {
     await waitFor(() =>
       expect(createPlayerQuick).toHaveBeenCalledWith("t3", "Ravi"),
     );
-    expect(await screen.findByText(/Added: Ravi/)).toHaveTextContent(
-      "1 player in the squad",
+    const added = await screen.findByText(/Added: Ravi/);
+    expect(added).toHaveTextContent("1 player in the squad");
+    // The teams are read again, as after one is made here: Ravi is in its own list now.
+    wizard.teams = TEAMS.map((t) =>
+      t.id === "t3" ? { ...t, player_count: 1, player_ids: ["p1"] } : t,
     );
+    rerender(<CreateMatchPage />);
+    expect(added).toHaveTextContent("1 player in the squad");
   });
 
   it("schedules for later only once a date is set", async () => {
@@ -577,6 +613,36 @@ describe("New match form", () => {
       expect(screen.getByLabelText("Overs per side")).toHaveValue(8);
       chooseTeam(/opponent/i, "Hawks");
       expect(screen.queryByText(/left out/)).toBeNull();
+    });
+
+    it("says so only of a list read since, as the opponent may have been made meanwhile", async () => {
+      wizard.teams = TEAMS.filter((t) => t.id !== "t1");
+      wizardAnew = false;
+      const { rerender } = again();
+      const waits = () => {
+        expect(screen.queryByText(/Filled in/)).toBeNull();
+        expect(startButton()).toBeDisabled();
+      };
+      expect(screen.getByRole("status")).toHaveTextContent("Loading teams");
+      waits();
+      // Read again, but not to its end.
+      wizardAnew = true;
+      wizardBroke = new Error("unavailable");
+      rerender(<CreateMatchPage />);
+      expect(screen.getByRole("alert")).toHaveTextContent("Teams could not be loaded. unavailable");
+      waits();
+      wizardBroke = null;
+      wizard.teams = [...TEAMS];
+      rerender(<CreateMatchPage />);
+      expect(screen.getByText("Filled in from Tigers v Lions.")).toBeInTheDocument();
+      expect(await sent()).toMatchObject({ team1Id: "t2", team2Id: "t1" });
+    });
+
+    it("has both at once when the list of before knows them", () => {
+      wizardAnew = false;
+      again();
+      expect(side(/your team/i)).toHaveTextContent("Tigers");
+      expect(side(/opponent/i)).toHaveTextContent("Lions");
     });
 
     it("stays in its club, with whose stats counted", async () => {

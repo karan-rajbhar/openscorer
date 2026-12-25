@@ -80,8 +80,11 @@ describe("what saving does besides", () => {
   it("says that the target stays when the overs of a chase are cut", () => {
     expect(chaseOf(chasing)).toBe(chase);
     expect(settingsNotes(chasing, { oversPerInnings: 15 })).toEqual(["Both innings count as 15 overs. The target stays 88."]);
+    expect(settingsNotes(chasing, { oversPerInnings: 1 })).toEqual(["Both innings count as 1 over. The target stays 88."]);
     const own = { ...chasing, dls_revision: { innings_number: 2, target_runs: 88, overs: 12 } };
     expect(settingsNotes(own, { oversPerInnings: 15 })).toEqual(["The chase keeps its own 12 overs and its target of 88."]);
+    own.dls_revision.overs = 1;
+    expect(settingsNotes(own, { oversPerInnings: 15 })).toEqual(["The chase keeps its own 1 over and its target of 88."]);
   });
 
   it("has nothing to warn of in the first innings, or of a rule for the balls to come", () => {

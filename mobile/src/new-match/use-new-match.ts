@@ -53,7 +53,7 @@ export function useNewMatch(uid: string, asked: { tournamentId?: string; clubId?
   const [requests] = useState(requestIds);
   const [problem, setProblem] = useState<string | null>(null);
 
-  const wizard = useMatchWizardDataQuery(uid);
+  const wizard = useMatchWizardDataQuery(uid, Boolean(before));
   // Read again without a signal it answers with no teams: those there stay.
   const [mine, setMine] = useState(wizard.data);
   if (wizard.data && wizard.data !== mine && !(wizard.data.error && mine)) setMine(wizard.data);
@@ -107,30 +107,34 @@ export function useNewMatch(uid: string, asked: { tournamentId?: string; clubId?
     : askedClub && !scope.data.clubs.some((c) => c.id === askedClub)));
   const also = useAlsoScoring(uid, tournamentId, before?.id);
   const [again, setAgain] = useState(before);
-  const ready = Boolean(mine && !mine.error && !lost && (scope.data || !(tournamentId || (again && askedClub))));
+  const known = Boolean(mine && !mine.error && !lost && (scope.data || !(tournamentId || (again && askedClub))));
   // Both teams of the match before, now that it is known which may still be chosen.
-  if (again && ready) {
-    setAgain(null);
+  if (again && known) {
     const [may1, may2] = [new Set(may[1].map((t) => t.id)), new Set(may[2].map((t) => t.id))];
     const { team1Id, team2Id, clubSide: side } = sidesAfter(again, may1, may2);
-    setIds({ 1: team1Id, 2: team2Id });
-    setCounted({ pair: `${clubId} ${team1Id} ${team2Id}`, side });
+    // An opponent made on the spot is missing in the list of an earlier page: only one read since says that a team is not theirs.
+    if ((team1Id && team2Id) || (wizard.isFetchedAfterMount && !wizard.error && wizard.data === mine)) {
+      setAgain(null);
+      setIds({ 1: team1Id, 2: team2Id });
+      setCounted({ pair: `${clubId} ${team1Id} ${team2Id}`, side });
+    }
   }
+  const ready = known && !again;
   // Nothing remembered, chosen or made here yet (an opponent made here is one more team they run): the one team somebody runs is theirs.
-  const only = ready && !again && !lastTeam1Id && !ids[1] && !ids[2] && !made.length && onlyTeamOf(from);
+  const only = ready && !lastTeam1Id && !ids[1] && !ids[2] && !made.length && onlyTeamOf(from);
   if (only) setIds({ 1: only, 2: "" });
   const retry = useCallback(() => {
     // One that is still on its way is left to arrive.
     for (const area of ["matchWizardData", "tournamentRegistrations", "matchWizardScope"]) void queries.invalidateQueries({ queryKey: [area] }, { cancelRefetch: false });
   }, [queries]);
   // Other pages try again by themselves; these answers do not count as failed.
-  const failed = lost || Boolean(mine?.error);
+  const failed = lost || Boolean(!ready && wizard.data?.error);
   useEffect(() => {
     if (!failed) return undefined;
     const again = setInterval(retry, 5_000);
     return () => clearInterval(again);
   }, [failed, retry]);
-  const trouble = ready ? null : (wizard.error ?? entered.error ?? scope.error ?? (mine?.error ? new Error(mine.error) : lost || !online ? new Error("offline") : null));
+  const trouble = ready ? null : (wizard.error ?? entered.error ?? scope.error ?? (wizard.data?.error ? new Error(wizard.data.error) : lost || !online ? new Error("offline") : null));
   const missing = setupBlocker(valuesOf(rules, details, sides[1], sides[2]), new Set(may[1].map((t) => t.id)), new Set(may[2].map((t) => t.id)), organises);
 
   /** A new team, in the tournament at once. Null: it was not made, and the person was told why. */

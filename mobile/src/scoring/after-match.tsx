@@ -102,7 +102,9 @@ function Over({ s, onShare }: { s: LoadedScreen; onShare: () => void }) {
             testID="next-step"
             icon={STEP_ICON[step.kind]}
             title={step.title}
+            titleLines={0}
             note={step.note}
+            noteLines={0}
             disabled={!step.path && !step.retry}
             end={step.busy ? <ActivityIndicator color={colors.primary} /> : undefined}
             onPress={() => (step.path ? go(step.path) : step.retry?.())}

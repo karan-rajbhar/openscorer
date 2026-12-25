@@ -176,7 +176,8 @@ export function NamedPeople({
   return (
     <>
       {confirmDialog}
-      <form onSubmit={invite} className="flex gap-2">
+      {/* Beside the button the narrowest phones have no room for the words in the field. */}
+      <form onSubmit={invite} className="flex gap-2 max-[359px]:flex-col">
         <label htmlFor={`${role}-search-input`} className="sr-only">
           Add {role} by name or email
         </label>

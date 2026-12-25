@@ -1,5 +1,5 @@
 // @vitest-environment node
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
 import type { NextStep } from "~/app/matches/[id]/score/screen/use-next-step";
@@ -14,7 +14,10 @@ const APP = "../../../mobile";
 let step: NextStep | null;
 const went: string[] = [];
 const asked = vi.fn();
-const own: Record<string, unknown> = { go: (path: string) => void went.push(path), useIsFocused: () => true };
+const own: Record<string, unknown> = {
+  go: (path: string) => void went.push(path), useIsFocused: () => true,
+  Row: ({ titleLines = 2, noteLines = 2, ...of }: { titleLines?: number; noteLines?: number }) => <div data-lines={`${titleLines} ${noteLines}`}>{(parts.Row as (of: object) => ReactNode)(of)}</div>,
+};
 const all = new Proxy(own, { get: (_of, name) => (typeof name === "string" && name in own ? own[name] : (parts as Record<string | symbol, unknown>)[name]), has: (_of, name) => name in parts });
 for (const file of [
   ...["react-native", "expo-router", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`),
@@ -39,6 +42,8 @@ it("leads a scorer on right under \"Share the result\"", () => {
   const buttons = [...document.querySelectorAll("button")].map((b) => b.dataset.testid);
   expect(buttons.slice(0, 3)).toEqual(["share-result", "next-step", "Scorecard"]);
   expect(row()!.textContent).toContain("Next: Tin Shed v Copper Mill Today, 09:50");
+  // Who plays and where is there to the end, in large letters too.
+  expect(row()!.parentElement!.dataset.lines).toBe("0 0");
   fireEvent.click(row()!);
   expect(went).toEqual(["/matches/m2/score"]);
   // A page opened from here lies over this one, and it asks nothing there.

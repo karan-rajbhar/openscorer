@@ -135,6 +135,22 @@ describe("DlsCalculatorModal", () => {
     );
   });
 
+  it("speaks of one over as one", () => {
+    render(<DlsCalculatorModal match={chase} canEdit={true} />);
+    fireEvent.click(screen.getByRole("button", { name: /DLS calculator/i }));
+    fireEvent.change(screen.getByLabelText("Overs bowled"), {
+      target: { value: "0" },
+    });
+    fireEvent.change(screen.getByLabelText("Second innings overs"), {
+      target: { value: "1" },
+    });
+    expect(screen.getByText("1 over")).toBeInTheDocument();
+    expect(screen.getByText("runs in 1 over")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^Set target: \d+ runs in 1 over$/ }),
+    ).toBeInTheDocument();
+  });
+
   it("counts the overs and wickets at the stoppage in the target", () => {
     render(<DlsCalculatorModal match={chase} canEdit={true} />);
     fireEvent.click(screen.getByRole("button", { name: /DLS calculator/i }));

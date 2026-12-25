@@ -29,7 +29,8 @@ vi.doMock("~/lib/blocks/use-blocks", () => ({ useBlocked: () => new Set() }));
 vi.doMock("~/app/teams/actions", () => ({}));
 vi.doMock("~/app/tournaments/actions", () => ({}));
 vi.doMock("~/lib/hooks/useMatchQueries", () => ({
-  useMatchWizardDataQuery: () => ({ data: read.mine }),
+  // Read by this page (`again-kept-list.test.tsx` has one from before it).
+  useMatchWizardDataQuery: () => ({ data: read.mine, isFetchedAfterMount: true }),
   useTournamentRegistrationsQuery: () => ({}),
   useMatchWizardScopeQuery: ({ clubId }: { clubId?: string }) => (clubId ? { data: read.club } : {}),
   useClubRecordsQuery: () => ({}),

@@ -1,5 +1,5 @@
 import { ClipboardList, ClipboardPaste } from "lucide-react-native";
-import { useRef, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { Clipboard, View } from "react-native";
 import { toast } from "@/bridge/toast";
 import { FoundRow } from "@/teams/found-players";
@@ -9,6 +9,7 @@ import { Chip } from "@/ui/chip";
 import { Field } from "@/ui/field";
 import { List, Row } from "@/ui/list";
 import { T } from "@/ui/text";
+import { ToTop } from "@/ui/to-top";
 import { useAim } from "~/components/auction/use-aim";
 import { MAX_PASTED_NAMES, namesFrom, twiceIn } from "~/lib/auction/names";
 import type { Into } from "~/lib/auction/pasted";
@@ -16,27 +17,60 @@ import { keepPastedText, pastedText } from "~/lib/auction/pasted-text";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { lookUpPlayers } from "~/lib/player-lookup";
 import { foundPlayerHint, type FoundPlayer } from "~/lib/player-search";
-import { addKnown, requests, Rows, Tick, type AddOf, type Shown } from "./add-parts";
-import { AT_ONCE, fullSaid, heldBack, inOf, inSaid, isIn, keepSaid, lineSaid, listSaid, partSaid, pastedOf, playersSaid, toSend, twiceSaid, type Pasted } from "./players-words";
+import { addKnown, requests, Rows, Tick, type AddOf, type Shown, type Skipped } from "./add-parts";
+import { AT_ONCE, fullSaid, heldBack, inOf, inSaid, isIn, keepSaid, lineSaid, listSaid, outSaid, partSaid, pastedOf, playersSaid, toSend, twiceSaid, type Pasted } from "./players-words";
 
 /** The way to a list of names, where nothing is typed. `waiting`: how many of it are not in yet. */
 export const PasteRow = ({ waiting, onPress }: { waiting: number; onPress: () => void }) =>
   <Row testID="way-paste" icon={ClipboardList} title="Paste a list of names" note={waiting ? `${waiting} ${waiting === 1 ? "name is" : "names are"} waiting there` : "From WhatsApp or a note"} onPress={onPress} />;
 
 /** What a list is given: who is there already, and how the others get there. */
-interface PasteOf extends Pick<AddOf, "people" | "send" | "busy"> {
+interface PasteOf extends Pick<AddOf, "people" | "send" | "busy" | "went"> {
   into: Into;
-  /** A page that keeps no count of its own has who was left out said to it. */
-  went?: AddOf["went"];
   /** Its members are found first. */
   clubId: string | null | undefined;
   /** The page is read again after it. An auction's documents, and a new match, know by themselves who came in. */
   reads?: boolean;
 }
 
-const tellLeftOut: AddOf["went"] = (_names, skipped = []) => {
-  if (skipped.length) toast.error(`${skipped.map((s) => s.name).join(", ")} could not be added: ${skipped[0]!.reason}`);
-};
+const NOBODY: readonly Skipped[] = [];
+
+/** It stands at the top of the sheet: whoever has ticked people further down is taken there. */
+function LeftOut({ skipped }: { skipped: readonly Skipped[] }) {
+  const toTop = useEffectEvent(useContext(ToTop));
+  useEffect(() => { if (skipped.length) toTop(); }, [skipped]);
+  return outSaid(skipped).map((said) => <T key={said} v="small" c="danger" accessibilityLiveRegion="polite">{said}</T>);
+}
+
+/**
+ * Who could not be added to a team, and why, for as long as its sheet is open:
+ * a toast is gone before anybody notices that one of fifteen is missing. With
+ * the sheet closed by then a toast says it, and the sheet when it is opened again.
+ */
+export function useLeftOut(open: boolean, busy: boolean): Pick<AddOf, "went"> & { leftOut: ReactNode } {
+  const [skipped, setSkipped] = useState(NOBODY);
+  /** What of it could be read before the sheet was closed: nothing of a list that is still going in. */
+  const [read, setRead] = useState(NOBODY);
+  const [was, setWas] = useState(open);
+  if (was !== open) {
+    setWas(open);
+    if (!open) setRead(busy ? NOBODY : skipped);
+    else if (!busy && skipped === read) setSkipped(NOBODY);
+  }
+  const up = useRef(open);
+  useEffect(() => {
+    up.current = open;
+    return () => { up.current = false; };
+  }, [open]);
+  return {
+    leftOut: <LeftOut skipped={skipped} />,
+    went: (_names, out = []) => {
+      if (!out.length) return;
+      setSkipped((is) => [...is.filter((s) => out.every((again) => again.id !== s.id)), ...out]);
+      if (!up.current) for (const said of outSaid(out)) toast.error(said);
+    },
+  };
+}
 
 /**
  * A list of names, as it goes round in a chat. Each is looked up first; who
@@ -45,7 +79,7 @@ const tellLeftOut: AddOf["went"] = (_names, skipped = []) => {
  * the phone: the sheet may be pulled down, or the page left, by mistake.
  * `waiting`: how many names are not in yet.
  */
-export function usePaste({ into, clubId, people, send, busy, went = tellLeftOut, reads = false }: PasteOf, open: boolean, leave: () => void): Shown & { waiting: number } {
+export function usePaste({ into, clubId, people, send, busy, went, reads = false }: PasteOf, open: boolean, leave: () => void): Shown & { waiting: number } {
   const [text, setOwnText] = useState(() => pastedText(into.id));
   const setText = (text: string) => { setOwnText(text); keepPastedText(into.id, text); };
   /** What becomes of each name; null until they were looked up. */
