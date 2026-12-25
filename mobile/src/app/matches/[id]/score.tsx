@@ -20,6 +20,7 @@ import { BattersSheet, BowlerSheet, TossSheet } from "@/scoring/pick-sheets";
 import { SaveState } from "@/scoring/save-state";
 import { ScorersSheet } from "@/scoring/scorers-sheet";
 import { SettingsSheet } from "@/scoring/settings-sheet";
+import { ShotQuestion, useAsksWhere } from "@/scoring/shot-question";
 import { SquadSheet } from "@/scoring/squad-sheet";
 import { openShare } from "@/matches/match-sheet-store";
 import { useRememberScoring } from "@/shortcuts/scoring-now";
@@ -62,6 +63,7 @@ function Scoring({ s }: { s: LoadedScreen }) {
   const inset = useSafeAreaInsets();
   const [tools, setTools] = useState(false);
   const [scorers, setScorers] = useState(false);
+  const asksWhere = useAsksWhere();
   // A page opened from here lies over this one, in the phone's own colours.
   const inFront = useIsFocused();
   const { match } = s;
@@ -108,11 +110,12 @@ function Scoring({ s }: { s: LoadedScreen }) {
           </>
         )}
       </ScrollView>
+      {keypad ? <ShotQuestion s={s} covered={!inFront || tools || scorers || s.scoringKeyboardSuppressed} /> : null}
       {keypad && (
         <View style={{ borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.background, paddingBottom: Math.max(inset.bottom, 10) }}>
           <View style={{ width: "100%", maxWidth: 640, alignSelf: "center" }}>
             <Keypad
-              onScore={(runs, extra) => void s.onScore(runs, extra)}
+              onScore={(runs, extra) => void s.onScore(runs, extra, undefined, asksWhere(runs))}
               onWicket={s.openWicketDialog}
               onUndo={() => void s.handleUndo()}
               onSwapEnds={swap}

@@ -10,7 +10,7 @@ export type Tool =
   | "fix" | "penalty"
   | "retire" | "end" | "target" | "break"
   | "superOver" | "scorecard" | "share" | "stream" | "squads" | "replace" | "settings" | "scorers" | "draw" | "abandon"
-  | "sunlight" | "voice" | "lockScreen";
+  | "sunlight" | "voice" | "askWhere" | "lockScreen";
 
 /**
  * Only what makes sense now, the likely ones first. Once the match is over its
@@ -37,7 +37,7 @@ export function toolGroups({ match, isScorer, inningsOver }: { match: Match; isS
       ["draw", twoInnings],
       ["abandon", isScorer && !over],
     ]) },
-    { title: "This phone", tools: now([["sunlight", true], ["voice", !over], ["lockScreen", !over]]) },
+    { title: "This phone", tools: now([["sunlight", true], ["voice", !over], ["askWhere", isScorer && !over], ["lockScreen", !over]]) },
   ].filter((group) => group.tools.length > 0);
 }
 

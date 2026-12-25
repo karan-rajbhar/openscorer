@@ -21,6 +21,7 @@ import { AskDiscard } from "./ask";
 import { Tiles } from "./ball-sheets";
 import { afterRain, rainOf, type Rain } from "./rain";
 import { RainView } from "./rain-view";
+import { useAskRows } from "./shot-question";
 import { endTitle, toolGroups, type Tool } from "./tools";
 import { NO_SIGNAL, OTHER, whyAbandoned } from "./words";
 
@@ -60,6 +61,7 @@ export function ToolsSheet({ s, open, onClose, onShare, onScorers }: { s: Loaded
     abandon: <Row key="abandon" testID="tool-abandon" icon={Ban} danger title="Abandon the match" note="Rain, light, or a side did not turn up" onPress={then(() => s.setShowAbandonMatchDialog(true))} />,
     sunlight: <SwitchRow key="sunlight" testID="sunlight" icon={Sun} title="Bright sunlight colours" on={s.sunlightMode} onToggle={s.toggleSunlightMode} />,
     voice: <SwitchRow key="voice" icon={Volume2} title="Say each ball aloud" on={s.voiceAnnouncements} onToggle={s.toggleVoiceAnnouncements} />,
+    askWhere: useAskRows(),
     lockScreen: <SwitchRow key="lockScreen" testID="lock-screen" icon={BellRing} title="Score on the lock screen" note="Tap it to come straight back here" on={lock.on} onToggle={lock.toggle} />,
   };
   return (

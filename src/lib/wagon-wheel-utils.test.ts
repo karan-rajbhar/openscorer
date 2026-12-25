@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getSectorFromAngle, SECTORS } from "./wagon-wheel-utils";
+import { getSectorFromAngle, SECTOR_ROWS, SECTORS } from "./wagon-wheel-utils";
 
 describe("wagon wheel sectors (seen as on TV, from behind the bowler)", () => {
   it("puts straight shots at the bottom, down the picture from the batter", () => {
@@ -17,6 +17,13 @@ describe("wagon wheel sectors (seen as on TV, from behind the bowler)", () => {
   it("puts fine leg and third man behind the batter, at the top", () => {
     expect(getSectorFromAngle(350).id).toBe("third_man");
     expect(getSectorFromAngle(10).id).toBe("fine_leg");
+  });
+
+  it("lies the same way in two rows of four", () => {
+    expect(SECTOR_ROWS.map((row) => row.map((s) => s.label))).toEqual([
+      ["Point", "Third man", "Fine leg", "Square leg"],
+      ["Cover", "Long off", "Long on", "Mid-wicket"],
+    ]);
   });
 
   it("covers the whole field with 8 sectors and no gaps", () => {

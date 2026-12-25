@@ -85,6 +85,15 @@ export const SECTORS: SectorInfo[] = [
   },
 ];
 
+const lies = (s: SectorInfo) => polarToCartesian(0, 0, 1, s.midAngle);
+const leftToRight = (a: SectorInfo, b: SectorInfo) => lies(a).x - lies(b).x;
+
+/** The eight in two rows as they lie in the picture: behind the striker, then down the ground. */
+export const SECTOR_ROWS: SectorInfo[][] = [
+  SECTORS.filter((s) => lies(s).y < 0).sort(leftToRight),
+  SECTORS.filter((s) => lies(s).y > 0).sort(leftToRight),
+];
+
 /**
  * Converts polar coordinates (angle from 12 o'clock, radius) into SVG Cartesian (x, y).
  */
