@@ -82,6 +82,18 @@ describe("Who comes in?", () => {
     expect(text()).toContain("goes for both sides");
   });
 
+  it("has the squad, and the field to add somebody, before the way to end the innings unless the match has it so", () => {
+    // Who adds each batter as they walk in has nobody left at every wicket.
+    const endsLast = (rule: boolean) => {
+      cleanup();
+      render(<BattersSheet s={screenOf(rule, ["a1", "a2"])} />);
+      const end = [...document.querySelectorAll("button")].find((b) => b.textContent === END)!;
+      return Boolean(byId("pick-a2").compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING);
+    };
+    expect(endsLast(false)).toBe(true);
+    expect(endsLast(true)).toBe(false);
+  });
+
   it("does not push it while others can come in, nor in a match that is played otherwise or a super over", () => {
     const show = (s: object) => { cleanup(); render(<BattersSheet s={s} />); return keys(); };
     expect(show(screenOf(true, ["a1", "a2", "a3"]))).toEqual([`${KEY} (outline)`, `${END} (outline)`]);
