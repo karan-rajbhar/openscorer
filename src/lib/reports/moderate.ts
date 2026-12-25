@@ -199,14 +199,18 @@ const HOURS: Record<ReportReason, number> = {
 
 const hoursAfter = (at: string, hours: number) => new Date(Date.parse(at) + hours * 60 * 60 * 1000).toISOString();
 
-/** Counted from the first report that nobody has answered. Null: nothing has to be done in time, as about a picture that is hidden. */
-function dueOf({ open_at, said, done }: ReportDoc, hidden: boolean): string | null {
+/**
+ * Counted from the first report that nobody has answered. Null: nothing has to
+ * be done in time, as about a picture that is hidden (`isOff`: what was said of
+ * one at that time is about one that is).
+ */
+function dueOf({ open_at, said, done }: ReportDoc, isOff: (at: string) => boolean): string | null {
   if (open_at === null) return null;
   const answered = done.at(-1)?.at ?? "";
   const waiting = said.filter((s) => s.at > answered);
   // No more of them were kept, and it was only counted.
   const all = waiting.length ? waiting : [{ why: "other" as const, at: open_at }];
-  const left = all.filter(({ why }) => !hidden || !(why === "picture" || hidesAtOnce(why)));
+  const left = all.filter(({ why, at }) => !isOff(at) || !(why === "picture" || hidesAtOnce(why)));
   return left.map(({ why, at }) => hoursAfter(at, HOURS[why])).sort()[0] ?? null;
 }
 
@@ -226,7 +230,8 @@ function look(report: ReportDoc, thing: Doc | null): Pick<ShownReport, "picture"
     ],
     hidden: (thing && hidden[0]?.at) ?? null,
     back: back.length > 0,
-    due: thing && dueOf(report, hidden.length > 0),
+    // They may have put up another since, and what is said from then on is about that.
+    due: thing && dueOf(report, (at) => hidden.length > 0 && (up.length === 0 || at <= hidden.at(-1)!.at)),
   };
 }
 
@@ -364,10 +369,11 @@ export async function hidePictures(it: Case, may: () => Promise<boolean>, fine: 
  * {@link act}. Null: there is one that they have not seen.
  */
 async function findFine(it: Case, report: ReportDoc, looked?: string[]): Promise<{ back: KeptPicture[]; fine: string[] } | null> {
+  const { picture, covered } = look(report, it.thing);
   // An app from before there were any to cover shows this one, and nothing that is off.
-  const seen = looked ?? [look(report, it.thing).picture];
+  const seen = looked ?? [picture];
   const off = backOf(report, it.thing);
-  if (!off.every((k) => seen.includes(linkOf(k)))) return null;
+  if (looked ? covered.some(({ link }) => !looked.includes(link)) : off.length) return null;
   const up = picturesOf(it.kind, it.thing).filter(({ link }) => seen.includes(link) || report.fine?.includes(link));
   const back = await putPicturesBack(it, off);
   return { back, fine: [...up, ...back].map(({ link }) => link) };

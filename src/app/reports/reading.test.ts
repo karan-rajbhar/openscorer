@@ -198,6 +198,18 @@ describe("how soon", () => {
     expect((await shown("match_gone")).due).toBeNull();
   });
 
+  it("is that of the picture that everybody can see, once there is another", async () => {
+    await reported("team", "t1", "maker", "asha", "2026-12-24T09:00:00Z", "sexual");
+    await keepPictures(ds, "team_t1", [{ field: "logo_url", path: "kept/x", url: null }], true, new Date("2026-12-24T09:00:01Z"));
+    // They have put this one up since. Nobody has said anything about it.
+    expect(await shown("team_t1")).toMatchObject({ hidden: expect.any(String), due: null, covered: [{ up: false }, { up: true }] });
+    // Now somebody has, and it could not go: storage did not answer, or it was one too many that day.
+    await reported("team", "t1", "maker", null, "2026-12-24T12:00:00Z", "child");
+    expect(await shown("team_t1")).toMatchObject({ hidden: expect.any(String), due: after(2, "2026-12-24T12:00:00Z") });
+    await ds.update("teams", "t1", { logo_url: null });
+    expect((await shown("team_t1")).due).toBeNull();
+  });
+
   it("is the order of the list: the most urgent first", async () => {
     await matches("week", "day", "late", "now");
     await reported("match", "week", "maker", "asha", "2026-12-24T09:00:00Z", "other");
@@ -402,6 +414,15 @@ describe("a picture that is hidden", () => {
     expect((await reportOf("team_t1")).done[0]!.back).toBeUndefined();
     expect((await doc("teams", "t1")).logo_url).toBe(another);
     expect((await reportOf("team_t1")).kept).toHaveLength(1);
+  });
+
+  it("is not decided by who has not seen that other one, reported when no more could go that day", async () => {
+    const { another, report } = await andAnother();
+    await reported("team", "t1", "maker", null, "2099-01-01T00:00:00Z", "child");
+    expect((await actOnReport("team_t1", "fine", [links(report)[0]!])).error).toMatch(/look at it again/i);
+    expect(await reportOf("team_t1")).toMatchObject({ closed_at: null, done: [] });
+    expect((await actOnReport("team_t1", "fine", links(await shown("team_t1")))).error).toBeNull();
+    expect((await reportOf("team_t1")).fine).toEqual([another]);
   });
 
   it("leaves none on its pages once the picture is taken off, whichever it is by now", async () => {
