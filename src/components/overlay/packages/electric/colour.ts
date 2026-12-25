@@ -104,7 +104,7 @@ function enamel({ main: chosen, trim }: SideColours, own: OwnColours | null, gla
     lamp: contrast(edge, "#070424") < 2.4 ? glow : edge,
     rim: tone(glow, 0.18, 0.7),
     /** Its line in a chart, and its name beside it. */
-    mark: until(main, contrast(WHITE, glass[1]!) > 4.5 ? 0.02 : -0.02, (c) => glass.every((g) => contrast(c, g) >= 5.2)),
+    mark: until(main, contrast(WHITE, glass[1]!) > 4.5 ? 0.02 : -0.02, (c) => glass.every((g) => contrast(c, g) >= 4)),
     line,
     body: contrast(line, WHITE) < 1.6 ? (pale ? tint : glow) : line,
     "film-main": tint,
