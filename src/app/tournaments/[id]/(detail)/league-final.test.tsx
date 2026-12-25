@@ -197,6 +197,19 @@ describe("a league's final on the site", () => {
     expect(lines()).toEqual(["Upcoming", "Results"]);
   });
 
+  it("may have been played already, made by hand: the notice that asks for one asks that too", async () => {
+    const notice = () => within(screen.getByRole("status"));
+    await league(LEAGUE);
+    await open();
+    expect(notice().queryByRole("button", { name: /is the final/ })).toBeNull();
+    await league([...LEAGUE, won("owls", "kites", 9)]);
+    await open();
+    fireEvent.click(notice().getByRole("button", { name: "Mill Owls vs Harbour Kites is the final: leave it out of the table" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("The table leaves the final out"));
+    await open();
+    expect(isOver()).toBeNull();
+  });
+
   it("is not wanted where the table decides: the tournament is closed", async () => {
     // Its last day has passed too: one thing is asked, not two.
     await league(LEAGUE, { end_date: "2026-07-05" });

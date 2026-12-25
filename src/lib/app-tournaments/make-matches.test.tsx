@@ -188,6 +188,24 @@ describe("a league that goes on", () => {
     await times.tap("share-link");
     expect(heard.shared[0]).toContain("16:00 Final: Team A v Team");
   });
+
+  it("asks whether a match made by hand after it was its final", async () => {
+    vi.setSystemTime(new Date(2026, 11, 26, 15, 50));
+    const played = (home: string, away: string, hour: number, more = {}) => planned(home, away, [26, hour], { ...over(home, [26, hour]), ...more });
+    cup(["A", "B", "C"], {}, { matches: [played("A", "B", 10), played("A", "C", 11), played("B", "C", 12), played("B", "A", 14, { created_at: "2026-12-26T07:00:00.000Z" })] });
+    await recalculateTournamentStandings(state.ds, CUP);
+    const points = () => Object.fromEntries(state.ds.all("tournament_standings").map((r) => [r.team_id, r.points]));
+    expect(points()).toEqual({ A: 4, B: 4, C: 0 });
+    const page = await next("Final or semi-finals");
+    expect(page.sheet()).toContain("This is the final Team B v Team A. Leave it out of the table");
+    await page.tap("mark-final");
+    expect(heard.toasts).toEqual(["The table leaves the final out"]);
+    expect(page.sheet()).toBeNull();
+    expect(points()).toEqual({ A: 4, B: 2, C: 0 });
+    // It was: nothing is left to ask.
+    page.close();
+    expect((await open()).all()).not.toContain("The league is over");
+  });
 });
 
 describe("a cup with groups", () => {

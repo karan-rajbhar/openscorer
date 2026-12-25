@@ -138,6 +138,9 @@ describe("what waits for the organiser", () => {
     const played = [won("a", "b"), won("a", "c"), won("b", "c")];
     expect(todosOf(league(played), NOW)).toEqual([{ key: "round", title: "The league is over", note: "Make a final, or let the table decide" }]);
     expect(roundTitle(league(played))).toBe("The league is over");
+    // Two of them have met once more since: that may have been it.
+    const since = { ...won("b", "a"), scheduled_at: "2026-07-20T10:00:00.000Z" };
+    expect(todosOf(league([...played, since]), NOW)).toEqual([{ key: "round", title: "The league is over", note: `Was ${since.team1.name} v ${since.team2.name} the final?` }]);
     // One is still to be played, or nobody has made it yet: only who asks for it.
     for (const some of [[match("a", "b"), ...played.slice(1)], played.slice(1)]) {
       expect([todos(league(some)), roundTitle(league(some))]).toEqual([[], "Final or semi-finals"]);
