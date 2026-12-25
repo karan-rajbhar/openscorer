@@ -1,0 +1,674 @@
+/*
+ * Electric. Everything leans by 15 degrees, one light falls from above, and
+ * only what comes or changes ever moves.
+ */
+
+/* One family: upright and semi-condensed for words, in capitals; the italic for every number that lives. */
+.look {
+  position: fixed;
+  color: var(--el-ink);
+  font-family: var(--pkg-font-display);
+  font-feature-settings: "case" 1;
+  font-kerning: normal;
+  font-variant-numeric: lining-nums;
+  line-height: 1.2;
+  text-rendering: geometricPrecision;
+  text-transform: uppercase;
+  white-space: nowrap;
+  word-spacing: 0.11em;
+}
+.name {
+  font-weight: 700;
+  font-stretch: 82%;
+}
+.head {
+  font-weight: 800;
+  font-stretch: 90%;
+  letter-spacing: 0.2px;
+}
+.lab {
+  font-weight: 600;
+  font-stretch: 84%;
+  letter-spacing: 0.4px;
+}
+/* The italic leans 11.7 degrees: the rest of the way it is pushed, so that a 1 stands parallel to the edge beside it. */
+.num {
+  display: inline-block;
+  font-style: italic;
+  font-weight: 850;
+  font-stretch: 84%;
+  transform: skewX(-3.4deg);
+  transform-origin: 0 80%;
+}
+/* The score: a little air on both sides of its stroke, and nothing on the bar is as white or as large. */
+.total {
+  display: inline-block;
+  font-style: italic;
+  font-weight: 780;
+  font-stretch: 84%;
+  letter-spacing: 0.01em;
+  transform: skewX(-3.4deg);
+  transform-origin: 0 80%;
+}
+/* Every figure in a cell of one width. A new one rolls up into it. */
+.digit {
+  display: inline-block;
+  font-style: inherit;
+}
+.digit[data-digit] {
+  width: 0.55em;
+  text-align: center;
+}
+.lab .digit[data-digit] {
+  width: 0.525em;
+}
+.total .digit:not([data-digit]) {
+  padding: 0 0.035em;
+}
+/* What leans over its box at the end is not cut there. */
+.num,
+.total,
+.num > span:first-child,
+.total > span:first-child {
+  overflow: visible;
+}
+
+.on {
+  position: absolute;
+  display: flex;
+  align-items: baseline;
+}
+.on::before {
+  width: 0;
+  height: 100px;
+  content: "";
+}
+.rows {
+  position: relative;
+  display: block;
+  text-align: center;
+}
+.rows > span {
+  position: absolute;
+  overflow: hidden;
+  width: 100%;
+  padding-right: 6px;
+  margin-right: -6px;
+  text-overflow: ellipsis;
+  box-sizing: content-box;
+}
+.rows > .probe {
+  width: auto;
+  visibility: hidden;
+}
+
+/* ---- crests and players ---- */
+.crest {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 3px 4px rgba(4, 2, 24, 0.6));
+}
+.crestword {
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 80%;
+}
+.frame,
+.shot,
+.shot img {
+  position: absolute;
+}
+.shot {
+  inset: 0;
+}
+.shot img {
+  max-width: none;
+  object-fit: cover;
+}
+
+/* ---- the score bar ---- */
+.bar {
+  left: 0;
+  width: 1920px;
+  height: 97px;
+}
+.corner {
+  bottom: 36px;
+  left: 64px;
+  width: 600px;
+  height: 194px;
+}
+.layer {
+  position: absolute;
+  inset: 0;
+}
+.current {
+  position: absolute;
+  inset: 0;
+  transition:
+    transform 0.38s cubic-bezier(0.3, 0.9, 0.3, 1),
+    opacity 0.25s;
+}
+.current[data-off] {
+  opacity: 0;
+}
+/* The letters change when the light is halfway across. */
+.cell {
+  position: absolute;
+  inset: 0 auto 0 0;
+}
+.cell,
+.cell .lab {
+  transition: color 0s 0.14s;
+}
+/* Two sides, and not three letters of one. */
+.versus {
+  font-weight: 500;
+  text-transform: none;
+}
+.bat {
+  margin-right: 9px;
+  overflow: visible;
+}
+.said,
+.out {
+  position: absolute;
+  inset: 0 auto 0 0;
+}
+.said[data-gone] {
+  visibility: hidden;
+}
+.out {
+  color: #fff;
+}
+
+/* A mark's window is the strip over the bar: the plate comes up in it from behind the edge. */
+.mark {
+  position: absolute;
+  top: -24px;
+  height: 25px;
+  overflow: hidden;
+  padding: 0 8px;
+  margin-left: -8px;
+}
+.mark[data-below] {
+  top: 96px;
+}
+.mark > span {
+  display: block;
+  height: 100%;
+  padding: 0 14px;
+  color: var(--el-ink);
+  background: linear-gradient(var(--el-g2), var(--el-g0));
+  box-shadow: inset 0 1.5px 0 var(--el-volt);
+  transform: skewX(-15deg);
+}
+.mark > [data-live] {
+  color: var(--el-tile-ink);
+  background: linear-gradient(90deg, var(--el-tile-a), var(--el-tile-b) 170%);
+  box-shadow: inset 0 1.5px 0 #fff;
+}
+.mark b {
+  display: block;
+  font-size: 19px;
+  line-height: 25px;
+  transform: skewX(15deg);
+}
+
+.gauge {
+  position: absolute;
+  display: flex;
+  gap: 3px;
+  background: rgba(8, 5, 38, 0.72);
+  box-shadow: 0 0 0 4px rgba(8, 5, 38, 0.72), 0 5px 0 rgba(255, 255, 255, 0.4);
+  transform: skewX(-15deg);
+}
+.gauge i {
+  display: grid;
+  place-items: center;
+  padding: 0 4px;
+  color: #0b0824;
+  font-style: normal;
+}
+.gauge b {
+  font-size: 21px;
+  font-weight: 800;
+  font-stretch: 84%;
+  line-height: 1;
+  transform: skewX(15deg);
+}
+.gauge [data-ball="run"] {
+  background: linear-gradient(#fff, #e8ebff 24%, #b9c1ee);
+  box-shadow: inset 0 1.4px 0 #fff;
+}
+.gauge [data-ball="four"] {
+  color: #fff;
+  background: linear-gradient(#4da3ff, #1763f0 24%, #0a3cb8);
+}
+.gauge [data-ball="six"] {
+  color: #fff;
+  background: linear-gradient(#d18bff, #8f2df0 24%, #5a10bd);
+}
+.gauge [data-ball="wicket"] {
+  color: #fff;
+  background: linear-gradient(#ff7a80, #d9142a 24%, #9a0518);
+}
+.gauge [data-ball="extra"] {
+  background: linear-gradient(#e3dcff, #b7aef5 24%, #8b80dd);
+}
+.gauge [data-ball="dot"] {
+  background: linear-gradient(#4b4580, #2b2558);
+}
+.gauge [data-ball="dot"] b {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff;
+}
+.gauge [data-ball="next"] {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 2px var(--el-next);
+}
+.gauge [data-ball="none"] {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+
+/* ---- the moments ---- */
+.event {
+  inset: 0;
+}
+.climb {
+  position: absolute;
+  inset: 0;
+  transform: matrix(1, -0.112, 0, 1, 0, 107.52);
+  transform-origin: 0 0;
+}
+.shout {
+  font-family: var(--pkg-font-display);
+  font-style: italic;
+  font-weight: 900;
+}
+.tag {
+  position: absolute;
+  height: 54px;
+  padding: 0 32px;
+  background: linear-gradient(var(--a), var(--b) 50%, var(--c));
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.8),
+    11px 0 0 -4px var(--c),
+    11px 0 0 0 var(--edge);
+  transform: skewX(-15deg);
+}
+.tag[data-live] {
+  color: var(--el-tile-ink);
+  background: linear-gradient(90deg, var(--el-tile-a) 30%, var(--el-tile-b));
+  box-shadow: inset 0 1.5px 0 #d8f8ff;
+}
+.tag > span {
+  display: block;
+  font-weight: 700;
+  line-height: 54px;
+  transform: skewX(15deg);
+}
+.plain {
+  text-transform: none;
+}
+.burst,
+.fly,
+.topple {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.piece {
+  overflow: visible;
+}
+
+/* ---- the opener: when and where, who pays for it; and the league over the bar ---- */
+.above {
+  font-weight: 600;
+  font-stretch: 84%;
+  letter-spacing: 3px;
+  text-align: center;
+}
+/* The small word a little further along the lean, and right over the large one. */
+.sidename {
+  position: absolute;
+  line-height: 0.92;
+  text-align: center;
+}
+.sidename > .above {
+  padding-bottom: 10px;
+  transform: translateX(22px);
+}
+.cup {
+  position: absolute;
+  left: 64px;
+  top: 38px;
+}
+.when,
+.league {
+  position: absolute;
+  display: flex;
+  align-items: stretch;
+  transform: skewX(-15deg);
+}
+.when {
+  right: 78px;
+  top: 884px;
+  height: 112px;
+  box-shadow: 0 14px 22px rgba(2, 0, 15, 0.5);
+}
+.when::after {
+  position: absolute;
+  right: 0;
+  bottom: -6px;
+  left: 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--el-volt), #fff 16%, var(--el-volt) 34%, var(--el-vio) 60%);
+  content: "";
+}
+.when .plaque {
+  box-shadow: inset 0 1.5px 0 #fff;
+  transform: none;
+}
+.when .place > *,
+.league > :not(i) {
+  display: block;
+  transform: skewX(15deg);
+}
+.hour {
+  display: grid;
+  place-items: center;
+  padding: 0 34px;
+  color: var(--el-tile-ink);
+  background: linear-gradient(90deg, var(--el-tile-a) 30%, var(--el-tile-b));
+  box-shadow: inset 0 1.5px 0 #d8f8ff;
+  font-size: 70px;
+}
+.hour .num {
+  transform: skewX(11.6deg);
+}
+.place,
+.league {
+  background: linear-gradient(90deg, var(--el-g0), var(--el-g1) 45%, var(--el-g2));
+  box-shadow: inset 0 1.5px 0 var(--el-hair);
+}
+.place {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  max-width: 920px;
+  padding: 0 38px;
+}
+.place .lab {
+  color: var(--el-soft);
+}
+.when i,
+.league i {
+  width: 9px;
+  margin-left: 4px;
+  background: var(--el-vio);
+}
+.when i[data-slat="b"],
+.league i[data-slat="b"] {
+  width: 5px;
+  background: var(--el-volt);
+}
+.league {
+  left: 72px;
+  top: -900px;
+  height: 52px;
+  align-items: center;
+  padding-left: 78px;
+  color: var(--el-ink);
+  font-size: 24px;
+}
+.league > svg {
+  position: absolute;
+  left: -10px;
+  top: -13px;
+}
+.league .name {
+  overflow: hidden;
+  max-width: 580px;
+  text-overflow: ellipsis;
+}
+.league .lab {
+  margin-left: 16px;
+  color: var(--el-soft);
+  font-size: 22px;
+}
+.league i {
+  align-self: stretch;
+}
+.league .lab + i,
+.league .name + i {
+  margin-left: 24px;
+}
+.league i[data-slat="rule"] {
+  width: 1.6px;
+  margin: 13px 0 13px 16px;
+  background: var(--el-soft);
+}
+
+/* ---- sponsors and the running text ---- */
+.plaque {
+  display: inline-flex;
+  color: #0b0824;
+  background: linear-gradient(#fff, #f3f5ff 48%, #cfd5ec);
+  box-shadow:
+    inset 0 1.5px 0 #fff,
+    13px 0 0 -4px var(--el-vio),
+    0 10px 18px rgba(2, 0, 15, 0.4);
+  transform: skewX(-15deg);
+}
+.brand {
+  display: grid;
+  place-items: center;
+  padding: 0 34px;
+  transform: skewX(15deg);
+}
+.brand img {
+  display: block;
+  object-fit: contain;
+}
+.brand img[data-plain] {
+  filter: grayscale(1);
+}
+.sponsor {
+  right: 84px;
+}
+.turn {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.motto {
+  padding: 0 22px;
+  margin: 4px 22px 0 0;
+  color: var(--el-ink);
+  background: linear-gradient(90deg, var(--el-g0), var(--el-g2));
+  box-shadow: inset 0 1.5px 0 var(--el-volt);
+  font-size: 20px;
+  line-height: 34px;
+  transform: skewX(-15deg);
+}
+.motto > span {
+  display: block;
+  transform: skewX(15deg);
+}
+.ticker {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 44px;
+}
+.crawl {
+  position: absolute;
+  inset: 0 58px 0 62px;
+  font-size: 25px;
+  font-weight: 600;
+  font-stretch: 88%;
+  line-height: 45px;
+  text-transform: none;
+}
+
+/* How they come: the enamel shoots in from the left, up its slope; the word lands on it; the player rises; the plate is wiped on. */
+.falls {
+  animation: falls 0.22s ease-out backwards;
+}
+.shoots {
+  animation: shoots 0.42s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.meets {
+  animation: meets 0.42s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.strikes {
+  animation: strikes 0.34s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+  transform-origin: 958px 540px;
+}
+.lands {
+  animation: lands 0.46s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+.rises {
+  animation: rises 0.42s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.wipes {
+  animation: wipes 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+/* The trail grows with its ball. */
+.trail {
+  position: absolute;
+  inset: 0;
+  animation: trail 0.5s linear 0.26s backwards;
+}
+.trail[data-back] {
+  animation: trail-back 0.5s cubic-bezier(0.12, 0.8, 0.3, 1) 0.34s backwards;
+}
+.fly {
+  animation: fly 0.5s linear backwards;
+}
+.burst {
+  animation: burst 0.52s cubic-bezier(0.12, 0.8, 0.3, 1) backwards;
+}
+.topple {
+  animation: topple 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+@keyframes falls {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes shoots {
+  from {
+    transform: translateX(-2300px);
+  }
+}
+@keyframes meets {
+  from {
+    transform: translateX(2300px);
+  }
+}
+@keyframes strikes {
+  0% {
+    opacity: 0;
+    transform: scale(2.2);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(0.94);
+  }
+}
+@keyframes lands {
+  0% {
+    opacity: 0;
+    transform: translateX(-760px);
+  }
+  30% {
+    opacity: 1;
+  }
+  68% {
+    transform: translateX(16px);
+  }
+  86% {
+    transform: translateX(-5px);
+  }
+}
+@keyframes rises {
+  from {
+    opacity: 0;
+    transform: translate(-46px, 170px);
+  }
+}
+@keyframes wipes {
+  from {
+    clip-path: polygon(0 0, 0 0, -15% 100%, -15% 100%);
+  }
+  to {
+    clip-path: polygon(0 0, 130% 0, 115% 100%, -15% 100%);
+  }
+}
+@keyframes trail {
+  0% {
+    clip-path: inset(0 1590px 0 0);
+  }
+  20% {
+    clip-path: inset(0 1350px 0 0);
+  }
+  45% {
+    clip-path: inset(0 1060px 0 0);
+  }
+  70% {
+    clip-path: inset(0 820px 0 0);
+  }
+  100% {
+    clip-path: inset(0 590px 0 0);
+  }
+}
+@keyframes trail-back {
+  from {
+    clip-path: inset(0 0 0 1700px);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+/* Along the arc of its trail. */
+@keyframes fly {
+  0% {
+    opacity: 0;
+    transform: translate(-1000px, 360px) scale(0.4);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-760px, 220px) scale(0.55);
+  }
+  45% {
+    transform: translate(-470px, 92px) scale(0.75);
+  }
+  70% {
+    transform: translate(-230px, 26px) scale(0.9);
+  }
+}
+@keyframes burst {
+  from {
+    opacity: 0;
+    transform: translate(var(--from));
+  }
+}
+/* Up from behind the enamel, and then apart. */
+@keyframes topple {
+  0% {
+    opacity: 0;
+    transform: translateY(300px) rotate(var(--from));
+  }
+  34% {
+    opacity: 1;
+    transform: rotate(var(--from));
+  }
+}
