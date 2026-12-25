@@ -72,9 +72,9 @@ export function useOverlayProducer(
   // no sponsors ever set), the club's or tournament's sponsor logos are
   // copied in. In the background, without an id: the producer's own
   // command keeps its "on air" confirmation.
-  const latest = useRef({ doc, loaded: demo || snap.loaded });
+  const latest = useRef({ doc, loaded: demo || snap.loaded, last });
   useEffect(() => {
-    latest.current = { doc, loaded: demo || snap.loaded };
+    latest.current = { doc, loaded: demo || snap.loaded, last };
   });
   const seeded = useRef(false);
   const seedSponsors = useCallback(async () => {
@@ -114,15 +114,15 @@ export function useOverlayProducer(
       onItsWay.current = asked;
       const result = await asked;
       if (onItsWay.current === asked) onItsWay.current = null;
+      const { last: now } = latest.current;
+      // Named by the stream it is there: only its answer got lost.
+      const got = result.ok || (now?.id === id && now.status === "on_air");
       setLast((curr) => {
-        if (!curr || curr.id !== id) return curr;
-        if (!result.ok) {
-          return { ...curr, status: "failed", message: result.message };
-        }
-        return curr.status === "sending" ? { ...curr, status: "sent" } : curr;
+        if (curr?.id !== id || curr.status !== "sending") return curr;
+        return got ? { ...curr, status: "sent" } : { ...curr, status: "failed", message: result.message };
       });
-      if (result.ok) void seedSponsors();
-      return result.ok;
+      if (got) void seedSponsors();
+      return got;
     },
     [demo, matchId, seedSponsors],
   );
