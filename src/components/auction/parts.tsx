@@ -486,8 +486,8 @@ export function TeamList({
   /** On a page of its own width: two teams beside each other. */
   columns?: boolean;
   /**
-   * In a dialog, for what each team has: its purse goes under its name, which
-   * needs the width, and what it may still bid is left out.
+   * In a dialog, for what each team has: its purse goes under its name, and
+   * what it may still bid is left out.
    */
   narrow?: boolean;
   /** A control beside a player (the auctioneer's "Put back"). */
@@ -511,14 +511,11 @@ export function TeamList({
                 className={cn(mine.includes(team.id) && "ring-2 ring-card")}
               />
             }
+            // Whole on the narrowest phone: two of them may begin alike.
             title={
-              narrow ? (
-                <span className="whitespace-normal wrap-break-word">
-                  {team.name}
-                </span>
-              ) : (
-                team.name
-              )
+              <span className="whitespace-normal wrap-break-word">
+                {team.name}
+              </span>
             }
             // Free to take a second line: what a team may still bid is
             // never cut short.
