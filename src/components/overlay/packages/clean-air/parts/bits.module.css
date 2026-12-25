@@ -62,14 +62,63 @@
   line-height: 1.4;
 }
 
-.stats[data-small] .fact {
-  flex-direction: row;
-  align-items: baseline;
-  gap: 10px;
+.stats[data-low] {
+  flex-grow: 1;
 }
 
-.stats[data-small] b {
-  font-size: max(26px, calc(32px * var(--k, 1)));
+.stats[data-low] .stat {
+  flex-grow: 1;
+}
+
+.stats[data-low] .stat:last-child {
+  flex-grow: 0;
+}
+
+/* In a lower third: what is said in words stands beside figures of the same height. */
+.stats[data-low] b {
+  font-size: max(30px, calc(39px * var(--k, 1)));
+}
+
+.stats[data-low] dd[data-words] b {
+  font-size: max(26px, calc(31px * var(--k, 1)));
+  line-height: 1.36;
+}
+
+.stats[data-low] dt,
+.stats[data-low] dd > span {
+  font-size: 22px;
+}
+
+.pairs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(2, auto);
+  gap: 1px 30px;
+  margin: 0;
+}
+
+.pairs > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  line-height: 1.2;
+}
+
+.pairs dd {
+  margin: 0;
+  font-size: 31px;
+  font-weight: 740;
+  font-stretch: 103%;
+  color: var(--air-ink-on);
+}
+
+.pairs dt {
+  font-size: 23px;
+  font-weight: 600;
+  font-stretch: 94%;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--air-ink-soft);
 }
 
 .rule {
@@ -87,14 +136,16 @@
 .row {
   display: flex;
   align-items: center;
-  gap: 30px;
+  gap: 18px;
+  min-width: 0;
 }
 
 .over {
   flex-shrink: 0;
   width: min-content;
-  font-size: 24px;
-  line-height: 1.16;
+  white-space: normal;
+  font-size: 22px;
+  line-height: 1.18;
   font-weight: 740;
   letter-spacing: 0.4px;
   text-transform: uppercase;

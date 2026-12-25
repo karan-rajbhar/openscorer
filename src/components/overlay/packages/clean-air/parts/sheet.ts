@@ -14,6 +14,9 @@ export interface Sheet {
 
 export const SheetContext = createContext<Sheet>({ width: 0, before: 0, after: 0, head: 0, foot: 0 });
 
+/** What stands in a lower third: on ink beside the figure, with its note; or in the pearl under it, so wide. Null: on a card. */
+export const RowContext = createContext<{ note: string | null; ink: boolean; width: number } | null>(null);
+
 /** Where something is in its parent, and how large; told again when that changes. */
 export function useBox(ref: RefObject<HTMLElement | null>, first = { x: 0, w: 0, h: 0 }) {
   const [box, setBox] = useState(first);
