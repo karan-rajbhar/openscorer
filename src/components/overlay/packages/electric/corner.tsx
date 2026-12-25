@@ -5,8 +5,9 @@
 import type { Bar, BarPlay } from "../shared/bar";
 import type { BatterNow } from "../shared/derive";
 import { Fit, nameForms, teamForms } from "../shared/fit";
+import { cn } from "~/lib/utils";
 import { scoreText, type MatchSide } from "../shared/marks";
-import { Bat, FOOT, Gauge, Mark, Total } from "./bar-parts";
+import { Bat, FOOT, Gauge, Mark, Total, useEntry } from "./bar-parts";
 import { el, paint } from "./colour";
 import { Crest } from "./crest";
 import styles from "./electric.module.css";
@@ -25,8 +26,9 @@ const END = LOW + FOOT;
 
 export function Corner({ bar, innings }: { bar: Bar; innings: string }) {
   const { left, right, play, facing } = bar;
+  const entering = useEntry();
   return (
-    <Letters className={styles.corner} aria-label="Score">
+    <Letters className={styles.corner} data-in={entering} aria-label="Score">
       {play && <InPlay bar={bar} play={play} innings={innings} />}
       {facing && <Facing bar={bar} facing={facing} />}
       {play && <Crest team={left} size={104} style={{ position: "absolute", left: 46, top: -8 }} />}
@@ -67,7 +69,7 @@ function InPlay({ bar, play, innings }: { bar: Bar; play: BarPlay; innings: stri
           Free hit
         </Mark>
       </div>
-      <Art width={600} height={END + 5}>
+      <Art width={600} height={END + 5} className={styles.sheet}>
         <Lean mid={MID}>
           <Ends left={left} right={right} foot={END} />
           <Enamel side={left.no} x1={A0} x2={A1} y1={0} y2={FOOT} lamp={A1 - 90} safe={12} bays={[[A0, A0 + 92, 0.9]]} seams={[[A0 + 92, 0.5]]} />
@@ -91,7 +93,7 @@ function InPlay({ bar, play, innings }: { bar: Bar; play: BarPlay; innings: stri
       <div className={styles.layer} style={{ left: B0 + shift }}>
         <Info line={line} width={B1 - B0} quiet={innings} out={out} />
       </div>
-      <div className={styles.layer} style={{ color: paint(left.no)("on") }}>
+      <div className={cn(styles.layer, styles.waits)} style={{ color: paint(left.no)("on") }}>
         <On x={x(A1 - 14, 36)} y={52} from="end">
           <Total max={58} width={A1 - A0 - 114}>
             {scoreText(play.runs, play.wickets)}
@@ -124,7 +126,7 @@ function Batter({ row, batter, side }: { row: number; batter: BatterNow | null; 
   const c = paint(side.no);
   const room = batter ? 205 - `${batter.runs}`.length * 17 - (batter.striker ? 26 : 0) : 200;
   return (
-    <div className={styles.cell} data-live={batter?.striker || undefined} style={{ width: "100%", color: batter?.striker ? c("tile-ink") : undefined }}>
+    <div key={batter?.id ?? "next"} className={cn(styles.cell, styles.arrive)} data-live={batter?.striker || undefined} style={{ width: "100%", color: batter?.striker ? c("tile-ink") : undefined }}>
       <On x={x(A0 + 16, y - 9)} y={y}>
         <Fit forms={batter ? nameForms(batter.name) : "Next batter"} max={batter ? 25 : 22} min={19} className={batter ? styles.name : styles.lab} style={{ width: room, color: batter ? undefined : el("soft") }} />
       </On>
@@ -188,7 +190,7 @@ function Facing({ bar, facing }: { bar: Bar; facing: NonNullable<Bar["facing"]> 
   const room = B1 - A0 - 40;
   return (
     <>
-      <Art width={600} height={END + 5}>
+      <Art width={600} height={END + 5} className={styles.sheet}>
         <Lean mid={MID}>
           <Ends left={left} right={right} foot={END} joint={(A0 + B1) / 2} />
           {[left, right].map((side, i) => (
