@@ -82,6 +82,8 @@ Signing in accepts them, as the line under the button says. Who was signed in be
 
 `mobile/src/live`. While somebody scores, their phone shows the score as a quiet notification (Android) or a Live Activity (iPhone). It is for the scorer only: a phone stops an app in the background, so for somebody *watching* the figure would freeze and be wrong. That needs messages pushed from the server (Firebase Cloud Messaging and Apple's push keys).
 
+With two scoring pages open, one over the other, it is the match of the one opened last. Closing that one gives the place back to the one under it (`showTop`).
+
 The function marked `"widget"` runs outside the app. It sees its arguments and nothing else: no constants from the file, no hooks.
 
 The Live Activity brings its own dark ground. A lock screen can be black while the phone reports light colours, and dark words were lost on it.
