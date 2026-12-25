@@ -28,6 +28,8 @@ export interface Bloom {
   thin?: number;
   lit: string;
   shade: string;
+  /** What covers its middle: the run of hues begins at the edge of that, px. */
+  core?: number;
   /** Petals that lie higher than this are left out. */
   ceiling?: number;
   /** It rises like the sun: narrow at the top, wide along the horizon. */
@@ -37,6 +39,7 @@ export interface Bloom {
 /** The rings `from` to `to` of a bloom, on a soft shadow. */
 export function drawBloom(g: Pen, b: Bloom, [from, to]: readonly [number, number], place: Place): void {
   const ink = runInk(b.lit, b.shade);
+  const core = b.core ?? 0;
   const off = (p: Petal) => {
     const part = smooth(b.loose, b.to, p.far);
     const far = part * (b.fly ?? 40) * (0.7 + 0.6 * p.chance(1));
@@ -61,7 +64,7 @@ export function drawBloom(g: Pen, b: Bloom, [from, to]: readonly [number, number
         if (p.far > b.to || (part > 0.3 && p.chance(3) < (part - 0.3) * (b.thin ?? 0.8))) return null;
         if (b.ceiling !== undefined && p.y + off(p).y < b.ceiling) return null;
         if (b.dawn && p.far > b.loose + 460 * smooth(0.52, 0.96, Math.abs(Math.cos(p.angle)))) return null;
-        return { ink, at: Math.min(1, (1.12 * p.far) / b.to), more: 0.1 };
+        return { ink, at: Math.min(1, Math.max(0, (1.12 * (p.far - core)) / (b.to - core))), more: 0.1 };
       },
     }),
   );

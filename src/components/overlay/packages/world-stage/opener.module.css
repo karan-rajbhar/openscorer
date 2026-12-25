@@ -5,10 +5,11 @@
 .horizon { position: absolute; left: 0; top: -200px; width: 1920px; height: 844px; overflow: hidden; }
 .horizon > * { margin-top: 200px; }
 
-.side { position: absolute; top: 644px; width: 316px; height: 146px; display: flex; flex-direction: column; justify-content: center; color: var(--ws-ink); }
+.sideName { display: flex; flex-direction: column; justify-content: center; color: var(--ws-ink); }
+.side { position: absolute; top: 644px; width: 316px; height: 146px; }
 .far { text-align: right; }
-.first { font-weight: 640; line-height: 44px; letter-spacing: 0.05em; color: var(--ws-ink3); }
-.last { font-weight: 800; line-height: 88px; }
+.first { font-weight: 640; line-height: 1.16; letter-spacing: 0.05em; color: var(--ws-ink3); }
+.last { font-weight: 800; line-height: 1; }
 .versus { position: absolute; left: 784px; top: 612px; width: 352px; display: flex; align-items: center; justify-content: center; font-size: 140px; font-weight: 760; text-transform: none; }
 .versus > * { margin-top: -26px; }
 .round { position: absolute; left: 824px; top: 747px; width: 272px; height: 52px; line-height: 52px; font-weight: 720; letter-spacing: 0.03em; text-align: center; color: var(--ws-onVivid); }
