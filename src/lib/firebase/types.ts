@@ -300,6 +300,8 @@ export interface TeamPlayersRow {
   batting_order: number | null;
   is_playing_xi: boolean | null;
   role_in_team: string | null;
+  /** Since when they have that part, once it was changed (`match-roles.ts`). */
+  role_since?: string | null;
   added_by: string | null;
   created_at: string | null;
 }

@@ -16,6 +16,8 @@ vi.mock("~/lib/firebase/server", () => ({
 import type { AppUser } from "~/lib/firebase/auth-types";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { serverClientFor } from "~/lib/firebase/server-client";
+import { refreshRoster } from "~/lib/firebase/denorm";
+import { getMatch } from "~/app/matches/queries";
 import {
   addPlayerToTeam,
   removePlayerFromTeam,
@@ -139,5 +141,38 @@ describe("captain and vice-captain stay in step with the squad", () => {
       "Choose captain, vice-captain, wicket-keeper or player",
     );
     expect(await roles()).toEqual(before);
+  });
+});
+
+describe("a match that is over", () => {
+  const M = "11111111-1111-4111-8111-111111111111";
+  const partsIn = async () => {
+    const { data } = await getMatch(M, { skipCache: true });
+    const { team1 } = data as unknown as { team1: { team_players: { user_id: string; role_in_team: string }[] } };
+    return Object.fromEntries(team1.team_players.map((p) => [p.user_id, p.role_in_team]));
+  };
+  const played = (more: object) =>
+    ds.update("matches", M, { status: "completed", actual_end_time: new Date(Date.now() - 60_000).toISOString(), ...more });
+
+  beforeEach(async () => {
+    await ds.insert("matches", [{ id: M, status: "scheduled", team1_id: T, team2_id: T }]);
+    for (const id of ["tp-a", "tp-b", "tp-c"]) await ds.update("team_players", id, { created_at: "2026-01-01T00:00:00Z" });
+    await refreshRoster(ds, T);
+  });
+
+  it("does not name who was made captain since, nor who stepped down", async () => {
+    await played({});
+    expect(await partsIn()).toEqual({ a: "captain", b: "vice_captain", c: "player" });
+    await updatePlayerRole(T, "c", "captain");
+    expect(await partsIn()).toEqual({ a: "player", b: "vice_captain", c: "player" });
+    // The next match has them.
+    await played({ status: "live", actual_end_time: null });
+    expect(await partsIn()).toEqual({ a: "player", b: "vice_captain", c: "captain" });
+  });
+
+  it("goes on naming a captain who is given the same part again", async () => {
+    await played({});
+    await updatePlayerRole(T, "a", "captain");
+    expect((await partsIn()).a).toBe("captain");
   });
 });

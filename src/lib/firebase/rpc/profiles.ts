@@ -345,7 +345,7 @@ export async function rewriteUserReferences(
         if (own) {
           // Whichever of the two was the captain or the keeper, they still are.
           if (hasRole(row) && !hasRole(own)) {
-            await ds.update(ref.table, own.id, { role_in_team: row.role_in_team });
+            await ds.update(ref.table, own.id, { role_in_team: row.role_in_team, role_since: row.role_since ?? row.created_at ?? null });
           }
           await ds.delete(ref.table, row.id);
           continue;

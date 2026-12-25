@@ -209,6 +209,7 @@ export const TABLE_COLUMNS: Record<TableName, readonly string[]> = {
     "batting_order",
     "is_playing_xi",
     "role_in_team",
+    "role_since",
     "added_by",
     "created_at",
   ],
