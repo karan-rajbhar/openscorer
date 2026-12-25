@@ -50,18 +50,27 @@ const facts = (...all: Array<[label: string | undefined, value: string | number 
 const inSuperOver = (state: LiveMatchState) =>
   state.innings_per_side !== 2 && (state.innings_number ?? 1) >= 3;
 
+/** What matters now, as a sentence, and the figures a chase's sentence is made of. */
+export interface InfoNow {
+  text: string;
+  facts: InfoFact[];
+}
+
 /** What stays: "Need 19 from 8 balls", "Need 19 to win", "Innings break", "Super over". Null when nothing is that important. */
-export function infoPill(state: LiveMatchState, match?: Match | null): string | null {
+export function infoNow(state: LiveMatchState, match?: Match | null): InfoNow | null {
   const phase = overlayPhaseOf(state);
   if (phase === "pre" || phase === "done") return null;
-  if (state.innings_per_side === 2 && state.play_break) return playBreakName(state.play_break);
-  if (phase === "break") return "Innings break";
+  if (state.innings_per_side === 2 && state.play_break) return { text: playBreakName(state.play_break), facts: [] };
+  if (phase === "break") return { text: "Innings break", facts: [] };
   const chase = chaseLine(state, ballsPerOverOf(match));
-  if (chase) return chase.text;
+  if (chase) return { text: chase.text, facts: facts(["Need", chase.runsNeeded], ["Balls", chase.ballsRemaining]) };
   const open = state.target_runs && !state.innings_completed && state.balls_remaining === null && (state.runs_needed ?? 0) > 0;
-  if (open) return `Need ${state.runs_needed} to win`;
-  return inSuperOver(state) ? "Super over" : null;
+  if (open) return { text: `Need ${state.runs_needed} to win`, facts: facts(["Need", state.runs_needed]) };
+  return inSuperOver(state) ? { text: "Super over", facts: [] } : null;
 }
+
+/** Its sentence. */
+export const infoPill = (state: LiveMatchState, match?: Match | null): string | null => infoNow(state, match)?.text ?? null;
 
 /** The facts in turns, the most wanted first. `sponsorLine`: what the link says of a sponsor. */
 export function infoTurns(

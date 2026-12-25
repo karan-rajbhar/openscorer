@@ -17,7 +17,7 @@ import { MotionPreferenceContext, motionAllowed } from "../motion";
 import { bowlerNow, overSlotsLeft, thisOverBalls, type BatterNow, type BowlerNow, type OverBall } from "./derive";
 import { ballsPerOverOf, inningsBreakOf, overlayPhaseOf, oversLimitOf, oversText, type OverlayPhase } from "./facts";
 import { Fit } from "./fit";
-import { INFO_TURN_MS, InfoTurnContext, infoPill, infoTurns, type InfoFact, type InfoTurn } from "./info";
+import { INFO_TURN_MS, InfoTurnContext, infoNow, infoTurns, type InfoFact, type InfoNow, type InfoTurn } from "./info";
 import { battingMarks, inningsMark, madeBy, resultForms, scoreText, teamMarks, withCodes, type MatchSide } from "./marks";
 import { useCrease } from "./use-crease";
 
@@ -29,6 +29,7 @@ export interface BarLine {
   strong: boolean;
   /** A sentence and its shorter forms, or null: {@link facts}. */
   text: string[] | null;
+  /** Of a chase's sentence what it is made of: "Need" 19, "Balls" 8. */
   facts: InfoFact[];
 }
 
@@ -38,6 +39,8 @@ export interface BarPlay {
   /** "18.4", and how many there are; null without a limit. */
   overs: string;
   of: number | null;
+  /** What the side that bats second is after. */
+  target: number | null;
   /** Each in a row of their own for as long as they are in. */
   batters: readonly [BatterNow | null, BatterNow | null];
   /** The last batter bats on alone: one row, in the middle. */
@@ -67,7 +70,7 @@ export function useBar({ state, match, sponsorLine }: { state: LiveMatchState; m
   const phase = overlayPhaseOf(state);
   // Lunch or stumps: the score stands as it is.
   const inPlay = phase === "live" || (phase === "break" && !!state.play_break);
-  const line = useBarLine(infoPill(state, match), infoTurns(state, match, sponsorLine), (text) => withCodes(state, text));
+  const line = useBarLine(infoNow(state, match), infoTurns(state, match, sponsorLine), (text) => withCodes(state, text));
   if (inPlay) {
     const perOver = ballsPerOverOf(match);
     const balls = thisOverBalls(state);
@@ -81,6 +84,7 @@ export function useBar({ state, match, sponsorLine }: { state: LiveMatchState; m
         wickets: state.total_wickets ?? 0,
         overs: oversText(state.total_balls, perOver),
         of: oversLimitOf(state),
+        target: state.target_runs ?? null,
         batters,
         alone: !!state.bats_alone,
         bowler: bowlerNow(state, perOver),
@@ -129,7 +133,7 @@ function needed(state: LiveMatchState, match: Match | null, target: number): str
  * matters again. Where nothing presses the turns go round by themselves.
  */
 export function useBarLine(
-  now: string | null,
+  now: InfoNow | null,
   turns: readonly InfoTurn[],
   forms: (text: string) => string[] = (text) => [text],
 ): BarLine | null {
@@ -157,7 +161,7 @@ export function useBarLine(
     return () => clearInterval(timer);
   }, [many]);
 
-  const strong: BarLine | null = now ? { id: "now", strong: true, text: [now], facts: [] } : null;
+  const strong: BarLine | null = now && { id: "now", strong: true, text: [now.text], facts: now.facts };
   const say = (turn: InfoTurn | undefined): BarLine | null => {
     if (!turn) return strong;
     const [first, ...more] = turn.facts;
@@ -171,6 +175,21 @@ export function useBarLine(
   if (strong && at.now) return strong;
   return say(turns.find((t) => t.id === at.turn) ?? turns[0]);
 }
+
+/** A sentence with its numbers set apart: "Need 19 from 8 balls". */
+export const Numbers = ({ text, className }: { text: string; className?: string }) => (
+  <>
+    {text.split(/(\d+)/).map((part, i) =>
+      i % 2 ? (
+        <b key={i} className={className}>
+          {part}
+        </b>
+      ) : (
+        part
+      ),
+    )}
+  </>
+);
 
 /**
  * Facts beside each other in one line, in the middle of it: as many as have

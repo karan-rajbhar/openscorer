@@ -3,9 +3,9 @@ import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LiveMatchState } from "../../types";
 import { galleryMatch, type GalleryData, type GalleryState } from "../gallery-data";
-import { ballText, trayOf, useBar, useBarLine, type Bar } from "./bar";
+import { ballText, Numbers, trayOf, useBar, useBarLine, type Bar } from "./bar";
 import { overBall } from "./derive";
-import { INFO_TURN_MS, InfoTurnContext, type InfoTurn } from "./info";
+import { INFO_TURN_MS, InfoTurnContext, type InfoNow, type InfoTurn } from "./info";
 
 /** What the bar says at a moment of the demo match. */
 function barAt(when: GalleryState, data: GalleryData = "normal", change: Partial<LiveMatchState> = {}, turn: number | null = null): Bar {
@@ -27,7 +27,7 @@ describe("while a ball is in play", () => {
   it("who bats stands at the left, who bowls at the right", () => {
     const { phase, left, right, play } = barAt("live");
     expect([phase, left.code, right.code]).toEqual(["live", "RIV", "HAW"]);
-    expect(play).toMatchObject({ runs: 138, wickets: 5, overs: "18.4", of: 20, alone: false, powerplay: false, freeHit: false });
+    expect(play).toMatchObject({ runs: 138, wickets: 5, overs: "18.4", of: 20, target: 157, alone: false, powerplay: false, freeHit: false });
     expect(play!.batters.map((b) => b?.name)).toEqual(["Ravi Iyer", "Ben Carter"]);
     expect(play!.bowler).toMatchObject({ name: "Faisal Khan", figures: "2-26", overs: "3.4" });
     expect(play!.balls.map(ballText)).toHaveLength(4);
@@ -35,7 +35,15 @@ describe("while a ball is in play", () => {
   });
 
   it("what is needed is what the line under the score says first, then the rest in turns", () => {
-    expect(barAt("live", "normal", {}, 0).line).toEqual({ id: "now", strong: true, text: ["Need 19 from 8 balls"], facts: [] });
+    expect(barAt("live", "normal", {}, 0).line).toEqual({
+      id: "now",
+      strong: true,
+      text: ["Need 19 from 8 balls"],
+      facts: [
+        { label: "Need", value: "19" },
+        { label: "Balls", value: "8" },
+      ],
+    });
     expect(barAt("live", "normal", {}, 1).line).toMatchObject({
       id: "rates",
       strong: false,
@@ -48,7 +56,9 @@ describe("while a ball is in play", () => {
   });
 
   it("in a first innings the line begins with where it is going", () => {
-    expect(barAt("first", "normal", {}, 0).line).toMatchObject({ id: "rates", strong: false });
+    const { line, play } = barAt("first", "normal", {}, 0);
+    expect(line).toMatchObject({ id: "rates", strong: false });
+    expect(play!.target).toBeNull();
   });
 
   it("one who bats on alone, and the marks of the over", () => {
@@ -59,7 +69,7 @@ describe("while a ball is in play", () => {
   it("at lunch in a match of two innings a side the score stands", () => {
     const bar = barAt("live", "normal", { innings_per_side: 2, status: "innings_break", play_break: "lunch" }, 0);
     expect(bar.play).toMatchObject({ runs: 138 });
-    expect(bar.line).toMatchObject({ strong: true, text: ["Lunch"] });
+    expect(bar.line).toMatchObject({ strong: true, text: ["Lunch"], facts: [] });
   });
 });
 
@@ -98,13 +108,14 @@ describe("the line under the score", () => {
   });
 
   const turn = (id: InfoTurn["id"]): InfoTurn => ({ id, facts: [{ value: id }] });
-  function Line({ now, turns }: { now: string | null; turns: InfoTurn[] }) {
+  const NEED: InfoNow = { text: "Need 9 from 6 balls", facts: [] };
+  function Line({ now, turns }: { now: InfoNow | null; turns: InfoTurn[] }) {
     return <p>{useBarLine(now, turns)?.id ?? "nothing"}</p>;
   }
   const wait = () => act(() => void vi.advanceTimersByTime(INFO_TURN_MS));
 
   it("comes back to what matters after every other thing", () => {
-    const { container } = render(<Line now="Need 9 from 6 balls" turns={[turn("rates"), turn("stand")]} />);
+    const { container } = render(<Line now={NEED} turns={[turn("rates"), turn("stand")]} />);
     const seen = [container.textContent];
     for (let i = 0; i < 5; i++) {
       wait();
@@ -119,11 +130,16 @@ describe("the line under the score", () => {
     expect(container.textContent).toBe("stand");
     wait();
     expect(container.textContent).toBe("rates");
-    rerender(<Line now="Need 9 from 6 balls" turns={[]} />);
+    rerender(<Line now={NEED} turns={[]} />);
     expect(container.textContent).toBe("now");
     rerender(<Line now={null} turns={[]} />);
     expect(container.textContent).toBe("nothing");
   });
+});
+
+it("the numbers of a sentence can stand out", () => {
+  const { container } = render(<Numbers text="Need 19 from 8 balls" className="gold" />);
+  expect(container.innerHTML).toBe('Need <b class="gold">19</b> from <b class="gold">8</b> balls');
 });
 
 describe("the balls of an over", () => {
