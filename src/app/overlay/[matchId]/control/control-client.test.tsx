@@ -259,6 +259,41 @@ describe("ControlClient", () => {
     }
   });
 
+  it("does nothing else than was meant when a card goes by itself just as it is to be taken off", () => {
+    vi.useFakeTimers();
+    try {
+      renderReal();
+      const now = Date.now();
+      act(() =>
+        watchOf("overlay_state").next({
+          version: 1,
+          at: now,
+          scene: { view: "23", until: now + 20_000, sponsors: [] },
+          strap: { id: "s", type: "custom", title: "Tea is served", durationMs: -1, at: now },
+        }),
+      );
+      const key = () => screen.getByRole("button", { name: /^Partnership/ });
+      const row = () => screen.getAllByRole("button", { name: "Take it off" })[0]!;
+      expect(onAirRows()).toEqual(["Card: Partnership, Goes in 20 s", 'Line: Your own words, "Tea is served"', "Score bar: bottom"]);
+      act(() => vi.advanceTimersByTime(19_900));
+      fireEvent.pointerDown(key());
+      act(() => vi.advanceTimersByTime(200));
+      expect(key()).toHaveAttribute("aria-pressed", "false");
+      // It would go up again, and their own words be gone.
+      fireEvent.click(key());
+      fireEvent.keyDown(window, { key: "p" });
+      fireEvent.click(row());
+      expect(fetchMock).not.toHaveBeenCalled();
+      act(() => vi.advanceTimersByTime(400));
+      fireEvent.click(row());
+      expect(sentPayload()).toMatchObject({ type: "HIDE_STRAP" });
+      fireEvent.keyDown(window, { key: "p" });
+      expect(sentPayload()).toMatchObject({ broadcastView: "23", durationMs: 20_000 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("leaves what is put up until it is taken off, if that is asked for, and a line as long as is chosen", () => {
     renderReal();
     fireEvent.change(screen.getByLabelText("A line by the score, for"), { target: { value: "15" } });
@@ -524,15 +559,21 @@ describe("ControlClient", () => {
   });
 
   it("does with a shortcut what a click on its key does", () => {
-    renderReal({ ...DEMO_MATCH_STATE, powerplay: null });
-    // Nothing to show: grey, and its shortcut sends nothing.
-    fireEvent.keyDown(window, { key: "y" });
-    expect(fetchMock).not.toHaveBeenCalled();
-    fireEvent.keyDown(window, { key: "p" });
-    expect(sentPayload()).toMatchObject({ broadcastView: "23", durationMs: 20_000 });
-    act(() => store(sentPayload()));
-    fireEvent.keyDown(window, { key: "p" });
-    expect(sentPayload()).toMatchObject({ broadcastView: null });
+    vi.useFakeTimers();
+    try {
+      renderReal({ ...DEMO_MATCH_STATE, powerplay: null });
+      // Nothing to show: grey, and its shortcut sends nothing.
+      fireEvent.keyDown(window, { key: "y" });
+      expect(fetchMock).not.toHaveBeenCalled();
+      fireEvent.keyDown(window, { key: "p" });
+      expect(sentPayload()).toMatchObject({ broadcastView: "23", durationMs: 20_000 });
+      act(() => store(sentPayload()));
+      act(() => vi.advanceTimersByTime(400));
+      fireEvent.keyDown(window, { key: "p" });
+      expect(sentPayload()).toMatchObject({ broadcastView: null });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("stops live updates for a finished match until the producer resumes them", () => {
