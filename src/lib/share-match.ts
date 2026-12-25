@@ -36,6 +36,16 @@ export function matchTitle(score: ShareScore): string {
   return a && b ? `${a} vs ${b}` : a || b || "Cricket match";
 }
 
+/** What a match's title says beside the two names: "Semi-final 1", "Round 2", "Sunday tennis ball". */
+export function ownWords({ title, team1, team2 }: { title: string } & Record<"team1" | "team2", { name: string }>): string {
+  const bare = (text: string) => text.replace(/^[\s:(]+|[\s:)]+$/g, "");
+  // Typed by hand it is often "A v B".
+  const rest = bare(title.replace(/ v /g, " vs ").replace(matchTitle({ team1: team1.name, team2: team2.name }), ""));
+  // It keeps the name a side had when the match was made: "Semi-final 1: A vs B", "A vs B (Round 2)".
+  const renamed = [team1, team2].some((t) => rest.includes(t.name));
+  return renamed ? bare(rest.replace(/[^:]* vs [^(]*/, "")) : rest;
+}
+
 export type ShareOutcome = "shared" | "copied" | "whatsapp" | "cancelled";
 
 /** The share sheet, else `copy` on the clipboard, else `message` in WhatsApp. */

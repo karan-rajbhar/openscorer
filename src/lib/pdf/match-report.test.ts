@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { buildMatchReport } from "~/lib/match-report";
 import type { Match } from "~/lib/match-types";
 import { close, faultsOf, texts } from "~/test/pdf-pages";
+import { ownWords } from "~/lib/share-match";
 import { playedMatch } from "~/test/played-match";
-import { ownWords } from "./first-page";
 import { matchReportPdf } from "./match-report";
 
 vi.mock("server-only", () => ({}));

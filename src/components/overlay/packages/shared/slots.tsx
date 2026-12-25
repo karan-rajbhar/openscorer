@@ -21,14 +21,15 @@ interface SlotStyleProps {
 }
 
 /**
- * A team's crest: its logo, else the initials of its name ("Riverside
- * Rangers" RR), else its code. Decorative (`aria-hidden`): the name is
- * always written beside it.
+ * A team's crest: its logo, else `fallback` (a shield of the look's own), else
+ * the initials of its name ("Riverside Rangers" RR) or its code. Decorative
+ * (`aria-hidden`): the name is always written beside it.
  */
 export function CrestSlot({
   logo,
   name,
   code,
+  fallback,
   className,
   style,
   imgClassName,
@@ -39,6 +40,8 @@ export function CrestSlot({
   logo?: string | null;
   name?: string | null;
   code: string;
+  /** Drawn instead of the initials when there is no logo. */
+  fallback?: ReactNode;
 }) {
   const img = useImageFallback(logo);
   return (
@@ -47,9 +50,11 @@ export function CrestSlot({
         // eslint-disable-next-line @next/next/no-img-element
         <img src={logo!} alt="" onError={img.onError} className={imgClassName} style={imgStyle} />
       ) : (
-        <span className={textClassName} style={textStyle}>
-          {monogramOf(name, code)}
-        </span>
+        (fallback ?? (
+          <span className={textClassName} style={textStyle}>
+            {monogramOf(name, code)}
+          </span>
+        ))
       )}
     </span>
   );

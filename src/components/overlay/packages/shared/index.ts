@@ -19,6 +19,9 @@
  * - `use-crease`: the two batters, each in a row of their own.
  * - `charts` / `use-chart-data`: per-over runs, the worm, phase rates and
  *   wagon-wheel shots (series and geometry; each package draws its own).
+ * - `occasion`: what the opener tells: which match, where, when, the toss.
+ * - `colour`: what both sides go by, told apart whatever they chose, and a
+ *   colour lighter, darker and mixed (OKLCH).
  * - `slots`: crest and photo slots that fall back to initials.
  * - `fonts`: `PackageFonts` from next/font results.
  *
@@ -27,6 +30,7 @@
 
 export * from "./bar";
 export * from "./charts";
+export * from "./colour";
 export * from "./derive";
 export * from "./facts";
 export * from "./fit";
@@ -35,6 +39,7 @@ export * from "./info";
 export * from "./layout";
 export * from "./marks";
 export * from "./moment";
+export * from "./occasion";
 export * from "./slots";
 export * from "./use-chart-data";
 export * from "./use-crease";
