@@ -37,6 +37,9 @@ vi.mock("~/components/follow/entity-actions", () => ({ EntityActions: () => null
 import { toast } from "sonner";
 import { MemoryDataSource, type Doc } from "~/lib/firebase/datasource";
 import { recalculateTournamentStandings } from "~/lib/firebase/rpc/standings";
+import { localDateTimeToIso } from "~/lib/local-datetime";
+import { dayLines, usualMinutes } from "~/lib/timetable";
+import { inFields } from "~/lib/timetable-page";
 import { getQueryClient, QueryProvider } from "~/providers/query-provider";
 import { readPage } from "~/test/read-page";
 import CreateTournament from "../../create/page";
@@ -158,10 +161,13 @@ describe("a league's final on the site", () => {
     fireEvent.click(screen.getByRole("button", { name: "Final or semi-finals" }));
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("Harbour Kites vs Mill Owls")).toBeInTheDocument();
+    // At the hour the league's last day began.
+    const [day, time] = ["First match day", "Start time"].map((name) => within(dialog).getByLabelText<HTMLInputElement>(name).value);
+    expect(time).toBe(inFields(Date.parse(String(LEAGUE[2]!.scheduled_at))).time);
     fireEvent.click(within(dialog).getByRole("button", { name: "Create 1 match" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Final: 1 match created"));
     const final = ds().all("matches").find((m) => m.stage === "knockout")!;
-    expect(final).toMatchObject({ title: "Final: Harbour Kites vs Mill Owls", team1_id: "kites", team2_id: "owls" });
+    expect(final).toMatchObject({ title: "Final: Harbour Kites vs Mill Owls", team1_id: "kites", team2_id: "owls", scheduled_at: localDateTimeToIso(day!, time!) });
 
     await open("fixtures");
     expect(isOver()).toBeNull();
@@ -208,22 +214,32 @@ describe("a league's final on the site", () => {
 
 describe("a league's matches on the site", () => {
   const makeThem = () => screen.queryByRole("button", { name: "Generate fixtures" });
+  /** Makes them, and then it is as the dialog had said, a line a day. */
+  const make = async (dialog: HTMLElement, matches: string) => {
+    const before = ds().all("matches").map((m) => m.id);
+    const said = dialog.textContent;
+    fireEvent.click(within(dialog).getByRole("button", { name: `Generate ${matches}` }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    const made = ds().all("matches").filter((m) => !before.includes(m.id));
+    expect(made).toHaveLength(parseInt(matches));
+    expect(said).toContain(dayLines(made as unknown as { scheduled_at: string }[], usualMinutes(20)).join(""));
+    vi.mocked(toast.success).mockClear();
+  };
 
   it("are made all at once, both meetings where everyone meets everyone twice", async () => {
     await league([], { tournament_format: "round_robin" });
     await open("fixtures");
     fireEvent.click(makeThem()!);
     const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("Every confirmed team plays every other team twice, home and away swapped, a round at a time from the first match.");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Generate" }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Generated 6 matches"));
+    expect(dialog).toHaveTextContent("Every confirmed team plays every other team twice, home and away swapped. You can reschedule any match afterwards.");
+    await make(dialog, "6 matches");
     await open("fixtures");
     expect(makeThem()).toBeNull();
 
     await league([]);
     await open("fixtures");
     fireEvent.click(makeThem()!);
-    expect(await screen.findByRole("dialog")).toHaveTextContent("Every confirmed team plays every other team once, a round at a time from the first match.");
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Every confirmed team plays every other team once. You can reschedule any match afterwards.");
   });
 
   it("are made where some are there already: the second half, or those of a team that came late", async () => {
@@ -234,8 +250,12 @@ describe("a league's matches on the site", () => {
     fireEvent.click(makeThem()!);
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Matches that are there already stay as they are.");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Generate" }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Generated 3 matches"));
+    await make(dialog, "3 matches");
+    // One pair has met twice, the others once.
+    await league([...LEAGUE, won("owls", "kites", 4)], { tournament_format: "round_robin" });
+    await open("fixtures");
+    fireEvent.click(makeThem()!);
+    await make(await screen.findByRole("dialog"), "2 matches");
 
     await league(LEAGUE);
     await open("fixtures");

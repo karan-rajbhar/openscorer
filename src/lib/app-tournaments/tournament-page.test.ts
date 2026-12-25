@@ -3,7 +3,7 @@ import type { CupMatch, Entry, Standing, TournamentPage } from "../../../mobile/
 import { inParts, listOf } from "../../../mobile/src/tournaments/list";
 import { inTurn } from "../../../mobile/src/tournaments/in-turn";
 import { askedBy, factsOf, FORMATS, roundTitle, siteTab, squadOf, statusOf, tabFrom, tabsOf, teamsIn, todosOf, winnerOf, withEntry } from "../../../mobile/src/tournaments/page";
-import { byStage, firstDay, fixturesToMake, stageOf, stillToMeet } from "../../../mobile/src/tournaments/rounds";
+import { byStage, fixturesToMake, stageOf, stillToMeet } from "../../../mobile/src/tournaments/rounds";
 import { generateRoundRobinFixtures } from "~/lib/tournament-scheduler";
 import { makeMatch } from "~/test/factories";
 
@@ -281,13 +281,13 @@ describe("matches to be made", () => {
   });
 
   it("counts the pairs without one, as the server makes them", () => {
-    expect(fixturesToMake(["a", "b", "c", "d"], [])).toEqual({ matches: 6, rounds: 3 });
+    expect(fixturesToMake(["a", "b", "c", "d"], [])).toMatchObject({ matches: 6, rounds: 3 });
     expect(fixturesToMake(["a", "b", "c"], [match("b", "a")]).matches).toBe(2);
-    expect(fixturesToMake(["a", "b"], [match("b", "a")])).toEqual({ matches: 0, rounds: 0 });
+    expect(fixturesToMake(["a", "b"], [match("b", "a")])).toMatchObject({ matches: 0, rounds: 0 });
     // One of the third round, made again: it is the only round there is.
     const league = generateRoundRobinFixtures(["a", "b", "c", "d"]);
     const last = league.at(-1)!;
-    expect(fixturesToMake(["a", "b", "c", "d"], league.filter((f) => f !== last).map((f) => match(f.homeTeamId, f.awayTeamId)))).toEqual({ matches: 1, rounds: 1 });
+    expect(fixturesToMake(["a", "b", "c", "d"], league.filter((f) => f !== last).map((f) => match(f.homeTeamId, f.awayTeamId)))).toEqual({ matches: 1, rounds: 1, toPlan: [{ teams: [last.homeTeamId, last.awayTeamId], round: 1 }] });
   });
 
   it("counts and names both meetings, where everyone meets everyone twice", () => {
@@ -295,8 +295,8 @@ describe("matches to be made", () => {
     const ids = ["a", "b", "c"];
     const teams = ids.map((id) => ({ team_id: id, team: { name: `Team ${id.toUpperCase()}` } }));
     const some = [match("a", "b"), match("b", "a"), match("a", "c")];
-    expect(fixturesToMake(ids, [], twice)).toEqual({ matches: 6, rounds: 6 });
-    expect(fixturesToMake(ids, some, twice)).toEqual({ matches: 3, rounds: 3 });
+    expect(fixturesToMake(ids, [], twice)).toMatchObject({ matches: 6, rounds: 6 });
+    expect(fixturesToMake(ids, some, twice)).toMatchObject({ matches: 3, rounds: 3 });
     // These two have met, once: "No match yet" would not be true.
     expect(stillToMeet(teams, some, twice)).toBe("Still to make: Team B v Team C, Team C v Team B, Team C v Team A");
     expect(stillToMeet(teams, some.slice(0, 1), twice)).toBe("Still to make: 5 matches");
@@ -306,16 +306,8 @@ describe("matches to be made", () => {
   it("does not take a final that was made early for the match its two still lack", () => {
     const teams = ["a", "b", "c"].map((id) => ({ team_id: id, team: { name: `Team ${id.toUpperCase()}` } }));
     const matches = [match("a", "c"), match("b", "c"), match("a", "b", { id: "final", stage: "knockout", round: 1 })];
-    expect(fixturesToMake(["a", "b", "c"], matches)).toEqual({ matches: 1, rounds: 1 });
+    expect(fixturesToMake(["a", "b", "c"], matches)).toMatchObject({ matches: 1, rounds: 1 });
     expect(stillToMeet(teams, matches)).toMatch(/^No match yet: Team (A v Team B|B v Team A)$/);
-  });
-
-  it("begins on the first day, or the day after the last match, never in the past", () => {
-    expect(firstDay(cup({ tournament: { start_date: "2026-08-02" } }), NOW)).toEqual({ day: "2026-08-02", time: "10:00" });
-    expect(firstDay(cup(), NOW)).toEqual({ day: "2026-07-21", time: "10:00" });
-    const at = (day: number) => cup({ matches: [match("a", "b", { scheduled_at: new Date(2026, 6, day, 15, 30).toISOString() })] });
-    expect(firstDay(at(25), NOW)).toEqual({ day: "2026-07-26", time: "15:30" });
-    expect(firstDay(at(2), NOW)).toEqual({ day: "2026-07-20", time: "15:30" });
   });
 });
 

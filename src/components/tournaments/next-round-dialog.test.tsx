@@ -11,7 +11,7 @@ import {
 } from "~/app/tournaments/bracket-actions";
 import { isBracketFormat } from "~/app/tournaments/rules";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
-import { NextRoundDialog, suggestedStart } from "./next-round-dialog";
+import { NextRoundDialog } from "./next-round-dialog";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
@@ -26,8 +26,8 @@ const knockoutPreview = {
   kind: "knockout" as const,
   label: "Semi-final",
   matches: [
-    { label: "Semi-final 1", home: "Strikers", away: "Titans" },
-    { label: "Semi-final 2", home: "Warriors", away: "Thunder" },
+    { label: "Semi-final 1", home: "Strikers", away: "Titans", teams: ["t1", "t4"] as [string, string], round: 1 },
+    { label: "Semi-final 2", home: "Warriors", away: "Thunder", teams: ["t2", "t3"] as [string, string], round: 1 },
   ],
   byes: [],
   undecided: [],
@@ -37,6 +37,9 @@ const knockoutPreview = {
   qualifiersPerGroup: 2,
   teamCount: 4,
 };
+
+/** A cup on one Saturday, six overs a side, in which nothing is played yet. */
+const cup = { start: "2099-12-26", end: "2099-12-26", overs: 6, made: [] };
 
 /** The next round cannot be read: the server refuses, or there is no network. */
 const UNREAD = "Could not work out the next round";
@@ -64,18 +67,23 @@ describe("NextRoundDialog", () => {
       data: { count: 2, label: "Semi-final" },
       error: null,
     });
-    render(<NextRoundDialog tournamentId="r1" startDate="2099-12-10" />);
+    render(<NextRoundDialog tournamentId="r1" cup={cup} />);
     fireEvent.click(screen.getByRole("button", { name: "Create next round" }));
     const pairing = await screen.findByText("Strikers vs Titans");
     // Two long names take another line on a phone and are never cut.
     expect(pairing).toHaveClass("wrap-anywhere");
     expect(pairing).not.toHaveClass("truncate");
     // The start date at 10:00 local time is offered; the organiser moves it.
-    expect(screen.getByLabelText("First match day")).toHaveValue("2099-12-10");
+    expect(screen.getByLabelText("First match day")).toHaveValue("2099-12-26");
     expect(screen.getByLabelText("Start time")).toHaveValue("10:00");
     fireEvent.change(screen.getByLabelText("Start time"), {
       target: { value: "14:30" },
     });
+    // One after the other, and nobody is asked how many a day.
+    expect(screen.getByText("Sat 26 Dec 2099: 2 matches, 14:30 to 16:30")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Every day" }));
+    expect(screen.queryByLabelText("Matches a day")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "One day" }));
     fireEvent.click(screen.getByRole("button", { name: "Create 2 matches" }));
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith("Semi-final: 2 matches created"),
@@ -83,7 +91,8 @@ describe("NextRoundDialog", () => {
     expect(createNextRound).toHaveBeenCalledWith(
       "r1",
       { groupCount: 2, qualifiersPerGroup: 2 },
-      new Date("2099-12-10T14:30").toISOString(),
+      new Date("2099-12-26T14:30").toISOString(),
+      { every: "once", minutes: 60, pitches: 1 },
     );
     expect(refresh).toHaveBeenCalled();
   });
@@ -91,30 +100,21 @@ describe("NextRoundDialog", () => {
   it("says so when the round did not get through, and can send it again", async () => {
     vi.mocked(previewNextRound).mockResolvedValue({ data: knockoutPreview, error: null });
     vi.mocked(createNextRound).mockRejectedValue(new Error("offline"));
-    render(<NextRoundDialog tournamentId="r1" />);
+    render(<NextRoundDialog tournamentId="r1" cup={cup} />);
     fireEvent.click(screen.getByRole("button", { name: "Create next round" }));
     fireEvent.click(await screen.findByRole("button", { name: "Create 2 matches" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(NETWORK_ERROR_MESSAGE));
     expect(await screen.findByRole("button", { name: "Create 2 matches" })).toBeEnabled();
   });
 
-  it("offers the day after the latest fixture, at its time", () => {
-    const latest = new Date("2026-12-10T14:30").toISOString();
-    expect(
-      suggestedStart(latest, "2026-12-01", new Date("2026-12-10T18:00")),
-    ).toEqual({ day: "2026-12-11", time: "14:30" });
-    // Long over: not a day that has passed.
-    expect(
-      suggestedStart(latest, "2026-12-01", new Date("2026-12-22T14:00")),
-    ).toEqual({ day: "2026-12-23", time: "14:30" });
-    expect(suggestedStart(null, null, new Date("2026-12-31T09:00"))).toEqual({
-      day: "2027-01-01",
-      time: "10:00",
-    });
-    // A start date that has passed is not offered.
-    const now = new Date("2026-12-22T14:00");
-    expect(suggestedStart(null, "2026-12-01", now).day).toBe("2026-12-23");
-    expect(suggestedStart(null, "2026-12-28", now).day).toBe("2026-12-28");
+  it("goes on the same day when the round before was played on it, and asks nothing more of a final", async () => {
+    vi.mocked(previewNextRound).mockResolvedValue({ data: { ...knockoutPreview, label: "Final", matches: knockoutPreview.matches.slice(0, 1) }, error: null });
+    const made = ["10:00", "11:00"].map((time) => ({ scheduled_at: new Date(`2099-12-26T${time}`).toISOString() }));
+    render(<NextRoundDialog tournamentId="r1" cup={{ ...cup, made }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Create next round" }));
+    expect(await screen.findByLabelText("Start time")).toHaveValue("12:00");
+    expect(screen.getByLabelText("First match day")).toHaveValue("2099-12-26");
+    expect(screen.queryByRole("radio")).toBeNull();
   });
 
   it("says why nothing can be created yet", async () => {
@@ -128,7 +128,7 @@ describe("NextRoundDialog", () => {
       },
       error: null,
     });
-    render(<NextRoundDialog tournamentId="r1" />);
+    render(<NextRoundDialog tournamentId="r1" cup={cup} />);
     fireEvent.click(screen.getByRole("button", { name: "Create next round" }));
     expect(
       await screen.findByText("1 match of the current round still to finish."),
@@ -141,7 +141,7 @@ describe("NextRoundDialog", () => {
       data: { ...knockoutPreview, matches: knockoutPreview.matches.slice(1), message: "Semi-final 2 was deleted" },
       error: null,
     });
-    render(<NextRoundDialog tournamentId="r1" />);
+    render(<NextRoundDialog tournamentId="r1" cup={cup} />);
     fireEvent.click(screen.getByRole("button", { name: "Create next round" }));
     expect(await screen.findByText("Semi-final 2 was deleted")).toBeInTheDocument();
     expect(screen.getByText("Warriors vs Thunder")).toBeInTheDocument();
@@ -166,10 +166,10 @@ describe("NextRoundDialog", () => {
         error: null,
       });
     const openIt = () => {
-      render(<NextRoundDialog tournamentId="r1" startDate="2099-12-10" />);
+      render(<NextRoundDialog tournamentId="r1" cup={cup} />);
       fireEvent.click(screen.getByRole("button", { name: "Create next round" }));
     };
-    const final = (away: string): Partial<NextRoundPreview> => ({ kind: "knockout", label: "Final", message: null, matches: [{ label: "Final", home: "Strikers", away }] });
+    const final = (away: string): Partial<NextRoundPreview> => ({ kind: "knockout", label: "Final", message: null, matches: [{ label: "Final", home: "Strikers", away, teams: ["t1", away], round: 2 }] });
     const side = (name: string) => screen.findByRole("button", { name });
     const expectChosen = async (name: string, yes = true) => expect(await side(name)).toHaveAttribute("aria-pressed", String(yes));
 
@@ -305,7 +305,7 @@ describe("NextRoundDialog", () => {
 
   it("says so when it cannot be read, and offers no round", async () => {
     unread("fails");
-    render(<NextRoundDialog tournamentId="r1" />);
+    render(<NextRoundDialog tournamentId="r1" cup={cup} />);
     fireEvent.click(screen.getByRole("button", { name: "Create next round" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(UNREAD));
     expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
@@ -318,7 +318,7 @@ describe("NextRoundDialog", () => {
       data: { ...knockoutPreview, kind: "groups", label: "Group stage", needsGroupCount: true, teamCount: 8 },
       error: null,
     });
-    render(<NextRoundDialog tournamentId="r1" />);
+    render(<NextRoundDialog tournamentId="r1" cup={cup} />);
     fireEvent.click(screen.getByRole("button", { name: "Create next round" }));
     fireEvent.click(await screen.findByLabelText("Groups"));
     unread(how);
@@ -341,7 +341,7 @@ describe("NextRoundDialog", () => {
       },
       error: null,
     });
-    render(<NextRoundDialog tournamentId="r1" />);
+    render(<NextRoundDialog tournamentId="r1" cup={cup} />);
     fireEvent.click(screen.getByRole("button", { name: "Create next round" }));
     expect(await screen.findByLabelText("Groups")).toBeInTheDocument();
   });
@@ -352,12 +352,12 @@ describe("NextRoundDialog", () => {
       error: null,
     });
     vi.mocked(createNextRound).mockResolvedValue({ data: { count: 1, label: "Final" }, error: null });
-    render(<NextRoundDialog tournamentId="r1" startDate="2099-12-10" />);
+    render(<NextRoundDialog tournamentId="r1" cup={cup} />);
     fireEvent.click(screen.getByRole("button", { name: "Create next round" }));
     expect(await screen.findByLabelText("Teams through from each group")).toHaveTextContent("1");
     expect(previewNextRound).toHaveBeenCalledWith("r1", { groupCount: 2 });
     fireEvent.click(screen.getByRole("button", { name: "Create 1 match" }));
-    await waitFor(() => expect(createNextRound).toHaveBeenCalledWith("r1", { groupCount: 2, qualifiersPerGroup: 1 }, expect.any(String)));
+    await waitFor(() => expect(createNextRound).toHaveBeenCalledWith("r1", { groupCount: 2, qualifiersPerGroup: 1 }, expect.any(String), { every: "once", minutes: 60, pitches: 1 }));
   });
 
   it("asks after a league who plays on, in whole sentences", async () => {
@@ -365,10 +365,10 @@ describe("NextRoundDialog", () => {
     Element.prototype.hasPointerCapture ??= vi.fn(() => false);
     const toCome = "3 matches are still to play, so the table can change.";
     vi.mocked(previewNextRound).mockResolvedValueOnce({
-      data: { ...knockoutPreview, needsQualifiers: true, teamCount: 5, label: "Final", matches: [{ label: "Final", home: "Strikers", away: "Titans" }], message: toCome },
+      data: { ...knockoutPreview, needsQualifiers: true, teamCount: 5, label: "Final", matches: [{ label: "Final", home: "Strikers", away: "Titans", teams: ["t1", "t4"], round: 1 }], message: toCome },
       error: null,
     });
-    render(<NextRoundDialog tournamentId="r1" league title="Final or semi-finals" />);
+    render(<NextRoundDialog tournamentId="r1" league title="Final or semi-finals" cup={cup} />);
     fireEvent.click(screen.getByRole("button", { name: "Final or semi-finals" }));
     expect(await screen.findByText("Strikers vs Titans")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Final or semi-finals" })).toBeInTheDocument();

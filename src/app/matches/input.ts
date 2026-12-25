@@ -10,6 +10,13 @@
 
 import { z } from "zod";
 import type { AbandonParams, MatchSettingsUpdate } from "~/lib/match-changes";
+import {
+  MATCH_MINUTES,
+  MOST_A_DAY,
+  MOST_PITCHES,
+  type TimetablePlan,
+} from "~/lib/timetable";
+import type { MatchMove } from "~/lib/timetable-moves";
 import type { PlayAction } from "./mutations";
 import type { RescheduleInput } from "./reschedule";
 import type { MatchFormData } from "./types";
@@ -145,6 +152,38 @@ export const rescheduleInput = z.object({
   umpire1Name: cleared(umpire),
   umpire2Name: cleared(umpire),
 } satisfies Fields<RescheduleInput>, NOTHING_SENT);
+
+/** When the matches of a tournament are played, as its organiser is asked. */
+export const timetablePlanInput = z.object({
+  every: z.enum(["once", "day", "week"], {
+    error: "Choose one day, every day or every week",
+  }),
+  minutes: whole(
+    MATCH_MINUTES.min,
+    MATCH_MINUTES.max,
+    `A match takes between ${MATCH_MINUTES.min} and ${MATCH_MINUTES.max} minutes`,
+  ),
+  pitches: whole(1, MOST_PITCHES, `Choose 1 to ${MOST_PITCHES} pitches`),
+  perDay: optional(
+    whole(1, MOST_A_DAY, `Choose 1 to ${MOST_A_DAY} matches a day`),
+  ),
+} satisfies Fields<TimetablePlan>, NOTHING_SENT);
+
+/** More than any tournament makes. */
+const MOST_MOVES = 500;
+const PICK_MATCHES = `Choose 1 to ${MOST_MOVES} matches`;
+
+export const matchMovesInput = z
+  .array(
+    z.object({
+      id: id("Choose a match of the tournament"),
+      at: time.refine(Boolean, PICK_A_TIME),
+      pitch: whole(1, MOST_PITCHES, `Choose 1 to ${MOST_PITCHES} pitches`).nullish(),
+    } satisfies Fields<MatchMove>, NOTHING_SENT),
+    { error: PICK_MATCHES },
+  )
+  .min(1, PICK_MATCHES)
+  .max(MOST_MOVES, PICK_MATCHES);
 
 export const abandonInput = z.object({
   reason: text("the reason", 500).min(1, "Choose a reason"),

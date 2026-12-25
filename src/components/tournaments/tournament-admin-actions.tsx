@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "~/components/ui/button";
 import {
@@ -12,14 +12,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "~/components/ui/dialog";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
-import {
-  firstFixtureDay,
-  localDateTimeToIso,
-  weekdayOf,
-} from "~/lib/local-datetime";
-import { ChoiceGroup } from "~/components/ds/field";
+import { useWhen } from "~/lib/hooks/useWhen";
+import type { MatchToPlan } from "~/lib/timetable";
+import { toSend, usualWhen, type CupToPlan } from "~/lib/timetable-page";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import {
   SlidersHorizontal,
@@ -30,6 +25,7 @@ import {
 } from "lucide-react";
 import { PointsOverrideDialog } from "./points-override-dialog";
 import { QualificationCalculator } from "./qualification-calculator";
+import { WhenFields } from "./when-fields";
 import {
   generateTournamentFixtures,
   updateRegistrationStatus,
@@ -106,38 +102,36 @@ export function QualificationCalculatorButton({
 }
 
 /**
- * Round-robin fixtures for every confirmed team: one round a day, or a week
- * (the first match's weekday), from the first match's day and time (in the
- * organiser's own time zone), each match reschedulable afterwards.
+ * Round-robin fixtures for every confirmed team, on the days and at the
+ * times the organiser is asked for (in their own time zone), each match
+ * reschedulable afterwards.
  */
 export function GenerateFixturesButton({
   tournamentId,
-  startDate,
+  toPlan,
+  cup,
   twice,
   some,
 }: {
   tournamentId: string;
-  /** The tournament's start date ("2026-11-01"), the first day offered. */
-  startDate?: string | null;
+  /** The matches it will make. */
+  toPlan: readonly MatchToPlan[];
+  cup: CupToPlan;
   /** Everyone meets everyone twice. */
   twice: boolean;
   /** There are matches already: only those that are missing are made. */
   some: boolean;
 }) {
   const router = useRouter();
-  const ids = { day: useId(), time: useId(), error: useId() };
   const [open, setOpen] = useState(false);
-  const [day, setDay] = useState("");
-  const [time, setTime] = useState("10:00");
-  const [every, setEvery] = useState<"day" | "week">("day");
+  const { when, choose, startOver } = useWhen(usualWhen(toPlan, cup));
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const openDialog = (next: boolean) => {
     if (loading) return;
     if (next) {
-      setDay(firstFixtureDay(startDate, "10:00"));
-      setTime("10:00");
+      startOver();
       setError(null);
     }
     setOpen(next);
@@ -145,9 +139,9 @@ export function GenerateFixturesButton({
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
-    const firstMatchAt = localDateTimeToIso(day, time);
-    if (!firstMatchAt) {
-      setError("Pick the first match's day and time");
+    const { at, plan, missing } = toSend(when);
+    if (missing !== undefined) {
+      setError(missing);
       return;
     }
     setLoading(true);
@@ -155,8 +149,9 @@ export function GenerateFixturesButton({
     try {
       const res = await generateTournamentFixtures(
         tournamentId,
-        firstMatchAt,
-        every,
+        at,
+        "day",
+        plan,
       );
       if (res.error) {
         setError(res.error);
@@ -191,53 +186,14 @@ export function GenerateFixturesButton({
             </DialogTitle>
             <DialogDescription>
               Every confirmed team plays every other team{" "}
-              {twice ? "twice, home and away swapped" : "once"}, a round at a
-              time from the first match.{" "}
+              {twice ? "twice, home and away swapped" : "once"}.{" "}
               {some && "Matches that are there already stay as they are. "}
               You can reschedule any match afterwards.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <Label htmlFor={ids.day}>First match day</Label>
-              <Input
-                id={ids.day}
-                type="date"
-                value={day}
-                onChange={(e) => setDay(e.target.value)}
-                className="mt-1.5"
-                required
-              />
-            </div>
-            <div>
-              <Label htmlFor={ids.time}>Start time</Label>
-              <Input
-                id={ids.time}
-                type="time"
-                value={time}
-                onChange={(e) => setTime(e.target.value)}
-                className="mt-1.5"
-                required
-              />
-            </div>
-          </div>
-          <ChoiceGroup
-            legend="A new round"
-            name="fixture-rounds"
-            value={every}
-            onChange={setEvery}
-            options={[
-              { value: "day", label: "Every day" },
-              {
-                value: "week",
-                label: weekdayOf(day)
-                  ? `Every week, on ${weekdayOf(day)}s`
-                  : "Every week",
-              },
-            ]}
-          />
+          <WhenFields value={when} onChange={choose} toPlan={toPlan} />
           {error && (
-            <p id={ids.error} role="alert" className="text-sm text-destructive">
+            <p role="alert" className="text-sm text-destructive">
               {error}
             </p>
           )}
@@ -254,7 +210,8 @@ export function GenerateFixturesButton({
               {loading && (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
               )}
-              Generate
+              Generate {toPlan.length}{" "}
+              {toPlan.length === 1 ? "match" : "matches"}
             </Button>
           </DialogFooter>
         </form>

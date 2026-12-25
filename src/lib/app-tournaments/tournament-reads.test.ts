@@ -343,7 +343,7 @@ describe("a cup's group tables, the points table and the next round", () => {
     const page = await open();
     const final = nextRoundOf(page);
     expect(final).toMatchObject({ kind: "knockout", label: "Final" });
-    expect((await previewNextRound(CUP)).data?.matches).toEqual([{ label: "Final", home: "Team t2", away: "Team t3" }]);
+    expect((await previewNextRound(CUP)).data?.matches).toMatchObject([{ label: "Final", home: "Team t2", away: "Team t3" }]);
   });
 
   it("say the same of a match of the knockout that was deleted, and take one made with New match for it", async () => {

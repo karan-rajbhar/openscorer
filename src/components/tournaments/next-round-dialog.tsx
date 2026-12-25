@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Handshake, Loader2 } from "lucide-react";
@@ -24,13 +24,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog";
-import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
-import {
-  localDateTimeToIso,
-  todayLocalDateInput,
-  toLocalDateTimeInput,
-} from "~/lib/local-datetime";
+import { useWhen } from "~/lib/hooks/useWhen";
+import { toSend, usualWhen, type CupToPlan } from "~/lib/timetable-page";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { PLAY_ON, playOnWords } from "~/lib/tournament-scheduler";
 import {
@@ -40,79 +36,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
+import { WhenFields } from "./when-fields";
 
 const GROUP_OPTIONS = [2, 3, 4, 5, 6, 7, 8];
 const QUALIFIER_OPTIONS = [1, 2, 3, 4];
 const AFTER_LEAGUE = [...PLAY_ON].sort((a, b) => a - b);
-
-/**
- * The first match's day and time to offer, in local time: the day after
- * the latest fixture (tomorrow, if that has passed) at the same time, else the start date while it is to
- * come (or tomorrow) at 10:00.
- */
-export function suggestedStart(
-  latestScheduledAt: string | null | undefined,
-  startDate: string | null | undefined,
-  now = new Date(),
-): FirstMatch {
-  const latest = latestScheduledAt ? new Date(latestScheduledAt) : null;
-  const tomorrow = new Date(now);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  if (latest && !Number.isNaN(latest.getTime())) {
-    latest.setDate(latest.getDate() + 1);
-    const [day = "", time = "10:00"] = toLocalDateTimeInput(
-      latest.toISOString(),
-    ).split("T");
-    // The round before may have ended a while ago.
-    return { day: latest > now ? day : todayLocalDateInput(tomorrow), time };
-  }
-  const start = startDate ? new Date(`${startDate}T10:00`) : null;
-  return {
-    // A start date that has passed would put the round in the past.
-    day: startDate && start && start > now ? startDate : todayLocalDateInput(tomorrow),
-    time: "10:00",
-  };
-}
-
-interface FirstMatch {
-  day: string;
-  time: string;
-}
-
-/** The first match's day and time, in local time. */
-function FirstMatchFields({
-  value,
-  onChange,
-}: {
-  value: FirstMatch;
-  onChange: (next: FirstMatch) => void;
-}) {
-  const ids = { day: useId(), time: useId() };
-  return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <div className="space-y-2">
-        <Label htmlFor={ids.day}>First match day</Label>
-        <Input
-          id={ids.day}
-          type="date"
-          value={value.day}
-          onChange={(e) => onChange({ ...value, day: e.target.value })}
-          required
-        />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor={ids.time}>Start time</Label>
-        <Input
-          id={ids.time}
-          type="time"
-          value={value.time}
-          onChange={(e) => onChange({ ...value, time: e.target.value })}
-          required
-        />
-      </div>
-    </div>
-  );
-}
 
 /**
  * Who goes on from a match that nobody won: one tap saves it. Answered, it
@@ -201,25 +129,20 @@ function WhoGoesOn({
 /**
  * "Create next round" for a knockout or mixed tournament: shows what would
  * be created (groups, a knockout round with its byes) or why nothing can
- * be yet, and creates it on confirm from the day and time chosen (group
- * rounds a day apart, a knockout round's matches together). Of a match that
- * nobody won it asks who goes on. After a league (`league`) it is the final,
- * or a round before that, between the first of the table.
+ * be yet, and creates it on confirm, on the days and at the times chosen. Of
+ * a match that nobody won it asks who goes on. After a league (`league`) it
+ * is the final, or a round before that, between the first of the table.
  */
 export function NextRoundDialog({
   tournamentId,
   league = false,
   title = "Create next round",
-  startDate,
-  latestScheduledAt,
+  cup,
 }: {
   tournamentId: string;
   league?: boolean;
   title?: string;
-  /** The tournament's start date ("2026-11-01"). */
-  startDate?: string | null;
-  /** When its latest fixture is scheduled (ISO). */
-  latestScheduledAt?: string | null;
+  cup: CupToPlan;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -229,7 +152,10 @@ export function NextRoundDialog({
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [sending, setSending] = useState<{ id: string; teamIds: string } | null>(null);
-  const [start, setStart] = useState<FirstMatch>({ day: "", time: "10:00" });
+  const toPlan = preview?.matches ?? [];
+  const { when, choose: chooseWhen, startOver } = useWhen(
+    usualWhen(toPlan, cup, preview?.kind === "groups" ? "groups" : "knockout"),
+  );
 
   const refresh = useCallback(
     async (next: NextRoundOptions) => {
@@ -248,7 +174,7 @@ export function NextRoundDialog({
   );
 
   const show = () => {
-    setStart(suggestedStart(latestScheduledAt, startDate));
+    startOver();
     // Else it opens with the focus on a side, and Space, pressed to scroll,
     // chooses it.
     setPreview(null);
@@ -290,9 +216,9 @@ export function NextRoundDialog({
   };
 
   const create = async () => {
-    const firstMatchAt = localDateTimeToIso(start.day, start.time);
-    if (!firstMatchAt) {
-      toast.error("Pick the first match's day and time");
+    const { at, plan, missing } = toSend(when);
+    if (missing !== undefined) {
+      toast.error(missing);
       return;
     }
     setCreating(true);
@@ -300,7 +226,8 @@ export function NextRoundDialog({
       const res = await createNextRound(
         tournamentId,
         { ...options, qualifiersPerGroup: through },
-        firstMatchAt,
+        at,
+        plan,
       );
       if (res.error || !res.data) {
         toast.error(res.error ?? "Could not create the next round");
@@ -448,7 +375,9 @@ export function NextRoundDialog({
               ) : null}
             </div>
 
-            {canCreate && <FirstMatchFields value={start} onChange={setStart} />}
+            {canCreate && (
+              <WhenFields value={when} onChange={chooseWhen} toPlan={toPlan} />
+            )}
           </div>
 
           <DialogFooter className="gap-2 sm:gap-0">

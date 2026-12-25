@@ -1,4 +1,4 @@
-import { Image as ImageIcon, Link2 } from "lucide-react-native";
+import { Image as ImageIcon, Link2, MessageSquareText } from "lucide-react-native";
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Share, useWindowDimensions, View } from "react-native";
 import { once, useUnderWay } from "@/data/under-way";
@@ -22,6 +22,8 @@ interface PictureOf {
   says: string;
   /** Goes as "the link", and in the place of a picture that cannot be made. */
   message: string;
+  /** The message says all that is on the picture. */
+  inWords?: boolean;
   width: number;
   foot?: string | null;
   onClose: () => void;
@@ -29,7 +31,7 @@ interface PictureOf {
 }
 
 /** A picture for the group, in a sheet: all of it in sight, as it will be sent. */
-export function PictureView({ called, says, message, width, foot, onClose, children }: PictureOf) {
+export function PictureView({ called, says, message, inWords, width, foot, onClose, children }: PictureOf) {
   const colors = useColors();
   const phone = useWindowDimensions();
   const picture = useRef<ComponentRef<typeof View>>(null);
@@ -75,7 +77,7 @@ export function PictureView({ called, says, message, width, foot, onClose, child
         </View>
       </View>
       <Button testID="share-picture" wide icon={ImageIcon} label="Share the picture" busy={busy === "picture"} disabled={busy !== undefined} onPress={() => send("picture", draw)} />
-      <Button testID="share-link" wide look="outline" icon={Link2} label="Share the link" disabled={busy !== undefined} onPress={() => send("link", link)} />
+      <Button testID="share-link" wide look="outline" icon={inWords ? MessageSquareText : Link2} label={inWords ? "Share as text" : "Share the link"} disabled={busy !== undefined} onPress={() => send("link", link)} />
     </>
   );
 }

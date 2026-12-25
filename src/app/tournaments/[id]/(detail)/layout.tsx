@@ -67,12 +67,14 @@ import { TeamCrest } from "~/components/ds/avatar";
 import { ProfileHeader } from "~/components/ds/player-header";
 import { EntityActions } from "~/components/follow/entity-actions";
 import { NextRoundDialog } from "~/components/tournaments/next-round-dialog";
+import { TimesDialog } from "~/components/tournaments/times-dialog";
 import { StatGrid, StatTile } from "~/components/ds/stat-tile";
 import { PointsTable } from "~/components/ds/standings";
 import { matchGroupsOf } from "~/lib/match-groups";
 import { hasMissedResult } from "~/lib/table-check";
 import {
   bracketMatches,
+  byEntry,
   byStage,
   finalByHand,
   missingFixtures,
@@ -81,9 +83,11 @@ import {
   tableMatches,
   type TournamentMatch,
 } from "~/lib/tournament-scheduler";
+import { leagueToPlan, type CupToPlan } from "~/lib/timetable-page";
 import { inTableOrder, POINTS_RULE_NOTE } from "~/lib/tournament-standings";
 import {
   endedByDate,
+  fixtureRulesOf,
   isBracketFormat,
   isTournamentOver,
   meetingsOf,
@@ -123,6 +127,7 @@ interface MatchRow {
   winning_team_id: string | null;
   /** "knockout": the final, or what else comes after a league or the groups. */
   stage?: string | null;
+  round?: number | null;
   team1_id: string | null;
   team2_id: string | null;
   team1: { id: string; name: string; short_name: string | null } | null;
@@ -311,14 +316,15 @@ export default async function TournamentLayout({
 
   const league = !isBracketFormat(tournament.tournament_format);
   const meetings = meetingsOf(tournament.tournament_format);
-  // The matches of a league that nobody has made yet.
+  // The matches of a league that nobody has made yet, as the server will make
+  // them: the teams in the order they entered.
   const unmade = league
     ? missingFixtures(
-        confirmedRegistrations.map((r) => r.team_id),
+        [...confirmedRegistrations].sort(byEntry).map((r) => r.team_id),
         counted,
         meetings,
-      ).length
-    : 0;
+      )
+    : [];
 
   // Those still to be made count too, but no more are made once it is over.
   // Null: nobody can tell how many, or points do not decide (a cup, or a
@@ -441,6 +447,13 @@ export default async function TournamentLayout({
     />
   );
   const maySchedule = isTournamentAdmin && !over;
+  /** What the timetable of its matches goes by. */
+  const cupToPlan: CupToPlan = {
+    start: tournament.start_date,
+    end: tournament.end_date,
+    overs: fixtureRulesOf(tournament).overs_per_innings,
+    made: typedMatches.map((m) => ({ scheduled_at: m.scheduled_at })),
+  };
   const scheduleMatchWith = (variant: "default" | "outline") => (
     <Button asChild size="sm" variant={variant} className="gap-1.5">
       <Link href={`/matches/create?tournamentId=${tournament.id}`}>
@@ -463,8 +476,7 @@ export default async function TournamentLayout({
           ? "Final or semi-finals"
           : undefined
       }
-      startDate={tournament.start_date}
-      latestScheduledAt={typedMatches.at(-1)?.scheduled_at}
+      cup={cupToPlan}
     />
   );
   const sponsors = isTournamentAdmin && (
@@ -875,10 +887,11 @@ export default async function TournamentLayout({
                 leagueOver && "md:hidden",
               )}
             >
-              {unmade > 0 && (
+              {unmade.length > 0 && (
                 <GenerateFixturesButton
                   tournamentId={tournament.id}
-                  startDate={tournament.start_date}
+                  toPlan={leagueToPlan(unmade)}
+                  cup={cupToPlan}
                   twice={meetings > 1}
                   some={typedMatches.length > 0}
                 />
@@ -931,9 +944,19 @@ export default async function TournamentLayout({
 
             {/* Upcoming Fixtures */}
             <div className={cn("min-w-0 space-y-3", liveBeside && "xl:col-span-2")}>
-              <h3 className="text-base font-semibold text-foreground">
-                Upcoming
-              </h3>
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-base font-semibold text-foreground">
+                  Upcoming
+                </h3>
+                {!over && upcomingMatches.length > 0 && (
+                  <TimesDialog
+                    tournament={{ id: tournament.id, name: tournament.name }}
+                    matches={upcomingMatches}
+                    cup={cupToPlan}
+                    organiser={isTournamentAdmin}
+                  />
+                )}
+              </div>
               {upcomingMatches.length === 0 ? (
                 <EmptyState
                   icon={Calendar}

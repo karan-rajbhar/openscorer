@@ -9,7 +9,7 @@ vi.mock("~/lib/firebase/server", () => ({
   createServerClient: async () => state.client,
 }));
 
-import { rescheduleMatch } from "~/app/matches/reschedule";
+import { rescheduleMatch, rescheduleMatches } from "~/app/matches/reschedule";
 import { createMatch, deleteMatch } from "~/app/matches/mutations";
 import type { AppUser } from "~/lib/firebase/auth-types";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
@@ -41,6 +41,8 @@ const NEW = "new@mail.example";
 /** The rounds of a knockout are made for ids like the real ones only. */
 const KNOCKOUT = "850e8400-e29b-41d4-a716-4466554400aa";
 const TEAMS = ["lions", "tigers", "hawks", "bears"];
+/** One after the other on one day. */
+const PLAN = { every: "once", minutes: 45, pitches: 1 } as const;
 
 let ds: MemoryDataSource;
 
@@ -122,10 +124,10 @@ describe("the scorers of a tournament", () => {
 
     // All but the one that was played.
     for (const { id } of await matchesOf("cup")) await ds.delete("matches", id);
-    expect(await generateTournamentFixtures("cup", START)).toMatchObject({ success: true });
+    expect(await generateTournamentFixtures("cup", START, "day", PLAN)).toMatchObject({ success: true });
     expect((await matchesOf("cup")).map((m) => m.match_admins)).toEqual(Array(5).fill(["org", "mina"]));
 
-    expect((await createNextRound(KNOCKOUT)).error).toBeNull();
+    expect((await createNextRound(KNOCKOUT, {}, START, PLAN)).error).toBeNull();
     expect((await matchesOf(KNOCKOUT)).map((m) => m.match_admins)).toEqual(Array(2).fill(["org", "mina"]));
   });
 });
@@ -194,6 +196,7 @@ describe("who scores a tournament but does not organise it", () => {
     ["take an invite back", () => takeTournamentScorerInviteBack("i1", "cup")],
     ["delete a match", () => deleteMatch("m1", "Lions vs Tigers")],
     ["change when a match is played", () => rescheduleMatch("m1", { scheduledAt: START })],
+    ["change its times", () => rescheduleMatches("cup", [{ id: "m1", at: START }])],
     ["make a match in it", () => createMatch({ title: "", matchFormat: "T20", oversPerInnings: 20, team1Id: "lions", team2Id: "hawks", tournamentId: "cup" })],
     ["make its fixtures", () => generateTournamentFixtures("cup", START)],
     ["make the next round", () => createNextRound(KNOCKOUT)],

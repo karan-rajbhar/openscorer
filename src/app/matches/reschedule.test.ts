@@ -13,7 +13,9 @@ import type { AppUser } from "~/lib/firebase/auth-types";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { serverClientFor } from "~/lib/firebase/server-client";
 import { refreshLiveState } from "~/lib/firebase/live-sync";
-import { rescheduleMatch } from "./reschedule";
+import { revalidatePath } from "next/cache";
+import { invalidateMatchCache } from "~/lib/match-cache";
+import { rescheduleMatch, rescheduleMatches } from "./reschedule";
 
 let ds: MemoryDataSource;
 
@@ -108,5 +110,80 @@ describe("rescheduleMatch", () => {
       venue: "Oval",
       scheduled_at: "2026-11-01T04:30:00.000Z",
     });
+  });
+});
+
+describe("rescheduleMatches", () => {
+  const at = (hour: number) => new Date(Date.UTC(2026, 10, 2, hour)).toISOString();
+  const cup = (id: string, more: object = {}) => ({ id, status: "scheduled", tournament_id: "cup", created_by: "co", match_admins: ["co"], scheduled_at: at(4), venue: "Mill Lane", ...more });
+  const stored = async (id: string) => {
+    const { scheduled_at, venue } = (await ds.getById("matches", id))!;
+    return [scheduled_at, venue];
+  };
+
+  beforeEach(async () => {
+    await ds.insert("tournaments", [{ id: "cup", created_by: "owner", club_id: null }, { id: "other", created_by: "stranger", club_id: null }]);
+    await ds.insert("matches", [
+      cup("a"), cup("b", { venue: "Mill Lane, pitch 2" }), cup("c", { venue: null }),
+      cup("on", { status: "live" }), cup("done", { status: "completed" }), cup("theirs", { tournament_id: "other" }),
+    ]);
+  });
+
+  it("moves those of the tournament that have not begun, and says how many", async () => {
+    signIn("owner");
+    const moves = ["a", "b", "on", "done", "theirs", "m1", "gone"].map((id) => ({ id, at: at(5) }));
+    expect(await rescheduleMatches("cup", moves)).toEqual({ moved: 2, error: null });
+    expect([await stored("a"), await stored("b")]).toEqual([[at(5), "Mill Lane"], [at(5), "Mill Lane, pitch 2"]]);
+    for (const id of ["on", "done", "theirs"]) expect(await stored(id)).toEqual([at(4), "Mill Lane"]);
+    expect((await stored("m1"))[1]).toBe("Oval");
+    // Whoever has one of them open, or in a list, sees it.
+    expect(vi.mocked(refreshLiveState).mock.calls.map(([, id]) => id).sort()).toEqual(["a", "b"]);
+    expect(vi.mocked(invalidateMatchCache).mock.calls.flat().sort()).toEqual(["a", "b"]);
+    expect(vi.mocked(revalidatePath).mock.calls.flat().sort()).toEqual(["/matches", "/matches/a", "/matches/b", "/tournaments/cup"]);
+    // The answer was lost, and it is sent again.
+    expect(await rescheduleMatches("cup", moves)).toEqual({ moved: 2, error: null });
+    expect((await stored("a"))[0]).toBe(at(5));
+  });
+
+  it("says so when all of them have begun meanwhile", async () => {
+    signIn("owner");
+    expect(await rescheduleMatches("cup", ["on", "done"].map((id) => ({ id, at: at(5) })))).toEqual({ moved: 0, error: "These matches have begun already" });
+  });
+
+  it("gives a match its pitch, another one or none", async () => {
+    signIn("owner");
+    await rescheduleMatches("cup", [{ id: "a", at: at(5), pitch: 1 }, { id: "b", at: at(5), pitch: null }, { id: "c", at: at(5), pitch: 3 }]);
+    expect([await stored("a"), await stored("b"), await stored("c")].map(([, venue]) => venue)).toEqual(["Mill Lane, pitch 1", "Mill Lane", "Pitch 3"]);
+  });
+
+  it("is for the tournament's organisers only", async () => {
+    for (const id of ["co", "stranger"]) {
+      signIn(id);
+      expect(await rescheduleMatches("cup", [{ id: "a", at: at(5) }])).toEqual({ moved: 0, error: "Only the tournament's organisers can change its times" });
+    }
+    state.client = serverClientFor({ ds, db: null, getUser: async () => null });
+    expect((await rescheduleMatches("cup", [{ id: "a", at: at(5) }])).error).toBe("You must be logged in");
+    expect(await stored("a")).toEqual([at(4), "Mill Lane"]);
+  });
+
+  it("takes none that cannot be played", async () => {
+    signIn("owner");
+    const move = { id: "a", at: at(5) };
+    for (const bad of [[], null, "a", [{ ...move, at: "" }], [{ ...move, at: "soon" }], [{ ...move, id: 5 }], [{ ...move, pitch: 9 }], [{ ...move, pitch: "2" }], Array.from({ length: 501 }, () => move)])
+      expect(await rescheduleMatches("cup", bad as never), JSON.stringify(bad)?.slice(0, 80)).toEqual({ moved: 0, error: expect.any(String) });
+    expect(await stored("a")).toEqual([at(4), "Mill Lane"]);
+  });
+
+  it("moves a whole season, and says so when some of it did not go", async () => {
+    signIn("owner");
+    const all = Array.from({ length: 70 }, (_, i) => cup(`s${i}`));
+    await ds.insert("matches", all);
+    const moves = all.map(({ id }) => ({ id, at: at(6) }));
+    expect(await rescheduleMatches("cup", moves)).toEqual({ moved: 70, error: null });
+    const update = ds.update.bind(ds);
+    vi.spyOn(ds, "update").mockImplementation((table, id, patch) => (id === "s69" ? Promise.reject(new Error("unavailable")) : update(table, id, patch)));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const again = await rescheduleMatches("cup", moves.map((m) => ({ ...m, at: at(7) })));
+    expect(again).toEqual({ moved: 69, error: "Not all of them were moved. Please try again" });
   });
 });

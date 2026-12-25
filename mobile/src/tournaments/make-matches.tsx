@@ -7,51 +7,40 @@ import { MoveForm } from "@/matches/move-form";
 import { Tiles } from "@/scoring/ball-sheets";
 import { Crest } from "@/ui/avatar";
 import { Button } from "@/ui/button";
-import { DateField, TimeField } from "@/ui/date-field";
 import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
 import { whyFailed } from "@/ui/load-state";
 import { Bone } from "@/ui/states";
-import { Segmented } from "@/ui/tabs";
 import { T } from "@/ui/text";
 import { useColors } from "@/ui/theme";
 import { rescheduleMatch } from "~/app/matches/reschedule";
 import { generateTournamentFixtures } from "~/app/tournaments/actions";
 import { createNextRound, previewNextRound, putThrough, type UndecidedMatch } from "~/app/tournaments/bracket-actions";
-import { isBracketFormat, meetingsOf } from "~/app/tournaments/rules";
-import { cardDate } from "~/lib/dates";
-import { localDateTimeToIso, todayLocalDateInput } from "~/lib/local-datetime";
-import { roundAt } from "~/lib/tournament-scheduler";
+import { fixtureRulesOf, isBracketFormat, meetingsOf } from "~/app/tournaments/rules";
+import { useWhen } from "~/lib/hooks/useWhen";
+import { toSend, usualWhen, type CupToPlan } from "~/lib/timetable-page";
 import type { CupMatch, TournamentPage } from "@/data/tournament";
 import { AfterLeague } from "./after-league";
 import { teamsIn } from "./page";
-import { firstDay, fixturesToMake, stillToMeet } from "./rounds";
+import { fixturesToMake, stillToMeet } from "./rounds";
 import { useSend } from "./send";
+import { WhenFields } from "./when-fields";
 
 const matchesOf = (n: number) => `${n} ${n === 1 ? "match" : "matches"}`;
 
-interface When { day: string; time: string }
-
-function WhenFields({ value, onChange }: { value: When; onChange: (when: When) => void }) {
-  return (
-    <>
-      <DateField label="First match" value={value.day} from={todayLocalDateInput()} onChange={(d) => onChange({ ...value, day: d })} />
-      <TimeField label="Starts at" value={value.time} onChange={(time) => onChange({ ...value, time })} />
-    </>
-  );
-}
+/** What its timetable goes by. */
+export const cupOf = ({ tournament: t, matches }: TournamentPage): CupToPlan => ({ start: t.start_date, end: t.end_date, overs: fixtureRulesOf(t).overs_per_innings, made: matches });
 
 /** A league's matches, all at once. */
 export function FixturesView({ d, onClose }: { d: TournamentPage; onClose: () => void }) {
   const { busy, send } = useSend();
-  const [when, setWhen] = useState(() => firstDay(d));
-  const [every, setEvery] = useState<"day" | "week">("day");
   const teams = teamsIn(d.entries);
-  const { matches: n, rounds } = fixturesToMake(teams.map((e) => e.team_id), d.matches, d.tournament);
+  const { matches: n, toPlan } = fixturesToMake(teams.map((e) => e.team_id), d.matches, d.tournament);
   const left = stillToMeet(teams, d.matches, d.tournament);
-  const at = localDateTimeToIso(when.day, when.time);
+  const { when, choose } = useWhen(usualWhen(toPlan, cupOf(d)));
+  const { at, plan, missing } = toSend(when);
   const make = () => {
-    if (at) void send("fixtures", () => generateTournamentFixtures(d.tournament.id, at, every), (_, there) => { toast.success(`${matchesOf(n)} made`); if (there) onClose(); });
+    if (at) void send("fixtures", () => generateTournamentFixtures(d.tournament.id, at, "day", plan), (_, there) => { toast.success(`${matchesOf(n)} made`); if (there) onClose(); });
   };
   if (!n) return <T c="muted">All the matches are made already. You can still add one with New match.</T>;
   return (
@@ -59,10 +48,8 @@ export function FixturesView({ d, onClose }: { d: TournamentPage; onClose: () =>
       <T>
         {left ?? `${matchesOf(n)}: every team against every other${meetingsOf(d.tournament.tournament_format) > 1 ? ", twice" : ""}`}.
       </T>
-      <WhenFields value={when} onChange={setWhen} />
-      {rounds > 1 ? <Segmented label="A round" items={[{ value: "day", label: "A round a day" }, { value: "week", label: "A round a week" }]} value={every} onChange={setEvery} /> : null}
-      {rounds > 1 && at ? <T v="small" c="muted">{rounds} rounds, the last on {cardDate(roundAt(at, rounds, every))}. Any match can be moved later.</T> : null}
-      <Button testID="make-fixtures" wide label={`Make ${matchesOf(n)}`} busy={busy !== null} onPress={make} />
+      <WhenFields value={when} onChange={choose} toPlan={toPlan} />
+      <Button testID="make-fixtures" wide label={missing ?? `Make ${matchesOf(n)}`} disabled={Boolean(missing)} busy={busy !== null} onPress={make} />
     </>
   );
 }
@@ -109,7 +96,6 @@ export function RoundView({ d, onClose, onTable }: { d: TournamentPage; onClose:
   const { id } = d.tournament;
   const league = !isBracketFormat(d.tournament.tournament_format);
   const { busy, send } = useSend();
-  const [when, setWhen] = useState(() => firstDay(d));
   const [groupCount, setGroups] = useState(2);
   // Not chosen: the server plans with its own number, and says which.
   const [qualifiersPerGroup, setThrough] = useState<number>();
@@ -119,18 +105,20 @@ export function RoundView({ d, onClose, onTable }: { d: TournamentPage; onClose:
     staleTime: 0,
     placeholderData: (before) => before,
   });
+  const data = answer?.data;
+  const toPlan = data?.matches ?? [];
+  const { when, choose } = useWhen(usualWhen(toPlan, cupOf(d), data?.kind === "groups" ? "groups" : "knockout"));
   // Also with an answer from before: a choice that was saved since has no tick in it, and another number of groups another round.
   if (error || isPaused || answer?.error) {
     return <><T c="muted">{answer?.error ?? whyFailed(error)}</T><Button wide look="outline" label="Try again" busy={isFetching} onPress={() => void refetch()} /></>;
   }
-  const data = answer?.data;
   if (!data) return <><Bone height={56} /><Bone height={56} /><Bone height={56} /></>;
   // A server older than the app does not ask: then what it says stands.
   const asked = data.undecided ?? [];
   const through = qualifiersPerGroup ?? data.qualifiersPerGroup;
+  const { at, plan, missing } = toSend(when);
   const make = () => {
-    const at = localDateTimeToIso(when.day, when.time);
-    if (at) void send("round", () => createNextRound(id, { groupCount, qualifiersPerGroup: through }, at), (res, there) => { toast.success(`${res.data?.label ?? "Round"}: ${matchesOf(res.data?.count ?? 0)} made`); if (there) onClose(); });
+    if (at) void send("round", () => createNextRound(id, { groupCount, qualifiersPerGroup: through }, at, plan), (res, there) => { toast.success(`${res.data?.label ?? "Round"}: ${matchesOf(res.data?.count ?? 0)} made`); if (there) onClose(); });
   };
   return (
     <>
@@ -144,8 +132,8 @@ export function RoundView({ d, onClose, onTable }: { d: TournamentPage; onClose:
           <T v="strong">{data.label}</T>
           <List>{data.matches.map((m, i) => <Row key={i} title={`${m.home} v ${m.away}`} titleLines={0} note={m.label === data.label ? null : m.label} />)}</List>
           {data.byes.length > 0 ? <T v="small" c="muted">Straight into the next round: {data.byes.join(", ")}</T> : null}
-          <WhenFields value={when} onChange={setWhen} />
-          <Button testID="make-round" wide label={`Make ${matchesOf(data.matches.length)}`} busy={busy === "round"} disabled={busy !== null || isFetching} onPress={make} />
+          <WhenFields value={when} onChange={choose} toPlan={toPlan} />
+          <Button testID="make-round" wide label={missing ?? `Make ${matchesOf(data.matches.length)}`} busy={busy === "round"} disabled={busy !== null || isFetching || Boolean(missing)} onPress={make} />
         </>
       ) : null}
     </>
