@@ -143,7 +143,7 @@ const FootFact = ({ fact: { label, value, note } }: { fact: FactItem }) => (
       {label}
     </span>
     <b className={look.num} style={{ fontSize: 40 }}>
-      <Figures>{value}</Figures>
+      {value}
     </b>
     {note && (
       <span className={look.lab} style={{ fontSize: 22 }}>
@@ -154,27 +154,32 @@ const FootFact = ({ fact: { label, value, note } }: { fact: FactItem }) => (
 );
 
 /** "Need 19 from 8 balls" in the longest form there is room for, its figures large. */
-function Statement({ forms, letters, last }: { forms: Forms; letters: number; last: boolean }) {
+function Statement({ forms, letters, alone, last }: { forms: Forms; letters: number; alone: boolean; last: boolean }) {
   const all = typeof forms === "string" ? [forms] : forms;
-  const said = all.slice(Math.max(0, all.findIndex((form) => form.length <= letters)));
+  const said = alone ? all : all.slice(Math.max(0, all.findIndex((form) => form.length <= letters)));
+  const place: CSSProperties = alone ? { flex: "1 1 0", textAlign: "center" } : { flex: `0 1 ${said[0]!.length * 14.6}px`, marginRight: last ? 34 : 4 };
   return (
-    <Fit forms={said.map((form) => `${form}\u2003`)} max={29} min={22} className={cn(look.name, css.end)} style={{ flex: `0 1 ${said[0]!.length * 14.6}px`, marginRight: last ? 34 : 4 }}>
+    <Fit forms={said.map((form) => `${form}\u2003`)} max={alone ? 34 : 29} min={22} className={cn(look.name, css.end)} style={place}>
       {(i) => <Words text={said[i]!} />}
     </Fit>
   );
 }
 
+/** Who, and how many. "28 balls" stands after the figure; more than that ("5 inns · SR 141.4") under the name. */
 function Star({ star: { person, label, value, note }, max }: { star: StarMark; max: number }) {
+  const short = !!note && note.length <= 10;
+  const more = label ?? (short ? null : note);
   return (
     <>
       <span className={css.title}>
         {label && <Fit forms={label} max={22} min={22} className={look.lab} />}
-        <Fit forms={nameForms(person.name)} max={max} min={24} className={look.name} />
+        <Fit forms={nameForms(person.name)} max={more ? Math.min(34, max) : max} min={24} className={look.name} style={{ lineHeight: 1.1 }} />
+        {!label && more && <Fit forms={[more, ...more.split(" · ")]} max={22} min={22} className={look.lab} />}
       </span>
       <b className={look.num} style={{ fontSize: 56 }}>
-        <Figures>{value}</Figures>
+        {value}
       </b>
-      {note && <Note text={note} size={28} />}
+      {short && <Note text={note} size={28} />}
     </>
   );
 }
@@ -183,16 +188,19 @@ function Star({ star: { person, label, value, note }, max }: { star: StarMark; m
 function Foot({ at: { side, foot: top, start, end }, foot, figure, star, letters }: { at: Lines; foot?: CardFoot | null; figure: CardProps["figure"]; star: StarMark | null; letters: number }) {
   const c = paint(side);
   const [from, to] = [start(top + FOOT / 2), end(top + FOOT / 2)];
+  const alone = !foot?.facts && !figure && !star;
   return (
     <footer className={css.foot} style={{ left: from, top, height: FOOT, width: to - from, color: c("on") }}>
-      <span className={css.bay} style={{ "--c-deep": c("deep") } as CSSProperties}>
-        <span className={css.facts}>
-          {foot?.facts?.map((fact) => (
-            <FootFact key={fact.label} fact={fact} />
-          ))}
+      {!alone && (
+        <span className={css.bay} style={{ "--c-deep": c("deep") } as CSSProperties}>
+          <span className={css.facts}>
+            {foot?.facts?.map((fact) => (
+              <FootFact key={fact.label} fact={fact} />
+            ))}
+          </span>
         </span>
-      </span>
-      {foot?.end && <Statement forms={foot.end} letters={letters} last={!figure && !star} />}
+      )}
+      {foot?.end && <Statement forms={foot.end} letters={letters} alone={alone} last={!figure && !star} />}
       {figure && (
         <span className={css.sum}>
           <span className={cn(css.pair, look.lab)} style={{ fontSize: 24 }}>
@@ -256,7 +264,7 @@ function Beside({ at: lines, star, crest }: { at: Lines; star: StarMark; crest?:
   const frame = { x1, x2, y1: -PHOTO.over, y2: foot + 6 };
   const slats = { side, y1: 6 - PHOTO.over, y2: height - RAIL };
   return (
-    <>
+    <div className={css.beside}>
       <Art width={right} height={height}>
         <Lean mid={mid}>
           <Shadow x1={x1 + 8} x2={x2 + 26} y1={0} y2={height + 8} blur={16} opacity={0.6} />
@@ -274,7 +282,7 @@ function Beside({ at: lines, star, crest }: { at: Lines; star: StarMark; crest?:
       <span className={css.star} style={{ left: at(x1, foot + FOOT / 2, mid) + 26, top: foot, width: PHOTO.width - 50, height: FOOT }}>
         <Star star={star} max={38} />
       </span>
-    </>
+    </div>
   );
 }
 
@@ -293,12 +301,14 @@ export function Card({ children, ...card }: CardProps) {
   return (
     <>
       <Night side={side} />
-      <Letters aria-label={label} style={{ left: from, top: Math.round(540 + (beside ? 8 : 0) - mid), width: right }}>
+      <Letters aria-label={label} style={{ left: from + (whole && slim ? 24 : 0), top: Math.round(540 + (beside ? 8 : 0) - mid), width: right }}>
         <div ref={ref} className={css.sheet} style={{ paddingTop: HEAD + GAP, paddingBottom: under }}>
           {beside && <Beside at={lines} star={beside} crest={crest} />}
-          <Art width={right} height={height}>
-            <Grounds at={lines} bay={!!crest} footed={footed} />
-          </Art>
+          <div aria-hidden="true" className={css.grounds}>
+            <Art width={right} height={height}>
+              <Grounds at={lines} bay={!!crest} footed={footed} />
+            </Art>
+          </div>
           <Head of={card} width={lines.end(HEAD / 2)} slim={slim} />
           {/* The columns stand upright: they end where the lowest row does. */}
           <div data-body="" className={css.body} style={{ paddingRight: Math.max(0, Math.round(LEAN * (mid - under - 30))) }}>

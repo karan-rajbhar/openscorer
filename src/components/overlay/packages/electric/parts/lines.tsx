@@ -10,7 +10,7 @@ import { ballText, overBall, Fit, SAFE, SAFE_WIDTH, scoreBugAnchor, thirdAnchor,
 import { kindOf } from "../bar-parts";
 import { el, paint } from "../colour";
 import look from "../electric.module.css";
-import { Figures, Letters, Words } from "../letters";
+import { Letters, Words } from "../letters";
 import css from "./parts.module.css";
 import { dye, Plate } from "./plate";
 
@@ -19,16 +19,16 @@ const TRAY = { third: { room: 760, size: 62, height: 54 }, card: { room: 800, si
 export function Balls({ tokens, toCome = 0, size = "third" }: { tokens: readonly string[]; toCome?: number; size?: "third" | "card" }) {
   const { room, size: most, height } = TRAY[size];
   const gap = size === "card" ? 6 : 4;
-  const tray = trayOf(tokens.map(overBall), toCome, { room, size: most, least: 34, gap, letter: 0.42 });
+  const tray = trayOf(tokens.map(overBall), toCome, { room, size: most, least: 34, gap, letter: 0.4 });
   const chip: CSSProperties = { height, minWidth: tray.size };
-  return (
+  const over = (
     <ol aria-label="Balls" className={look.gauge} style={{ position: "relative", gap, height, width: "max-content" }}>
       {tray.shown.map((ball, i) => {
         const kind = kindOf(ball.token);
         return (
           <li key={i}>
             <i data-ball={kind} style={chip}>
-              <b style={kind === "dot" ? undefined : { fontSize: Math.min(tray.size * 0.62, height * 0.62) }}>{kind === "dot" ? "" : ballText(ball)}</b>
+              <b style={kind === "dot" ? undefined : { fontSize: Math.min(tray.size * 0.5, height * 0.6) }}>{kind === "dot" ? "" : ballText(ball)}</b>
             </i>
           </li>
         );
@@ -39,6 +39,14 @@ export function Balls({ tokens, toCome = 0, size = "third" }: { tokens: readonly
         </li>
       ))}
     </ol>
+  );
+  return size === "third" ? (
+    over
+  ) : (
+    <div className={css.over}>
+      <Plate />
+      {over}
+    </div>
   );
 }
 
@@ -51,8 +59,8 @@ interface Half {
 /** Both have their words over one line, and that is cut exactly where it is. */
 export function Share({ part, left, right, size = "third" }: { part: number; left: Half; right: Half; size?: "third" | "card" }) {
   const card = size === "card";
-  // Of one side: the second is paler.
-  const other = left.side === right.side ? el("soft") : paint(right.side)("mark");
+  // Of one side: the second is white.
+  const other = left.side === right.side ? el("ink") : paint(right.side)("mark");
   const half = ({ label, value }: Half) => {
     // "34 (28)": the balls are said small.
     const [made = "", balls] = value.split(" ");
@@ -61,7 +69,7 @@ export function Share({ part, left, right, size = "third" }: { part: number; lef
         <Fit forms={label} max={card ? 38 : 30} min={22} className={look.name} style={{ flex: `0 1 ${label.length * (card ? 24 : 19)}px` }} />
         <span className={css.made}>
           <b className={look.num} style={{ fontSize: card ? 52 : 38 }}>
-            <Figures>{made}</Figures>
+            {made}
           </b>{" "}
           {balls && (
             <span className={cn(look.lab, css.quiet)} style={{ fontSize: card ? 30 : 24 }}>
@@ -73,7 +81,7 @@ export function Share({ part, left, right, size = "third" }: { part: number; lef
     );
   };
   return (
-    <div className={cn(css.share, card && css.large)}>
+    <div data-whole={card || undefined} className={cn(css.share, card && css.large)}>
       {half(left)}
       {half(right)}
       <i className={css.cut} style={{ "--part": `${Math.max(1.5, Math.min(98.5, part))}%`, "--one": paint(left.side)("mark"), "--two": other } as CSSProperties} />
@@ -81,11 +89,7 @@ export function Share({ part, left, right, size = "third" }: { part: number; lef
   );
 }
 
-export const Note = ({ text }: { text: string }) => (
-  <p className={cn(css.note, look.lab)}>
-    <Words text={text} />
-  </p>
-);
+export const Note = ({ text }: { text: string }) => <p className={cn(css.note, look.lab)}>{text.length < 48 ? <Words text={text} /> : text}</p>;
 
 /** Words over the whole width: what they are is lit, what they say stands on enamel. */
 export function Line({ label, badge, text, place, layout }: { label: string; badge?: string | null; text: Forms; place: "bar" | "third"; layout: LayoutMode }) {

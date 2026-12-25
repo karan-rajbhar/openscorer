@@ -1,10 +1,9 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, type CSSProperties } from "react";
 import { cn } from "~/lib/utils";
 import type { FactItem, SideNo, ThirdProps } from "../../parts";
 import look from "../electric.module.css";
-import { Figures } from "../letters";
 import css from "./parts.module.css";
 import { Plate } from "./plate";
 
@@ -23,7 +22,7 @@ const Value = ({ children: value, size }: { children: string | number; size: num
     </b>
   ) : (
     <b className={look.num} style={{ fontSize: size }}>
-      <Figures>{value}</Figures>
+      {value}
     </b>
   );
 
@@ -71,8 +70,8 @@ export function Facts({ layout = "row", ...facts }: FactsProps) {
   const across = items.length === 4 ? 2 : Math.min(3, items.length);
   return (
     <dl aria-label={label ?? undefined} className={css.tiles} style={{ gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))` }}>
-      {items.map((f) => (
-        <div key={f.label} className={css.fold} data-lit={f.strong || undefined}>
+      {items.map((f, i) => (
+        <div key={f.label} className={css.fold} data-lit={f.strong || undefined} style={{ "--i": i } as CSSProperties}>
           <Plate kind={f.strong ? "lit" : "glass"} />
           <dt className={cn(look.lab, css.quiet)}>{f.label}</dt>
           <dd>

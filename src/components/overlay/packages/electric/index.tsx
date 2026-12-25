@@ -5,7 +5,7 @@ import type { BroadcastPackage } from "../types";
 import { unfinished } from "../unfinished";
 import { ScoreBar } from "./bar";
 import { electricVars } from "./colour";
-import { PARTS } from "./parts";
+import { PARTS, PIECE_MOTION } from "./parts";
 
 const mona = Mona_Sans({ subsets: ["latin", "latin-ext"], style: ["normal", "italic"], axes: ["wdth"], display: "swap", preload: false, variable: "--electric-font" });
 
@@ -20,5 +20,6 @@ export const ELECTRIC: BroadcastPackage = {
   fonts: packageFonts({ display: mona }, "'Arial Narrow', sans-serif"),
   // What is not drawn yet is plain.
   parts: { ...base.parts!, ...PARTS },
+  motion: PIECE_MOTION,
   elements: { ...base.elements, scoreBug: ScoreBar },
 };
