@@ -787,7 +787,7 @@
 @keyframes topple {
   0% {
     opacity: 0;
-    transform: translateY(300px) rotate(var(--from));
+    transform: translateY(160px) rotate(var(--from));
   }
   34% {
     opacity: 1;
