@@ -34,6 +34,7 @@ import {
   assertMayAddPlayers,
   createPlaceholderProfile,
 } from "~/lib/firebase/rpc/profiles";
+import { isWaiting } from "~/lib/firebase/rpc/streamers";
 import { followKey, renameFollowTarget } from "~/lib/follows/store";
 import { isHere } from "~/lib/former-player";
 import { CAREER_COLLECTION } from "~/lib/firebase/stats.mjs";
@@ -520,7 +521,7 @@ export async function inviteOwner(
   )
     // Their own invite only: adding to someone else's would hand this
     // auction's organisers a say over that person's invite.
-    .find((invite) => invite.status === "pending" && invite.invited_by === by);
+    .find((invite) => isWaiting(invite) && invite.invited_by === by);
   if (pending) {
     await ds.update("invitations", pending.id, {
       auction_owner_keys: [...(pending.auction_owner_keys ?? []), key],

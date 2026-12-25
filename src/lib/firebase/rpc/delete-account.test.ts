@@ -285,7 +285,10 @@ describe("an account deleted", () => {
 
     // The match somebody else runs still waits for whom they invited, and so do the club and the auction.
     expect(at("invitations/i2")).toMatchObject({ status: "pending", scorer_match_ids: ["OTHER"], streamer_match_ids: [], auction_owner_keys: ["a|t1"], auction_ids: ["a"] });
+    expect(at("invitations/i5")).toMatchObject({ status: "pending", scorer_tournament_ids: ["T1"] });
     expect(at("club_invitations/ci3")).toEqual(before.get("club_invitations/ci3"));
+    // The other one goes on scoring the tournament, and they do not come back in its next match.
+    expect(at("tournaments/T1")).toMatchObject({ name: "Cup", scorer_ids: ["co"] });
 
     expect(at("follows/b1").targets).toEqual(["team:TA", "player:a2"]);
 
@@ -456,6 +459,7 @@ describe("a deletion that is held up", () => {
     expect((after.get("teams/TA")!.roster as unknown[]).length).toBe(10);
     expect(after.get("invitations/i2")).toMatchObject({ status: "pending", scorer_match_ids: ["OTHER"], auction_ids: ["a"] });
     expect(after.get("auctions/a")).toMatchObject({ owner_ids: ["b2"] });
+    expect(after.get("tournaments/T1")).toMatchObject({ scorer_ids: ["co"] });
   }
 
   it("is finished by whoever comes next, wherever the server stopped", async () => {

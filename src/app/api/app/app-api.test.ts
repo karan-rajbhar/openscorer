@@ -139,6 +139,20 @@ describe("POST /api/app/{area}/{name}", () => {
     }
   });
 
+  it("has all it takes to say who scores a tournament", () => {
+    // By name, as installed apps call them: these stay for good.
+    for (const name of [
+      "getTournamentScorers",
+      "addTournamentScorer",
+      "removeTournamentScorer",
+      "inviteTournamentScorer",
+      "getInvitedTournamentScorers",
+      "takeTournamentScorerInviteBack",
+    ]) {
+      expect(APP_ACTIONS).toHaveProperty(["tournaments", name]);
+    }
+  });
+
   it("has all it takes for sponsors and for the links of a ground's streams", () => {
     // By name, as installed apps call them: these stay for good. (A logo's
     // bytes go by `/api/app/photo/sponsor`.)

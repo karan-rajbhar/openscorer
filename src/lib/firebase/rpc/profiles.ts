@@ -319,8 +319,9 @@ export async function rewriteUserReferences(
       for (const row of rows) {
         const arr = row[ref.column];
         if (Array.isArray(arr) && arr.includes(oldId)) {
+          // Once, where both were on it.
           await ds.update(ref.table, row.id, {
-            [ref.column]: arr.map((v) => (v === oldId ? newId : v)),
+            [ref.column]: [...new Set(arr.map((v) => (v === oldId ? newId : v)))],
           });
         }
       }

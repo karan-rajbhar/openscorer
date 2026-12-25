@@ -572,6 +572,15 @@ describe("owners", () => {
     expect(await pendingOwners(ds, ORG, T)).toEqual([]);
   });
 
+  it("puts nothing more into an invite they are signing in to: it is read already", async () => {
+    await ready();
+    await inviteOwner(ds, ORG, T, "ta", "new@example.org");
+    const [invite] = ds.all("invitations");
+    await ds.update("invitations", invite!.id, { accepted_by: "new-uid" });
+    await inviteOwner(ds, ORG, T, "tb", "new@example.org");
+    expect(ds.all("invitations").map((i) => i.auction_owner_keys)).toEqual([[`${T}|ta`], [`${T}|tb`]]);
+  });
+
   it("can take an owner or a pending invite off a team", async () => {
     await ready();
     await inviteOwner(ds, ORG, T, "ta", "asha@example.org");

@@ -39,6 +39,10 @@ import {
 import { ID_MAX, isShortText } from "../scoring/ball-docs";
 import { changeMatchStreamer, inviteStreamerEmail } from "./streamers";
 import {
+  changeTournamentScorer,
+  inviteTournamentScorer,
+} from "./tournament-scorers";
+import {
   answerClaim,
   claimPlayer,
   claimsAfterMatch,
@@ -430,6 +434,43 @@ export async function callRpc(
         args.p_streams === true,
         ctx.uid,
       );
+    // The list first, then its matches: said again, these two finish what a
+    // database that did not answer left.
+    case "change_tournament_scorer":
+      return askingAgain(() =>
+        changeTournamentScorer(
+          ctx.ds,
+          str(args, "p_tournament_id"),
+          str(args, "p_user_id"),
+          args.p_scores === true,
+          ctx.uid,
+        ),
+      );
+    case "invite_tournament_scorer":
+      return askingAgain(() =>
+        inviteTournamentScorer(
+          ctx.ds,
+          ctx.uid,
+          str(args, "p_email"),
+          str(args, "p_tournament_id"),
+        ),
+      );
+    case "invited_tournament_scorers":
+      return invitedToMatch(
+        ctx.ds,
+        ctx.uid,
+        str(args, "p_tournament_id"),
+        "scorer_tournament_ids",
+      );
+    case "take_tournament_scorer_invite_back":
+      await takeInviteBack(
+        ctx.ds,
+        ctx.uid,
+        str(args, "p_invitation_id"),
+        str(args, "p_tournament_id"),
+        "scorer_tournament_ids",
+      );
+      return null;
     case "revoke_invitation":
       return revokeInvitation(ctx.ds, ctx.uid, str(args, "p_invitation_id"));
     case "invited_scorers":

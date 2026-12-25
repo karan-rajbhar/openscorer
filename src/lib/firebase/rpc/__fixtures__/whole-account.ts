@@ -72,7 +72,12 @@ export async function wholeAccount() {
   tables.teams = tables.teams!.map((t) =>
     t.id === "TA" ? { ...t, created_by: "admin-user", captain_id: UID, vice_captain_id: "a2", club_id: "C1" } : { ...t, created_by: "b1", captain_id: "b1", vice_captain_id: UID, club_id: "C2" },
   );
-  tables.tournaments = [{ id: "T1", name: "Cup", created_by: UID, club_id: "C1", status: "ongoing" }];
+  tables.tournaments = [
+    // All its matches are theirs to score, with another.
+    { id: "T1", name: "Cup", created_by: UID, club_id: "C1", status: "ongoing", scorer_ids: [UID, "co"] },
+    // Nobody else runs this one.
+    { id: "T0", name: "Last Cup", created_by: UID, club_id: null, status: "completed" },
+  ];
 
   const side = stage2Driver(tables);
   const raw: MemoryDataSource = side.ds;
@@ -113,7 +118,9 @@ export async function wholeAccount() {
     // One invitation, two matches: one is nobody's without them.
     { id: "i2", email: "new@mail.example", invited_by: UID, status: "pending", accepted_by: null, scorer_match_ids: ["NEXT", "OTHER"], streamer_match_ids: ["NEXT"], auction_owner_keys: ["a|t1"], auction_ids: ["a"] },
     { id: "i3", email: "later@mail.example", invited_by: UID, status: "pending", accepted_by: null, scorer_match_ids: ["NEXT"] },
-    { id: "i4", email: "here@mail.example", invited_by: UID, status: "accepted", accepted_by: "co", scorer_match_ids: ["OLD"] });
+    { id: "i4", email: "here@mail.example", invited_by: UID, status: "accepted", accepted_by: "co", scorer_match_ids: ["OLD"] },
+    // To score all of two tournaments: one goes on without them.
+    { id: "i5", email: "third@mail.example", invited_by: UID, status: "pending", accepted_by: null, scorer_tournament_ids: ["T0", "T1"] });
 
   await add("follows",
     { id: UID, user_id: UID, targets: ["team:TB", "player:b1"], updated_at: AT },

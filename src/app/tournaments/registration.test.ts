@@ -596,7 +596,7 @@ describe("deleteTournament", () => {
       { id: "inn1", match_id: started!.id, team_id: started!.team1_id, innings_number: 1 },
     ]);
     await ds.insert("invitations", [
-      { id: "inv1", scorer_match_ids: [unplayed!.id, "other"] },
+      { id: "inv1", scorer_match_ids: [unplayed!.id, "other"], scorer_tournament_ids: ["tour", "next"] },
     ]);
 
     expect(await deleteTournament("tour")).toEqual({ success: true });
@@ -610,6 +610,7 @@ describe("deleteTournament", () => {
     }
     expect(await ds.getById("invitations", "inv1")).toMatchObject({
       scorer_match_ids: ["other"],
+      scorer_tournament_ids: ["next"],
     });
     expect(ds.all("tournament_standings")).toEqual([]);
     expect(ds.all("tournament_registrations")).toEqual([]);
