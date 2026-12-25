@@ -1,0 +1,20 @@
+/* Names on pearl, and the strong line over them. Colours are --ws-* of theme.ts. */
+.people { margin: 0; padding: 0; list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); column-gap: 64px; color: var(--ws-ink); }
+.person { position: relative; min-width: 0; display: flex; align-items: center; column-gap: 16px; padding: 0 12px; }
+.person::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(rgba(11, 20, 70, 0.17) 50%, #fff 50%); }
+.person:last-child::after { content: none; }
+.petal { flex: none; overflow: visible; }
+.no { flex: none; min-width: 34px; font-size: 26px; font-weight: 600; text-align: right; color: var(--ws-ink3); }
+.name { flex: 0 1 auto; font-weight: 680; line-height: 1.24; text-transform: uppercase; }
+.whole { flex: 1 1 0; font-weight: 680; line-height: 1.24; text-transform: uppercase; }
+.mark { position: relative; flex: none; padding: 0 10px; font-size: 22px; font-weight: 720; line-height: 30px; text-transform: uppercase; color: var(--ws-onLacquer); }
+.mark > span:last-child { position: relative; }
+.made { flex: none; font-size: 33px; font-weight: 800; }
+.quiet { flex: none; min-width: 56px; font-size: 25px; font-weight: 540; text-align: right; color: var(--ws-ink2); }
+
+.banner { position: relative; display: flex; align-items: center; column-gap: 24px; height: 66px; margin: 6px 0 8px; padding: 0 30px 0 104px; }
+.banner .whole { position: relative; font-weight: 760; letter-spacing: 0.01em; }
+.alone { padding: 0 36px; text-align: center; }
+.crest { position: absolute; left: 48px; top: 33px; width: 0; height: 0; }
+.score { position: relative; flex: none; display: flex; align-items: baseline; column-gap: 14px; font-size: 44px; font-weight: 800; line-height: 60px; }
+.of { font-weight: 600; line-height: 30px; }

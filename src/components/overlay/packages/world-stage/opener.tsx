@@ -5,10 +5,11 @@
  * sides on it; behind its plate the rose rises like the sun over a horizon.
  * Under it hang when and where, the toss, and whose sponsor it is.
  */
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { Match, TeamPlayer } from "~/lib/match-types";
 import { cn } from "~/lib/utils";
-import { teamMarks, useOccasion, type MatchSide } from "../shared";
+import type { TeamMark } from "../parts";
+import { teamMarks, useOccasion } from "../shared";
 import type { OverlayElementProps } from "../types";
 import { footOf, linesOf, paintFan } from "./bar";
 import { drawBloom, drawNight } from "./bloom";
@@ -105,7 +106,6 @@ export function MatchIntro({ state, match, sponsor }: OverlayElementProps["match
   const [one, two] = teamMarks(state);
   const { event, round, venue, day, time, toss } = useOccasion(state, match);
   const faces = facesOf(match);
-  const [names1, names2] = [linesOf(one.name, 99), linesOf(two.name, 99)];
   const place: Place = [0, 0, 1920, FOOT];
   const cells = [venue && <Venue key="venue" text={venue} />, time && <Lit key="time" className={o.time}>{time}</Lit>, day && <Name key="day" forms={day} max={32} min={22} className={o.cell} />].filter(Boolean);
   // What is not known leaves its room to the rest.
@@ -135,8 +135,8 @@ export function MatchIntro({ state, match, sponsor }: OverlayElementProps["match
         <span className={s.runsOut}>
           <Art at={[0, Y - 40, 1920, H + 110]} paint={paintRibbon} by={{ c }} />
         </span>
-        <Side side={one} lines={names1} like={names2} x={382} />
-        <Side side={two} lines={names2} like={names1} x={1920 - 382 - 316} far />
+        <SideName side={one} other={two} sizes={[38, 88]} className={o.side} style={{ left: 382 }} />
+        <SideName side={two} other={one} sizes={[38, 88]} className={cn(o.side, o.far)} style={{ left: 1920 - 382 - 316 }} />
         <div className={o.stands}>
           <Art at={[MID - HALF - 40, Y - 70, 2 * HALF + 80, H + 150]} paint={paintPlate} by={{ c, band: !!round }} />
           <span className={o.versus} style={{ height: round ? 140 : 190 }}>
@@ -152,12 +152,13 @@ export function MatchIntro({ state, match, sponsor }: OverlayElementProps["match
   );
 }
 
-/** A side's name on two lines, its last word large, in the same letters as the other side's. */
-function Side({ side, lines, like, x, far = false }: { side: MatchSide; lines: [string, string] | null; like: [string, string] | null; x: number; far?: boolean }) {
+/** A side's name on two lines, its last word large, in the same letters as the other side's. `sizes`: of both lines at the most, px. */
+export function SideName({ side, other, sizes: [first, last], className, style }: { side: TeamMark; other: TeamMark; sizes: readonly [number, number]; className?: string; style?: CSSProperties }) {
+  const [lines, like] = [linesOf(side.name, 99), linesOf(other.name, 99)];
   return (
-    <div className={cn(o.side, far && o.far)} style={{ left: x }}>
-      {lines && <Name forms={lines[0]} like={like?.[0].toUpperCase()} max={38} min={23} className={o.first} />}
-      <Name forms={lines ? lines[1] : [side.name, side.code]} like={like?.[1]} max={88} min={24} className={o.last} />
+    <div className={cn(o.sideName, className)} style={style}>
+      {lines && <Name forms={lines[0]} like={like?.[0].toUpperCase()} max={Math.round(first)} min={23} className={o.first} />}
+      <Name forms={lines ? lines[1] : [side.name, side.code]} like={like?.[1]} max={Math.round(last)} min={24} className={o.last} />
     </div>
   );
 }
