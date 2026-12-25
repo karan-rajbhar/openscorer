@@ -29,7 +29,8 @@ import { overlayPath } from "~/lib/overlay/channel-link";
 /** Streaming a match: the link that lays its score over a video, how to add it, and for who may what else the stream shows. */
 export default function StreamPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return <Detail<Match> query={useMatchDetailQuery(id)} what="match" icon={CircleAlert}>{(match) => <Stream match={match} />}</Detail>;
+  // No ball changes what is here, and it lies under the remote for a whole match: not read again after each.
+  return <Detail<Match> query={useMatchDetailQuery(id, { refetchOnChange: false })} what="match" icon={CircleAlert}>{(match) => <Stream match={match} />}</Detail>;
 }
 
 const SHEETS = {
