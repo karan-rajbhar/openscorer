@@ -105,7 +105,7 @@ export function useNewMatch(uid: string, asked: { tournamentId?: string; clubId?
   const lost = Boolean(scope.data && (tournamentId
     ? !tournament || (entered.data?.size && !scope.data.teams.length)
     : askedClub && !scope.data.clubs.some((c) => c.id === askedClub)));
-  const also = useAlsoScoring(uid, before?.id);
+  const also = useAlsoScoring(uid, tournamentId, before?.id);
   const [again, setAgain] = useState(before);
   const ready = Boolean(mine && !mine.error && !lost && (scope.data || !(tournamentId || (again && askedClub))));
   // Both teams of the match before, now that it is known which may still be chosen.

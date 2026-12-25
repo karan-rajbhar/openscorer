@@ -133,7 +133,7 @@ describe("somebody who deleted their account", () => {
   it("is not among those who can correct a match they made", async () => {
     const { as } = await gone();
     as({ id: "b1" });
-    expect((await getMatchScorers("OLD")).data).toEqual({ createdBy: null, matchAdmins: [{ id: "co", full_name: "Mina Holt", avatar_url: null, username: "mina" }] });
+    expect((await getMatchScorers("OLD")).data).toEqual({ createdBy: null, matchAdmins: [{ id: "co", full_name: "Mina Holt", avatar_url: null, username: "mina" }], tournamentId: "T1" });
   });
 
   it("is nobody to merge a player into, to take over, or to ask", async () => {

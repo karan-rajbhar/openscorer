@@ -12,7 +12,7 @@ import { setBlock } from "~/lib/blocks/store";
 import type { AppUser } from "~/lib/firebase/auth-types";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { serverClientFor } from "~/lib/firebase/server-client";
-import { createMatch } from "./mutations";
+import { createMatch, getMatchScorers } from "./mutations";
 
 let ds: MemoryDataSource;
 
@@ -382,6 +382,12 @@ describe("who scored a match with them and scores the next one too", () => {
     await setBlock(ds, "per", "u1", true);
     expect(await scorers(["noor", "per"])).toBe("Per Dal cannot be added. Take them off and try again.");
     expect(await scorers(["noor"])).toEqual(["u1", "noor"]);
+  });
+
+  it("come from a match that says whose tournament it was", async () => {
+    await ds.update("matches", "helped", { tournament_id: "cup" });
+    expect((await getMatchScorers("helped")).data).toMatchObject({ createdBy: { id: "stranger" }, matchAdmins: [{ id: "u1" }, { id: "per" }], tournamentId: "cup" });
+    expect((await getMatchScorers("last")).data!.tournamentId).toBeNull();
   });
 
   it("is a list of people, and no long one", async () => {

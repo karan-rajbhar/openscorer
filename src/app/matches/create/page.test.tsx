@@ -47,7 +47,7 @@ vi.mock("~/lib/hooks/useMatchQueries", () => ({
 /** The match a new one goes by (`?again=`), as its query stands. */
 let before: { data?: object | null; isLoading?: boolean; error?: Error; refetch?: () => void } = {};
 /** Who scored a match, as its query stands. */
-const scorersOf = vi.fn<(id: string) => { data?: object[]; isLoading?: boolean; failureCount?: number }>();
+const scorersOf = vi.fn<(id: string) => { data?: object; isLoading?: boolean; failureCount?: number }>();
 /** Players who have played in the club (`hasClubRecords`). */
 let knownToClub = new Set<string>();
 vi.mock("~/lib/blocks/use-blocks", () => ({ useBlocked: () => new Set() }));
@@ -625,7 +625,7 @@ describe("New match form", () => {
   });
 
   describe("who else scored the last match", () => {
-    const scored = { data: [{ id: "u1", full_name: "Me" }, { id: "per", full_name: "Per Dal" }, { id: "noor", full_name: "Noor Iqbal" }] };
+    const scored = { data: { people: [{ id: "u1", full_name: "Me" }, { id: "per", full_name: "Per Dal" }, { id: "noor", full_name: "Noor Iqbal" }], tournamentId: "" } };
     const row = (name: string) => screen.getByRole("button", { name: `Also scores: ${name}` });
     const start = async () => {
       vi.mocked(createMatch).mockResolvedValue({ data: { id: "m1" }, error: null } as never);

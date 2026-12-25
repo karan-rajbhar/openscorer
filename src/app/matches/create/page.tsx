@@ -304,7 +304,7 @@ function MatchSetupForm({
   const eligible2 = new Set(groups.team2.flatMap((g) => g.teams.map((t) => t.id)));
   // The match before: both its teams, once it is known which may be chosen,
   // and its club only for someone who may put a match in it.
-  const also = useAlsoScoring(userId, before?.id);
+  const also = useAlsoScoring(userId, tournamentId, before?.id);
   if (again && wizardData && !wizardData.error && !scopeLoading) {
     const sides = sidesAfter(again, eligible1, eligible2);
     const first = teams.find((t) => t.id === sides.team1Id);

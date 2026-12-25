@@ -134,7 +134,7 @@ describe("a new match that goes by another", () => {
     const { result, rerender } = open(before());
     // A quick thumb would leave them out.
     expect(result.current.busy).toBe(true);
-    read = { ...read, scorers: { data: [{ id: "me", full_name: "Me" }, { id: "per", full_name: "Per Dal" }, { id: "noor", full_name: "Noor Iqbal" }] } };
+    read = { ...read, scorers: { data: { people: [{ id: "me", full_name: "Me" }, { id: "per", full_name: "Per Dal" }, { id: "noor", full_name: "Noor Iqbal" }], tournamentId: "" } } };
     rerender();
     expect(result.current.busy).toBe(false);
     expect(result.current.also.people).toMatchObject([{ name: "Per Dal", on: true }, { name: "Noor Iqbal", on: true }]);
@@ -147,7 +147,7 @@ describe("a new match that goes by another", () => {
 
   it("is scored by whoever scored the last one here, when it goes by none", async () => {
     rememberScorer("m0", "me");
-    read = { mine: mine([lions, tigers]), scorers: { data: [{ id: "me", full_name: "Me" }, { id: "per", full_name: "Per Dal" }] } };
+    read = { mine: mine([lions, tigers]), scorers: { data: { people: [{ id: "me", full_name: "Me" }, { id: "per", full_name: "Per Dal" }], tournamentId: "" } } };
     expect(open(null).result.current.also.people).toMatchObject([{ name: "Per Dal", on: true }]);
   });
 

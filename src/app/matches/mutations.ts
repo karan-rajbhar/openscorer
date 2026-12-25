@@ -2331,6 +2331,8 @@ export async function getMatchScorers(matchId: string): Promise<{
   data: {
     createdBy: MatchScorerUser | null;
     matchAdmins: MatchScorerUser[];
+    /** Whose match it is: null for one by itself. */
+    tournamentId: string | null;
   } | null;
   error: string | null;
 }> {
@@ -2338,7 +2340,7 @@ export async function getMatchScorers(matchId: string): Promise<{
     const db = await createServerClient();
     const { data: match, error: matchErr } = await db
       .from("matches")
-      .select("created_by, match_admins")
+      .select("created_by, match_admins, tournament_id")
       .eq("id", matchId)
       .single();
 
@@ -2354,8 +2356,12 @@ export async function getMatchScorers(matchId: string): Promise<{
       ),
     );
 
+    const tournamentId = match.tournament_id ?? null;
     if (allUserIds.length === 0) {
-      return { data: { createdBy: null, matchAdmins: [] }, error: null };
+      return {
+        data: { createdBy: null, matchAdmins: [], tournamentId },
+        error: null,
+      };
     }
 
     const { data: users, error: userErr } = await db
@@ -2377,7 +2383,7 @@ export async function getMatchScorers(matchId: string): Promise<{
         Boolean(u),
       );
 
-    return { data: { createdBy, matchAdmins }, error: null };
+    return { data: { createdBy, matchAdmins, tournamentId }, error: null };
   } catch (err) {
     console.error("getMatchScorers error:", err);
     return { data: null, error: "Failed to fetch scorers" };

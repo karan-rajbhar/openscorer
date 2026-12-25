@@ -56,6 +56,7 @@ describe("MatchScorersDialog Component", () => {
         avatar_url: null,
       },
     ],
+    tournamentId: null,
   };
 
   beforeEach(() => {

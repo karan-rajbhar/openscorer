@@ -15,16 +15,16 @@ const person = (id: string, full_name: string) => ({ id, full_name, avatar_url: 
 const [me, per, noor] = [person("me", "Me"), person("per", "Per Dal"), person("noor", "Noor Iqbal")];
 const read = vi.mocked(getMatchScorers);
 /** The page as it opens: what an earlier one read is not there. */
-const open = (before?: string) => {
+const open = (before?: string, tournamentId = "") => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: 1, retryDelay: 60_000 } } });
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  return renderHook(() => useAlsoScoring("me", before), { wrapper }).result;
+  return renderHook(() => useAlsoScoring("me", tournamentId, before), { wrapper }).result;
 };
 
 beforeEach(() => {
   localStorage.clear();
   blocked = new Set();
-  read.mockReset().mockResolvedValue({ data: { createdBy: me, matchAdmins: [per, noor] }, error: null });
+  read.mockReset().mockResolvedValue({ data: { createdBy: me, matchAdmins: [per, noor], tournamentId: null }, error: null });
 });
 
 describe("who scores the next match too", () => {
@@ -56,7 +56,7 @@ describe("who scores the next match too", () => {
 
   it("goes by the match that is played again first, whoever made it", async () => {
     rememberScorer("m0", "me");
-    read.mockResolvedValue({ data: { createdBy: per, matchAdmins: [me] }, error: null });
+    read.mockResolvedValue({ data: { createdBy: per, matchAdmins: [me], tournamentId: null }, error: null });
     const now = open("m5");
     await waitFor(() => expect(now.current.chosen).toEqual({ scorerIds: ["per"], scorersOf: "m5" }));
     expect(read.mock.calls).toEqual([["m5"]]);
@@ -64,19 +64,32 @@ describe("who scores the next match too", () => {
 
   it("is there for who scored a match without being named in it, as one who runs its club", async () => {
     rememberScorer("m0", "me");
-    read.mockResolvedValue({ data: { createdBy: per, matchAdmins: [] }, error: null });
+    read.mockResolvedValue({ data: { createdBy: per, matchAdmins: [], tournamentId: null }, error: null });
     for (const now of [open(), open("m0")]) {
       await waitFor(() => expect(now.current.chosen).toEqual({ scorerIds: ["per"], scorersOf: "m0" }));
     }
   });
 
   it("is nobody after a match that this person did not score, or that is gone", async () => {
-    read.mockResolvedValue({ data: { createdBy: per, matchAdmins: [noor] }, error: null });
+    read.mockResolvedValue({ data: { createdBy: per, matchAdmins: [noor], tournamentId: null }, error: null });
     const theirs = open("m5");
     read.mockResolvedValue({ data: null, error: "Match not found" });
     const gone = open("m6");
     await waitFor(() => expect([theirs.current.loading, gone.current.loading]).toEqual([false, false]));
     for (const now of [theirs, gone]) expect(now.current).toMatchObject({ people: [], chosen: {} });
+  });
+
+  // They score a cup because its organiser has them on the list, or made its matches.
+  it("is nobody of a tournament's match outside it, nor of a friendly in a tournament", async () => {
+    rememberScorer("m0", "me");
+    const inCup = { createdBy: per, matchAdmins: [me, noor], tournamentId: "cup" };
+    read.mockResolvedValue({ data: inCup, error: null });
+    const [friendly, other, same] = [open(), open(undefined, "cup2"), open(undefined, "cup")];
+    await waitFor(() => expect(same.current.chosen).toEqual({ scorerIds: ["per", "noor"], scorersOf: "m0" }));
+    read.mockResolvedValue({ data: { ...inCup, tournamentId: null }, error: null });
+    const cup = open(undefined, "cup");
+    await waitFor(() => expect([friendly, other, cup].map((p) => p.current.loading)).toEqual([false, false, false]));
+    for (const now of [friendly, other, cup]) expect(now.current).toMatchObject({ people: [], chosen: {} });
   });
 
   it("is nobody whom this person blocked since", async () => {
