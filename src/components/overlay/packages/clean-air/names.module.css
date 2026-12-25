@@ -1,0 +1,17 @@
+.name {
+  flex: 1 1 0;
+  min-width: 0;
+  text-transform: uppercase;
+}
+
+.large {
+  font-weight: 780;
+  line-height: 1.02;
+  word-spacing: 0.06em;
+}
+
+.small {
+  font-weight: 600;
+  line-height: 1.16;
+  letter-spacing: 0.03em;
+}
