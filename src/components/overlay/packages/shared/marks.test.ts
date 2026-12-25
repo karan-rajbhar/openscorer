@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { galleryMatch } from "../gallery-data";
-import { battingMarks, inningsMark, madeBy, personMark, resultForms, teamMarks, winnerMark } from "./marks";
+import { battingMarks, endOf, inningsMark, madeBy, personMark, resultForms, standingOf, teamMarks, winnerMark } from "./marks";
 
 const { state, match } = galleryMatch("live", "normal");
 
@@ -49,6 +49,13 @@ describe("what a side made", () => {
   });
 });
 
+it("a Test's standing, by the live row", () => {
+  const test = { ...state, innings_per_side: 2, target_runs: null, total_runs: 100 };
+  expect(standingOf(test, match)).toBe("Riverside Rangers trail by 56 runs");
+  expect(standingOf({ ...test, innings_number: 1 }, match)).toBeNull();
+  expect(standingOf(state, match)).toBeNull();
+});
+
 describe("the end", () => {
   const over = galleryMatch("result", "normal").state;
 
@@ -60,6 +67,13 @@ describe("the end", () => {
   it("the result, then with the code where the name is too long", () => {
     expect(resultForms(over)).toEqual(["Harbour Hawks won by 18 runs", "HAW won by 18 runs"]);
     expect(resultForms({ ...over, result_description: null, status: "abandoned" })).toEqual(["Match abandoned"]);
+  });
+
+  it("a reason is said beside the result, and is the first to go", () => {
+    const awarded = { ...over, result_description: "Match awarded to Harbour Hawks: The other side did not turn up" };
+    expect(endOf(awarded)).toEqual({ result: ["Match awarded to Harbour Hawks", "Match awarded to HAW"], why: "The other side did not turn up" });
+    expect(resultForms(awarded)).toEqual([awarded.result_description, "Match awarded to Harbour Hawks", "Match awarded to HAW"]);
+    expect(endOf(over).why).toBeNull();
   });
 });
 

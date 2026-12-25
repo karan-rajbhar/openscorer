@@ -8,7 +8,7 @@
  */
 
 import { useMemo } from "react";
-import type { Innings, Match } from "~/lib/match-types";
+import type { BallEvent, Innings, Match } from "~/lib/match-types";
 import { useChartInnings, useInningsBallLog, useScorecardInnings } from "../../overlay-data";
 import { inningsTeamName } from "./facts";
 import type { LiveMatchState } from "../../types";
@@ -19,6 +19,7 @@ export interface InningsSeries {
   /** The side that batted (1 / 2). */
   side: 1 | 2;
   name: string;
+  balls: BallEvent[];
   table: OverPoint[];
 }
 
@@ -43,7 +44,8 @@ export function useInningsSeries(
         : name === state.team2_name
           ? 2
           : 1;
-      return { innings: inn, side, name, table: overTable(log.get(inn.id) ?? [], inn) };
+      const balls = log.get(inn.id) ?? [];
+      return { innings: inn, side, name, balls, table: overTable(balls, inn) };
     });
   }, [main, log, match, state]);
 }

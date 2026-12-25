@@ -17,6 +17,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from "react";
 import { surnameOf } from "~/lib/surname";
 import { cn } from "~/lib/utils";
@@ -39,6 +40,16 @@ export function teamForms(
 
 const distinct = (all: string[]) => [...new Set(all.filter(Boolean))];
 
+/** Names for one line: in full, the surnames, then fewer of them and how many more there are ("Shah and 3 more"). */
+export function namesInLine(names: readonly string[]): string[][] {
+  const last = names.map(surnameOf);
+  const fewer = last.slice(1).map((_, i) => {
+    const shown = last.slice(0, last.length - 1 - i);
+    return [...shown.slice(0, -1), `${shown.at(-1)} and ${i + 1} more`];
+  });
+  return names.join() === last.join() ? [last, ...fewer] : [[...names], last, ...fewer];
+}
+
 /** The first form that fits at `min` or more, as large as it may be; else the last, at `min`. */
 export function fitOf(
   widths: readonly number[],
@@ -59,6 +70,7 @@ export function Fit({
   min,
   className,
   style,
+  children,
 }: {
   /** The text, and what stands in for it where it is too long. */
   forms: string | readonly string[];
@@ -67,6 +79,8 @@ export function Fit({
   min: number;
   className?: string;
   style?: CSSProperties;
+  /** Draws the form that fits, where it is more than its letters (a mark between two names): no wider than those. */
+  children?: (form: number) => ReactNode;
 }) {
   const texts = typeof forms === "string" ? [forms] : forms;
   const key = texts.join("\n");
@@ -113,7 +127,7 @@ export function Fit({
         className="block overflow-hidden text-ellipsis whitespace-nowrap"
         style={{ fontSize: fit.size }}
       >
-        {texts[fit.form] ?? texts[0]}
+        {children ? children(Math.min(fit.form, texts.length - 1)) : (texts[fit.form] ?? texts[0])}
       </span>
       <span
         ref={probe}

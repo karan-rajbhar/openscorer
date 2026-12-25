@@ -5,6 +5,7 @@ import { galleryMatch } from "../gallery-data";
 import {
   cardInningsLabel,
   chartAvailable,
+  eventOf,
   extrasParts,
   inningsLabel,
   inningsStats,
@@ -48,10 +49,19 @@ describe("where the match is", () => {
   });
 });
 
+it("says which match it is: the tournament, and the round out of the match's own title", () => {
+  const at = (title: string | null, tournament_name: string | null) => eventOf(live({ title, tournament_name }));
+  expect(at("Metro T20 League · Final", "Metro T20 League")).toBe("Metro T20 League · Final");
+  expect(at("Semi-final 1: Riverside Rangers vs Harbour Hawks", "Metro T20 League")).toBe("Metro T20 League · Semi-final 1");
+  expect(at("Riverside Rangers v Harbour Hawks", "Metro T20 League")).toBe("Metro T20 League");
+  expect(at("Riverside Rangers vs Harbour Hawks", null)).toBeNull();
+  expect(at(null, null)).toBeNull();
+});
+
 describe("what an innings is called", () => {
   it("is the first, the second, or a super over", () => {
     expect([1, 2, 3, 4].map((n) => inningsLabel(n))).toEqual(["1st innings", "2nd innings", "Super over", "Super over"]);
-    expect([1, 2, 3, 4, 5].map((n) => cardInningsLabel(n))).toEqual(["1st innings", "2nd innings", "Super over 1", "Super over 1", "Super over 2"]);
+    expect([1, 2, 3, 4, 5].map((n) => cardInningsLabel(n))).toEqual(["1st innings", "2nd innings", "Super over", "Super over", "Super over 2"]);
     expect(inningsLabel(null)).toBe("1st innings");
   });
 
@@ -117,10 +127,10 @@ it("a summary is of the match's own innings, a break's of the one just over", ()
   expect(summaryInningsOf(LIVE, [], true)).toEqual({ shown: [], target: null });
 });
 
-it("extras say what they are made of, penalty and bonus runs only where there are any", () => {
+it("extras say what they are made of, and nothing of what there was none of", () => {
   const extras = { ...FIRST, extras_byes: 1, extras_leg_byes: 2, extras_wides: 4, extras_no_balls: 8 };
   expect(extrasParts(extras)).toBe("b 1, lb 2, w 4, nb 8");
-  expect(extrasParts({ ...extras, extras_penalties: 5, extras_bonuses: 3 })).toBe("b 1, lb 2, w 4, nb 8, pen 5, bonus 3");
+  expect(extrasParts({ ...extras, extras_byes: 0, extras_no_balls: 0, extras_penalties: 5, extras_bonuses: 3 })).toBe("lb 2, w 4, pen 5, bonus 3");
 });
 
 describe("a player's figures now", () => {

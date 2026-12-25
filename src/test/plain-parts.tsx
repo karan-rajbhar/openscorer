@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { STANDARD_PALETTE } from "~/components/overlay/overlay-themes";
-import type { Forms, LookParts, SideNo } from "~/components/overlay/packages/parts";
-import { AvatarSlot, CrestSlot, Fit, FULL_FRAME, lowerThirdAnchor, SAFE_WIDTH, scoreBugAnchor } from "~/components/overlay/packages/shared";
+import { gridColumns, type Forms, type LookParts, type SideNo } from "~/components/overlay/packages/parts";
+import { AvatarSlot, CARD, CrestSlot, Fit, FULL_FRAME, namesInLine, SAFE, SAFE_WIDTH, scoreBugAnchor, thirdAnchor } from "~/components/overlay/packages/shared";
 import type { BroadcastPackage, PackageElements } from "~/components/overlay/packages/types";
 
 /**
@@ -12,6 +12,7 @@ import type { BroadcastPackage, PackageElements } from "~/components/overlay/pac
 const SIDE = { 1: "#1d4ed8", 2: "#c8102e" } as const;
 const lead = (side?: SideNo | null) => (side ? SIDE[side] : "#11132c");
 const longest = (forms: Forms) => (typeof forms === "string" ? [forms] : forms);
+const TONE = { now: "#e7e8fd", best: "#fdf0cf" } as const;
 
 function Panel({ side, width, children }: { side: SideNo | null; width: number; children: ReactNode }) {
   return (
@@ -21,10 +22,10 @@ function Panel({ side, width, children }: { side: SideNo | null; width: number; 
   );
 }
 
-const WIDTH = { wide: 1720, mid: 1400, slim: 1000 } as const;
+const WIDTH = { wide: CARD.width, mid: 1400, slim: 1000 } as const;
 
 export const PLAIN_PARTS: LookParts = {
-  Card: ({ label, side, eyebrow, title, sub, crest, figure, size = "mid", foot, sponsor, children }) => (
+  Card: ({ label, side, eyebrow, title, sub, crest, figure, size = "mid", stars: [star] = [], foot, sponsor, children }) => (
     <div style={{ ...FULL_FRAME, display: "grid", placeItems: "center" }}>
       <section aria-label={label}>
         <Panel side={side} width={WIDTH[size]}>
@@ -43,46 +44,53 @@ export const PLAIN_PARTS: LookParts = {
             {sponsor && <PLAIN_PARTS.Sponsor sponsor={sponsor} width={260} height={90} />}
           </header>
           {children}
-          {foot && <footer style={{ marginTop: 20 }}>{foot}</footer>}
+          {(foot || star) && (
+            <footer style={{ display: "flex", gap: 36, alignItems: "center", marginTop: 16 }}>
+              {foot?.facts && <PLAIN_PARTS.Facts items={foot.facts} />}
+              {star && (
+                <span>
+                  {star.label} {star.person.name} <b>{star.value}</b> {star.note}
+                </span>
+              )}
+              {foot?.end && <Fit forms={foot.end} max={38} min={26} style={{ flex: "1 1 0", textAlign: "right", fontWeight: 800 }} />}
+            </footer>
+          )}
         </Panel>
       </section>
     </div>
   ),
-  Table: ({ label, columns, rows, dense }) => (
-    <table aria-label={label} style={{ width: "100%", fontSize: dense ? 28 : 34, borderCollapse: "collapse" }}>
-      <thead>
-        <tr>
+  Table: ({ label, columns, rows, dense }) => {
+    const row = { display: "grid", gridTemplateColumns: gridColumns(columns), columnGap: 16, alignItems: "center", padding: "3px 12px" };
+    return (
+      <div role="table" aria-label={label} style={{ fontSize: dense ? 28 : 34 }}>
+        <div role="row" style={{ ...row, fontSize: 24 }}>
           {columns.map((c) => (
-            <th key={c.id} scope="col" aria-label={c.says} style={{ width: c.width, textAlign: c.align ?? "left", fontSize: 24 }}>
+            <span key={c.id} role="columnheader" aria-label={c.says} style={{ textAlign: c.align }}>
               {c.label}
-            </th>
+            </span>
           ))}
-        </tr>
-      </thead>
-      <tbody>
+        </div>
         {rows.map((r) => (
-          <tr key={r.id} data-tone={r.tone} style={{ background: r.tone === "now" ? "#e7e8fd" : undefined, color: r.tone === "quiet" ? "#63667e" : undefined }}>
-            {columns.map((c) => (
-              <td key={c.id} style={{ textAlign: c.align ?? "left", padding: "4px 8px" }}>
-                {c.kind === "name" || c.kind === "text" ? (
-                  <span style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                    {c.kind === "name" && r.crest && <PLAIN_PARTS.Crest team={r.crest} size={40} />}
-                    {c.kind === "name" && r.person && <PLAIN_PARTS.Portrait person={r.person} width={44} height={44} />}
-                    <Fit forms={longest(String(r.cells[c.id] ?? "") && (r.cells[c.id] as Forms))} max={dense ? 28 : 34} min={24} style={{ flex: "1 1 0" }} />
-                    {c.kind === "name" && r.mark && "*"}
-                  </span>
-                ) : (
-                  r.cells[c.id]
-                )}
-              </td>
-            ))}
-          </tr>
+          <div key={r.id} role="row" data-tone={r.tone} style={{ ...row, background: r.tone && TONE[r.tone] }}>
+            {columns.map((c) => {
+              const cell = r.cells[c.id];
+              const words = c.kind === "name" || c.kind === "text";
+              return (
+                <span key={c.id} role="cell" style={{ display: "flex", gap: 12, alignItems: "center", minWidth: 0, justifyContent: c.align === "right" ? "end" : c.align, fontWeight: c.kind === "figure" ? 800 : 500 }}>
+                  {c.kind === "name" && r.crest && <PLAIN_PARTS.Crest team={r.crest} size={dense ? 34 : 44} />}
+                  {c.kind === "name" && r.person && <PLAIN_PARTS.Portrait person={r.person} width={dense ? 34 : 44} height={dense ? 34 : 44} />}
+                  {words && cell ? <Fit forms={longest(cell as Forms)} max={dense ? 28 : 34} min={24} style={{ flex: "1 1 0" }} /> : cell}
+                  {c.kind === "name" && r.mark && "*"}
+                </span>
+              );
+            })}
+          </div>
         ))}
-      </tbody>
-    </table>
-  ),
-  Third: ({ label, side, tone = "plain", eyebrow, title, figure, person, crest, children }) => (
-    <section aria-label={label} data-tone={tone} style={{ position: "fixed", ...lowerThirdAnchor() }}>
+      </div>
+    );
+  },
+  Third: ({ label, layout, side, tone = "plain", eyebrow, title, figure, person, crest, children }) => (
+    <section aria-label={label} data-tone={tone} style={{ position: "fixed", ...thirdAnchor(layout) }}>
       <Panel side={side} width={1200}>
         <div style={{ display: "flex", gap: 24 }}>
           {person && <PLAIN_PARTS.Portrait person={person} width={160} height={160} />}
@@ -113,12 +121,15 @@ export const PLAIN_PARTS: LookParts = {
       </div>
     </PLAIN_PARTS.Card>
   ),
-  Facts: ({ items, layout = "row" }) => (
-    <dl style={{ display: layout === "row" ? "flex" : "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 28 }}>
+  Facts: ({ label, items, layout = "row" }) => (
+    <dl aria-label={label ?? undefined} style={{ display: layout === "row" ? "flex" : "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 28, alignItems: "end" }}>
+      {label && <dt style={{ fontSize: 24, maxWidth: 200 }}>{label}</dt>}
       {items.map((f) => (
         <div key={f.label}>
           <dt style={{ fontSize: 24 }}>{f.label}</dt>
-          <dd style={{ fontWeight: f.strong ? 800 : 500 }}>{f.value}</dd>
+          <dd style={{ fontWeight: f.strong ? 800 : 500, whiteSpace: "nowrap" }}>
+            {f.value} {f.note && <span style={{ fontSize: 24 }}>{f.note}</span>}
+          </dd>
         </div>
       ))}
     </dl>
@@ -138,7 +149,7 @@ export const PLAIN_PARTS: LookParts = {
   Share: ({ part, left, right }) => (
     <div style={{ display: "flex", color: "#fff" }}>
       {[left, right].map((s, i) => (
-        <span key={i} style={{ width: `${i ? 100 - part : part}%`, minWidth: 260, background: lead(s.side), padding: 8, whiteSpace: "nowrap" }}>
+        <span key={i} style={{ flex: `${i ? 100 - part : part} 1 0`, minWidth: 320, opacity: i && left.side === right.side ? 0.7 : 1, background: lead(s.side), padding: 8, whiteSpace: "nowrap" }}>
           {s.label} {s.value}
         </span>
       ))}
@@ -156,6 +167,15 @@ export const PLAIN_PARTS: LookParts = {
       ))}
     </ol>
   ),
+  Names: ({ label, names }) => {
+    const lines = namesInLine(names);
+    return (
+      <p style={{ display: "flex", gap: 20, alignItems: "baseline", marginTop: 8 }}>
+        <span style={{ fontSize: 24 }}>{label}</span>
+        <Fit forms={lines.map((line) => line.join(" / "))} max={30} min={24} style={{ flex: "1 1 0" }} />
+      </p>
+    );
+  },
   Balls: ({ tokens, toCome = 0, size = "third" }) => (
     <ol aria-label="Balls" style={{ display: "flex", gap: 12, fontSize: size === "card" ? 56 : 34 }}>
       {tokens.map((t, i) => (
@@ -166,12 +186,18 @@ export const PLAIN_PARTS: LookParts = {
       ))}
     </ol>
   ),
-  Banner: ({ side, text }) => (
-    <div style={{ background: lead(side), color: "#fff", padding: "10px 20px" }}>
-      <Fit forms={longest(text)} max={38} min={26} />
+  Banner: ({ side, text, crest, figure }) => (
+    <div style={{ display: "flex", alignItems: "center", gap: 16, background: lead(side), color: "#fff", padding: "6px 20px", margin: "8px 0" }}>
+      {crest && <PLAIN_PARTS.Crest team={crest} size={48} />}
+      <Fit forms={longest(text)} max={38} min={26} style={{ flex: "1 1 0" }} />
+      {figure && (
+        <span>
+          <b style={{ fontSize: 38 }}>{figure.value}</b> {figure.note}
+        </span>
+      )}
     </div>
   ),
-  Note: ({ text }) => <Fit forms={longest(text)} max={26} min={24} />,
+  Note: ({ text }) => <p style={{ fontSize: 28, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{text}</p>,
   Portrait: ({ person, width, height }) => (
     <AvatarSlot url={person.photo} name={person.name} style={{ width, height, display: "block", background: lead(person.side), color: "#fff", fontSize: 28 }} imgStyle={{ width, height, objectFit: "cover" }} />
   ),
@@ -193,17 +219,16 @@ export const PLAIN_PARTS: LookParts = {
       aria-label={label}
       style={{
         position: "fixed",
-        ...(place === "bar" ? scoreBugAnchor(layout === "compact" ? "bottom" : layout) : lowerThirdAnchor()),
-        width: SAFE_WIDTH,
+        ...(place === "bar" ? { ...scoreBugAnchor(layout === "compact" ? "bottom" : layout), width: SAFE_WIDTH } : { ...thirdAnchor(layout), right: SAFE.x }),
         background: "#fff",
         color: "#11132c",
         padding: "12px 28px",
       }}
     >
-      <Fit forms={[badge, text].filter(Boolean).join(" · ")} max={44} min={26} />
+      <Fit forms={longest(text).map((t) => [badge, t].filter(Boolean).join(" · "))} max={44} min={26} />
     </section>
   ),
-  chart: { side1: SIDE[1], side2: SIDE[2], wicket: "#d4142a", onWicket: "#fff", grid: "#d5d8e4", text: "#11132c", quiet: "#63667e", round: 2, four: "#0a7a3d", six: "#6a1fd0", run: "#63667e" },
+  chart: { side1: SIDE[1], side2: SIDE[2], wicket: "#d4142a", onWicket: "#fff", grid: "#d5d8e4", text: "#11132c", quiet: "#63667e", round: 2, four: "#0a7a3d", six: "#6a1fd0", run: "#63667e", small: 26, large: 36 },
 };
 
 /** A look of nothing but plain parts, for the pieces' tests and the studio. */

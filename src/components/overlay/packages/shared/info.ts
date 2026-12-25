@@ -7,7 +7,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { Innings, Match } from "~/lib/match-types";
-import { playBreakName, standingLine } from "~/lib/multi-innings";
+import { playBreakName } from "~/lib/multi-innings";
 import type { LiveMatchState } from "../../types";
 import { chaseLine, inningsNo, projectedTotals, shortName } from "./derive";
 import {
@@ -20,6 +20,7 @@ import {
   teamCode,
   tossLineOf,
 } from "./facts";
+import { standingOf } from "./marks";
 
 export interface InfoFact {
   /** Small, before the value ("Partnership"). None: `value` is a sentence. */
@@ -56,17 +57,21 @@ export interface InfoNow {
   facts: InfoFact[];
 }
 
+/** What a chase in play needs; only the runs where no overs run out (a Test's last innings). */
+export function needNow(state: LiveMatchState, ballsPerOver = 6): InfoNow | null {
+  const chase = chaseLine(state, ballsPerOver);
+  if (chase) return { text: chase.text, facts: facts(["Need", chase.runsNeeded], ["Balls", chase.ballsRemaining]) };
+  const open = state.target_runs && !state.innings_completed && state.balls_remaining === null && (state.runs_needed ?? 0) > 0;
+  return open ? { text: `Need ${state.runs_needed} to win`, facts: facts(["Need", state.runs_needed]) } : null;
+}
+
 /** What stays: "Need 19 from 8 balls", "Need 19 to win", "Innings break", "Super over". Null when nothing is that important. */
 export function infoNow(state: LiveMatchState, match?: Match | null): InfoNow | null {
   const phase = overlayPhaseOf(state);
   if (phase === "pre" || phase === "done") return null;
   if (state.innings_per_side === 2 && state.play_break) return { text: playBreakName(state.play_break), facts: [] };
   if (phase === "break") return { text: "Innings break", facts: [] };
-  const chase = chaseLine(state, ballsPerOverOf(match));
-  if (chase) return { text: chase.text, facts: facts(["Need", chase.runsNeeded], ["Balls", chase.ballsRemaining]) };
-  const open = state.target_runs && !state.innings_completed && state.balls_remaining === null && (state.runs_needed ?? 0) > 0;
-  if (open) return { text: `Need ${state.runs_needed} to win`, facts: facts(["Need", state.runs_needed]) };
-  return inSuperOver(state) ? { text: "Super over", facts: [] } : null;
+  return needNow(state, ballsPerOverOf(match)) ?? (inSuperOver(state) ? { text: "Super over", facts: [] } : null);
 }
 
 /** Its sentence. */
@@ -88,9 +93,7 @@ export function infoTurns(
     teamName === state.team2_name ? teamCode(state.team2_short_name, teamName) : teamCode(state.team1_short_name, teamName);
 
   if (test && phase === "live") {
-    const now = inningsNo(innings, state.innings_number ?? 1);
-    const standing = now && standingLine(innings, { ...now, total_runs: state.total_runs ?? now.total_runs, target_runs: state.target_runs ?? now.target_runs }, state.batting_team_name);
-    turns.push(["day", facts([undefined, `Day ${state.day ?? 1}`], [undefined, standing])]);
+    turns.push(["day", facts([undefined, `Day ${state.day ?? 1}`], [undefined, standingOf(state, match)])]);
   }
 
   // In its chase what is needed has the pill.

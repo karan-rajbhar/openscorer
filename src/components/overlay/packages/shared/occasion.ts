@@ -6,9 +6,8 @@
 import { useSyncExternalStore } from "react";
 import { toDate } from "~/lib/dates";
 import type { Match } from "~/lib/match-types";
-import { ownWords } from "~/lib/share-match";
 import type { LiveMatchState } from "../../types";
-import { tossLineOf } from "./facts";
+import { roundOf, tossLineOf } from "./facts";
 
 export interface Occasion {
   /** The tournament. */
@@ -22,12 +21,6 @@ export interface Occasion {
   time: string | null;
   /** "Riverside Rangers won the toss and chose to bat", once it was. */
   toss: string | null;
-}
-
-/** What the match's title says beside the two names and the tournament's. */
-export function roundOf({ title, team1_name, team2_name, tournament_name }: Pick<LiveMatchState, "title" | "team1_name" | "team2_name" | "tournament_name">): string | null {
-  const own = ownWords({ title: title ?? "", team1: { name: team1_name ?? "" }, team2: { name: team2_name ?? "" } });
-  return own.replace(tournament_name ?? "", "").replace(/^[\s·:,–-]+/, "").trim() || null;
 }
 
 const noSubscribe = () => () => undefined;

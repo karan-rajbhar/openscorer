@@ -49,7 +49,8 @@ export interface StrapText {
 
 const join = (...parts: (string | null | undefined | false)[]) =>
   parts.filter(Boolean).join(" · ");
-const ballsText = (n: number | null | undefined) =>
+/** "1 ball", "28 balls". */
+export const ballsText = (n: number | null | undefined) =>
   `${n ?? 0} ${n === 1 ? "ball" : "balls"}`;
 
 /** Each strap type's text from the live score; null when it has no data. */
