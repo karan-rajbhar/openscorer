@@ -1353,6 +1353,35 @@ it("opened again on a line without answers: who has just come in is there, with 
   expect(current.isProcessing).toBe(false);
 });
 
+// The picture from before that ball was put over it, and the next one named
+// the batters of then: refused as if another phone had changed them.
+it("the score is read once more while scoring opens: a ball tapped before the squads came again stays", async () => {
+  seed({ overs_per_innings: 5 });
+  const before = await open();
+  await bat(before, "a1", "a2");
+  await bowl(before, "b1");
+  await balls(before, 1, { runsScored: 2 });
+  await saved();
+  cleanup();
+  const squads: Array<() => void> = [];
+  net.squads = () => new Promise((come) => void squads.push(come));
+  const { result: r } = renderHook(() => useScoring(M));
+  await waitFor(() => expect(squads).toHaveLength(2));
+  void r.current.syncFromDb();
+  await waitFor(() => expect(squads).toHaveLength(4));
+  await doing(async () => squads.slice(0, 2).forEach((come) => come()));
+  await waitFor(() => expect(r.current.loading).toBe(false));
+  await balls(r, 1, { runsScored: 1 });
+  await saved();
+  await doing(async () => squads.slice(2).forEach((come) => come()));
+  await settled();
+  expect(r.current.match!.innings![0]!.total_runs).toBe(3);
+  await balls(r, 1, { runsScored: 1 });
+  await saved();
+  expect(notSaved()).toEqual([]);
+  expect(ballsStored()).toEqual([3]);
+});
+
 it("opened again on a line without answers while the innings' last ball waits: no bowler is asked for", async () => {
   seed({ overs_per_innings: 1 });
   const r = await open();

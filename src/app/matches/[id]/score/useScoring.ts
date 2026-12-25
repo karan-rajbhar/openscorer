@@ -788,7 +788,11 @@ export function useScoring(
     } else if (!squadsFresh) {
       // Behind a score that is on the screen: it does not wait for them.
       const squads = loadPlayers(m);
-      if (!localCtxRef.current) await squads;
+      if (!localCtxRef.current) {
+        await squads;
+        // Another was shown meanwhile, and perhaps scored on: not back to this.
+        if (localCtxRef.current) return;
+      }
     }
     setMatch(m);
     setStrikerId(s);
@@ -903,11 +907,11 @@ export function useScoring(
     if (!confirmed) return null;
     const pending = notConfirmed();
     if (localCtxRef.current && pending.some(inOfflineMode)) return null;
-    const names = squadNames();
+    const first = !localCtxRef.current;
     const folded = foldPending(
       { snapshot: confirmed, base: baseRef.current },
       pending,
-      names,
+      squadNames(),
       undefined,
       undoTargetsRef.current,
     );
@@ -918,10 +922,9 @@ export function useScoring(
     const keysOn = stop && !inOfflineMode(stop) && (!stop.instant || changesBalls(stop));
     setAwaiting(keysOn ? null : awaitingOf(folded));
     await renderSnapshot(folded.state.snapshot);
-    // The first read brings the squads after it: who has just come in, and
-    // still waits, has a name only now.
-    if (folded.reason === "snapshot" && squadNames().size > names.size) return show();
-    return folded.state.snapshot;
+    // The first one waited for the squads: who has just come in has a name
+    // only now, and more may have been read or scored meanwhile.
+    return (first ? await show() : null) ?? folded.state.snapshot;
   }, [notConfirmed, renderSnapshot, squadNames]);
 
   /** A new confirmed state from the server, shown with what is still queued. */
