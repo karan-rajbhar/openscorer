@@ -92,11 +92,9 @@ export const switchThem = (doc: OverlayStateDoc | null, on: boolean): OverlayCom
   auto: on ? automaticRules(autoRulesIn(doc)) : manualAutoRules(autoRulesIn(doc)),
 });
 
-/** One rule on or off, or for so long; the others as they are, as they are stored whole. */
-export const changeRule = (doc: OverlayStateDoc | null, id: AutoRuleId, to: Partial<AutoRule>): OverlayCommand => {
-  const rules = autoRulesIn(doc);
-  return { type: "SET_AUTO", auto: { ...rules, [id]: { ...rules[id]!, ...to } } };
-};
+/** One rule on or off, or for so long. The others stay, also what somebody else sets at the same moment. */
+export const changeRule = (doc: OverlayStateDoc | null, id: AutoRuleId, to: Partial<AutoRule>): OverlayCommand =>
+  ({ type: "SET_AUTO", auto: { [id]: { ...autoRulesIn(doc)[id]!, ...to } }, only: true });
 
 export const REPLAYS_NEED = "Only for OBS on a laptop, once replays are set up there.";
 

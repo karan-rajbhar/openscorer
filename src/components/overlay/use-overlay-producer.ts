@@ -72,9 +72,9 @@ export function useOverlayProducer(
   // no sponsors ever set), the club's or tournament's sponsor logos are
   // copied in. In the background, without an id: the producer's own
   // command keeps its "on air" confirmation.
-  const latest = useRef({ doc, loaded: demo || snap.loaded });
+  const latest = useRef({ doc, loaded: demo || snap.loaded, last });
   useEffect(() => {
-    latest.current = { doc, loaded: demo || snap.loaded };
+    latest.current = { doc, loaded: demo || snap.loaded, last };
   });
   const seeded = useRef(false);
   const seedSponsors = useCallback(async () => {
@@ -114,15 +114,15 @@ export function useOverlayProducer(
       onItsWay.current = asked;
       const result = await asked;
       if (onItsWay.current === asked) onItsWay.current = null;
+      const { last: now } = latest.current;
+      // Named by the stream it is there: only its answer got lost.
+      const got = result.ok || (now?.id === id && now.status === "on_air");
       setLast((curr) => {
-        if (!curr || curr.id !== id) return curr;
-        if (!result.ok) {
-          return { ...curr, status: "failed", message: result.message };
-        }
-        return curr.status === "sending" ? { ...curr, status: "sent" } : curr;
+        if (curr?.id !== id || curr.status !== "sending") return curr;
+        return got ? { ...curr, status: "sent" } : { ...curr, status: "failed", message: result.message };
       });
-      if (result.ok) void seedSponsors();
-      return result.ok;
+      if (got) void seedSponsors();
+      return got;
     },
     [demo, matchId, seedSponsors],
   );
@@ -132,8 +132,8 @@ export function useOverlayProducer(
   /**
    * For what is set, and not put on air for a moment: one after the other,
    * those of one kind as one. Sent at the same time they could arrive the
-   * other way round, and rules, which are stored whole, would lose the tap
-   * before. They get there although the page is left.
+   * other way round, or one rule be stored over the other. They get there
+   * although the page is left.
    */
   const choose = useCallback(
     async (command: OverlayCommand, label: string): Promise<void> => {
@@ -145,7 +145,11 @@ export function useOverlayProducer(
       const same = queue.list.find((w) => w.command.type === command.type);
       wait([
         ...queue.list.filter((w) => w !== same),
-        { command: { ...same?.command, ...command }, label, at: Date.now() },
+        {
+          command: { ...same?.command, ...command, ...(command.auto && { auto: { ...same?.command.auto, ...command.auto } }) },
+          label,
+          at: Date.now(),
+        },
       ]);
       if (queue.goes) return;
       queue.goes = true;

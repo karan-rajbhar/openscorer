@@ -25,6 +25,7 @@ vi.mock("~/lib/firebase/admin", () => ({
   }),
 }));
 
+import { DEFAULT_AUTO_RULES } from "~/lib/overlay-state";
 import { POST } from "./route";
 
 const HOST = "openscorer.example.com";
@@ -109,6 +110,19 @@ describe("POST /api/overlay/command", () => {
     get.mockClear();
     await POST(request({ matchId: "match-1", payload: { type: "SHOW_CARD", card: "result" } }));
     expect(get).not.toHaveBeenCalled();
+  });
+
+  it("stores one changed rule with the others as they are by then", async () => {
+    get.mockReturnValue({ auto: { toss: { on: false, seconds: 15 }, over_end: { on: true, seconds: 12 } } });
+    const auto = async (payload: object) => {
+      set.mockClear();
+      expect((await POST(request({ matchId: "match-1", payload: { type: "SET_AUTO", ...payload } }))).status).toBe(200);
+      return set.mock.calls[0]![2].auto;
+    };
+    const six = { sting_six: { on: false, seconds: 5 } };
+    expect(await auto({ auto: six, only: true })).toEqual({ ...DEFAULT_AUTO_RULES, ...six, toss: { on: false, seconds: 15 }, over_end: { on: true, seconds: 12 } });
+    // An app from before sends all it knows, and those are the rules.
+    expect(await auto({ auto: six })).toEqual(six);
   });
 
   it("changes only what the command sets, and names it for the control room", async () => {

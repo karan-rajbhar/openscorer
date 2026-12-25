@@ -1,8 +1,8 @@
 /**
  * Server side of a match's overlay state, `overlay_state/{matchId}`
  * (`~/lib/overlay-state`): each producer command is merged into it, one
- * write (a take-off reads it first); every overlay and control room
- * listening reads it once.
+ * write (a take-off and a changed rule read it first); every overlay and
+ * control room listening reads it once.
  */
 
 import "server-only";
@@ -12,6 +12,7 @@ import {
   OVERLAY_STATE_COLLECTION,
   overlayPatchOf,
   parseOverlayState,
+  rulesAfter,
   takenOff,
 } from "~/lib/overlay-state";
 import { getAdminFirestore } from "./admin";
@@ -19,9 +20,10 @@ import { getAdminFirestore } from "./admin";
 /**
  * Applies a command to the match's overlay state. Scene fields merge one by
  * one (a theme change keeps the layout), as do the stamps of layers taken
- * off; the lower third, the event-card cue, the automatic rules and the
- * tournament data are replaced whole. False (and nothing written) when the
- * command changes nothing the overlay knows.
+ * off; the lower third, the event-card cue, the tournament data and the
+ * automatic rules (but for one that is changed alone) are replaced whole.
+ * False (and nothing written) when the command changes nothing the overlay
+ * knows.
  */
 export async function publishOverlayCommand(
   matchId: string,
@@ -33,10 +35,14 @@ export async function publishOverlayCommand(
   const doc = getAdminFirestore()
     .collection(OVERLAY_STATE_COLLECTION)
     .doc(matchId);
-  // Whether it is the second in a row follows from what is stored.
-  const cleared =
-    patch.cleared &&
-    takenOff(parseOverlayState((await doc.get()).data()), patch.cleared, now);
+  // Whether it is the second take-off in a row, and which other rules there
+  // are, follows from what is stored.
+  const before =
+    patch.cleared || patch.only
+      ? parseOverlayState((await doc.get()).data())
+      : null;
+  const cleared = patch.cleared && takenOff(before, patch.cleared, now);
+  patch.auto = rulesAfter(before, patch);
   const data: Record<string, unknown> = {
     match_id: matchId,
     version: FieldValue.increment(1),

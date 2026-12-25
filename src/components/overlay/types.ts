@@ -223,6 +223,8 @@ export interface ProducerCommand {
   broadcastView?: BroadcastViewId | null;
   /** SET_AUTO: automatic graphics, by rule id. */
   auto?: Record<string, { on: boolean; seconds: number }>;
+  /** SET_AUTO: these rules alone change. Else they are all there are, as older apps send them. */
+  only?: boolean;
   /** SET_REPLAY_SCENE: the OBS scene that plays replays ("" saves only). */
   replayScene?: string;
   /** SET_HOLD: hold the overlay while the score is corrected; null ends it. */
