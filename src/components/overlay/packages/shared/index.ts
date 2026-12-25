@@ -12,6 +12,8 @@
  *   a side made ("138-5" on the picture, as on television).
  * - `innings`: who batted and how they were out, who is still to come, who
  *   did most.
+ * - `moment`: what an event card says (SIX, WICKET ...): whose moment it is,
+ *   their figures, how they were out.
  * - `fit`: one line as large as its place allows; a long name makes way for a
  *   shorter one.
  * - `derive`: figures from the element props (the chase, balls, projections,
@@ -35,6 +37,7 @@ export * from "./info";
 export * from "./innings";
 export * from "./layout";
 export * from "./marks";
+export * from "./moment";
 export * from "./slots";
 export * from "./use-chart-data";
 export * from "./use-crease";

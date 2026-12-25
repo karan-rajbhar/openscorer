@@ -1,9 +1,6 @@
 /** What the page of a club's or tournament's sponsors says and sends. No phone code: tested from `src/lib/app-streams`. */
 import type { Sponsor } from "~/lib/firebase/types";
-import { onStream, slotsWith } from "~/lib/overlay/sponsor-items";
-
-/** As many as the picture of a stream takes. */
-export const ON_A_STREAM = 12;
+import { ON_A_STREAM, onStream, slotsWith } from "~/lib/overlay/sponsor-items";
 
 export function whereShown(list: readonly Sponsor[], at: number): string {
   if (!onStream(list[at]!)) return "Not shown";

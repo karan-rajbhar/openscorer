@@ -870,6 +870,11 @@ export interface LiveEvent {
   wickets: number | null;
   /** over_end: the over completed (1-based); innings_end: the innings. */
   number: number | null;
+  /** A batter's: their fours and sixes in the innings, this ball's too (absent on older rows, as is `out`). */
+  fours?: number;
+  sixes?: number;
+  /** wicket: how. With the last ball of an innings the row is at the next one already and has no `last_wicket`. */
+  out?: { dismissal_type: string | null; bowler_name: string | null; fielder_name: string | null };
 }
 
 /** Denormalised read model for overlays and live pages (computed, not stored). */

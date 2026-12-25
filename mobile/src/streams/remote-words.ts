@@ -1,47 +1,17 @@
-import type { LiveMatchState } from "~/components/overlay/types";
 import type { OverlayCommand } from "~/components/overlay/use-overlay-producer";
-import type { Match } from "~/lib/match-types";
-import { CARDS, NOTICES, presentationCardAvailable, STRAPS } from "~/lib/overlay/desk";
-import { strapAvailable } from "~/lib/overlay/strap-text";
-import { sceneOf, strapEndsAt, strapOnAir, type OverlayStateDoc } from "~/lib/overlay-state";
-import { byThemselves } from "./on-air";
+import { byThemselves } from "~/lib/overlay/choices";
+import { deskOf, KIND_SAYS, onAir, type DeskKey, type DeskNow } from "~/lib/overlay/desk";
+import { sceneOf, type OverlayStateDoc } from "~/lib/overlay-state";
 
 /**
  * The remote for a stream's graphics in words: what is on the picture now, and
- * what each key shows. `now` is the server's time, as that is what a line goes
- * by. No phone code: tested in `src/lib/app-streams`.
+ * what each key shows. What there is to show is one list for the app and the
+ * site (`~/lib/overlay/desk`). No phone code: tested in `src/lib/app-streams`.
  */
-
-type Doc = OverlayStateDoc | null;
 
 export const HELD = "The stream holds the score";
 export const LET_GO = "Let it go on";
 export const letGo: OverlayCommand = { type: "SET_HOLD", hold: null };
-
-/** Gone by themselves, as long as in the control room. `why`: what is said while there is nothing to show, true at every hour of a match. */
-const LINES = [
-  { type: "batsman", label: "Batter on strike", why: "Nobody is on strike" },
-  { type: "bowler", label: "Bowler", why: "Nobody is bowling now" },
-  { type: "partnership", label: "Partnership", why: "No pair is batting now" },
-  { type: "target", label: "Runs needed", why: "Nobody is chasing now" },
-  { type: "last_wicket", label: "Last wicket", why: "No wicket has fallen yet" },
-] as const;
-const LINE_MS = 8_000;
-
-/** Over the whole picture, until somebody takes them off. */
-const WHOLE = [
-  { id: "scorecard", label: "Scorecard", why: "The match has not started" },
-  { id: "over_summary", label: "This over", why: "No ball in this over yet" },
-  { id: "toss", label: "Toss", why: "No toss yet" },
-  { id: "playing_xi", label: "Teams", why: "No players are picked yet" },
-  { id: "result", label: "Result", why: "There is no result yet" },
-] as const;
-
-/** What only the website shows is called as there. */
-const LINE_NAMES = new Map<string, string>([...NOTICES, ...STRAPS, ...LINES].map(({ type, label }) => [type, label]));
-const CARD_NAMES = new Map<string, string>([...CARDS, ...WHOLE].map(({ id, label }) => [id, label]));
-/** One that is up may have nothing to show for now. */
-const WHY = new Map<string, string>([...LINES.map(({ type, why }) => [type, why] as const), ...WHOLE.map(({ id, why }) => [id, why] as const)]);
 
 const HOLD_LOOKS = { card: 'It says "Score being updated"', clean: "It shows no graphics at all", black: "The whole picture is black" };
 const STAYS = "Stays until you take it off";
@@ -50,70 +20,104 @@ const TAKE_OFF = "Take it off";
 export interface On {
   title: string;
   note: string;
+  /** When it goes by itself, by the server's clock; null: it stays. */
+  ends: number | null;
   /** The key that ends it, and what that sends. */
   off: string;
   command: OverlayCommand;
 }
 
 /** All that is on the picture beside the score, what matters most first. What comes by itself is not known here: only the stream's own page puts it up. */
-export function onPicture(doc: Doc, now: number, live: LiveMatchState | null, match: Match): On[] {
-  const { hold, card, view, showBug } = sceneOf({}, doc?.scene);
-  const line = strapOnAir(doc, now);
-  const on: On[] = [];
-  if (hold) on.push({ title: HELD, note: HOLD_LOOKS[hold], off: LET_GO, command: letGo });
-  if (card !== "none") on.push({ title: CARD_NAMES.get(card) ?? card, note: (live && !presentationCardAvailable(card, live, match) && WHY.get(card)) || STAYS, off: TAKE_OFF, command: { type: "HIDE_CARD" } });
-  // Drawn in the place of the score, and hidden with it.
-  if (view && showBug) on.push({ title: "Another graphic", note: STAYS, off: TAKE_OFF, command: { type: "SET_BROADCAST_VIEW", broadcastView: null } });
-  if (line) {
-    const own = line.type === "custom" || line.type === "message";
-    const note = own ? `"${line.title}"` : strapEndsAt(doc) === null ? STAYS : "Goes by itself after a few seconds";
-    on.push({ title: own ? "Your own words" : (LINE_NAMES.get(line.type) ?? "Another line"), note, off: TAKE_OFF, command: { type: "HIDE_STRAP" } });
-  }
-  if (!showBug) on.push({ title: "The score is hidden", note: "Somebody hid it", off: "Show the score", command: { type: "TOGGLE_BUG", visible: true } });
+export function onPicture(at: DeskNow): On[] {
+  const { hold, showBug } = sceneOf({}, at.doc?.scene);
+  const on: On[] = onAir(at).map(({ name, words, why, ends, hide }) => ({
+    title: name, note: words ? `"${words}"` : (at.live && why) || (ends === null ? STAYS : "Goes by itself"), ends, off: TAKE_OFF, command: hide,
+  }));
+  if (hold) on.unshift({ title: HELD, note: HOLD_LOOKS[hold], ends: null, off: LET_GO, command: letGo });
+  if (!showBug) on.push({ title: "The score is hidden", note: "Somebody hid it", ends: null, off: "Show the score", command: { type: "TOGGLE_BUG", visible: true } });
   return on;
 }
 
+const BESIDES = { all: "Cards come by themselves at the right moment", some: "Some graphics come by themselves", none: "Nothing else comes by itself" };
+
 /** What the picture shows now, for the top of the page. */
-export function inWords(on: On[], doc: Doc): { title: string; note: string | null } {
+export function inWords(on: On[], doc: OverlayStateDoc | null): { title: string; note: string } {
   const [first, ...others] = on;
-  if (!first) return { title: "Only the score", note: byThemselves(doc) === "all" ? "Fours, sixes and wickets come by themselves" : null };
+  if (!first) return { title: "The score", note: BESIDES[byThemselves(doc)] };
   return { title: first.title, note: others.length ? `${first.note}. Also: ${others.map((o) => o.title).join(", ")}` : first.note };
 }
+
+/** Until when, for the eye: it is not read out each second. */
+export const secondsLeft = (ends: number | null, now: number): string | null => (ends === null || ends <= now ? null : `${Math.ceil((ends - now) / 1000)} s`);
 
 export interface RemoteKey {
   id: string;
   label: string;
+  /** Where the heading over it is not beside it. */
+  name: string;
   /** `on`: it is on the picture, and a tap takes it off. `off`: it cannot be shown now, and `note` is why. */
   look: "go" | "on" | "off";
-  note: string | null;
-  /** Asked for as it is tapped: a line has a new id each time. */
-  command: () => OverlayCommand;
+  note: string;
+  /** Asked for as it is tapped: a line has a new id each time. `stay`: what is shown is left there until it is taken off. */
+  command: (stay: boolean) => OverlayCommand;
+  /** Held under the finger it is left there, one that is up already too; null: a big moment plays once, a break stays anyway. */
+  hold: (() => OverlayCommand) | null;
 }
 
+const keyOf = ({ id, label, name, who, kind, stays, why, hide, show }: DeskKey): RemoteKey => ({
+  id, label, name,
+  ...(hide ? { look: "on", note: "Tap to take it off", command: () => hide } : { look: why ? "off" : "go", note: why ?? who ?? KIND_SAYS[kind], command: (stay) => show(stay ? null : undefined) }),
+  hold: why || stays || kind === "moment" ? null : () => show(null),
+});
+
+export interface RemoteGroup {
+  id: string;
+  title: string;
+  /** What is in it, so that nobody has to look. */
+  note: string;
+  /** Something of it is on the picture. */
+  on: boolean;
+  /** What becomes of what is tapped there. */
+  says: string;
+  parts: { title: string | null; keys: RemoteKey[] }[];
+}
+
+const IN_IT: Record<string, string> = {
+  players: "Who bats and who bowls, career, this tournament",
+  scorecards: "Batting, bowling, fall of wickets, partnership",
+  charts: "Runs per over, worm, run rates, wagon wheel",
+  match: "Toss, teams, runs needed, result",
+  tournament: "Points table, most runs, next match",
+  breaks: "Drinks, rain, time out, innings break",
+  moments: "Four, six, wicket, fifty, free hit",
+  sponsors: "All of them on one card",
+};
+const GOES = "Each goes by itself. Hold a key to leave it there";
+const STAY = "Each stays until you take it off";
+const SAYS: Record<string, string> = { breaks: "A break stays until you take it off", moments: "Each plays once, over anything else" };
+
 /** All of them always, in the same order: a thumb finds them without looking. */
-export function keysOf(doc: Doc, now: number, live: LiveMatchState | null, match: Match): { title: string; keys: RemoteKey[] }[] {
-  const { hold, card, sponsors } = sceneOf({}, doc?.scene);
-  const line = strapOnAir(doc, now)?.type;
-  const key = (id: string, label: string, on: boolean, why: string | null, show: () => OverlayCommand, hide: OverlayCommand): RemoteKey =>
-    on ? { id, label, look: "on", note: "Tap to take it off", command: () => hide } : { id, label, look: why ? "off" : "go", note: why, command: show };
-  /** Without a live score the picture is empty. */
-  const unless = (can: (state: LiveMatchState) => boolean, why: string) => (!live ? "The match has not started" : can(live) ? null : why);
-  return [
-    {
-      title: "For a few seconds",
-      keys: LINES.map(({ type, label, why }) => key(type, label, line === type, unless((state) => strapAvailable(type, state), why), () => ({ type: "SHOW_STRAP", strap: { id: `${type}-${Date.now()}`, type, title: "", durationMs: LINE_MS } }), { type: "HIDE_STRAP" })),
-    },
-    {
-      title: "Until you take it off",
-      keys: WHOLE.map(({ id, label, why }) => key(id, label, card === id, unless((state) => presentationCardAvailable(id, state, match), why), () => ({ type: "SHOW_CARD", card: id }), { type: "HIDE_CARD" })),
-    },
-    {
-      title: "More",
-      keys: [
-        { id: "next-sponsor", label: "Next sponsor", look: sponsors.length > 1 ? "go" : "off", note: sponsors.length > 1 ? null : sponsors.length ? "There is only one" : "No logos on the stream", command: () => ({ type: "NEXT_SPONSOR" }) },
-        { id: "hold-score", label: "Hold the score", look: hold ? "on" : "go", note: hold ? "Tap to let it go on" : "While a mistake is put right", command: () => (hold ? letGo : { type: "SET_HOLD", hold: "card" }) },
-        { id: "clear-graphics", label: "Clear the graphics", look: "go", note: "The score bar stays", command: () => ({ type: "PANIC_CLEAR" }) },
-      ],
-    },
-  ];
+export const groupsOf = (at: DeskNow, stay = false): RemoteGroup[] =>
+  deskOf(at).map(({ id, title, parts }) => {
+    const keys = parts.map((part) => ({ title: part.title, keys: part.keys.map(keyOf) }));
+    return { id, title, note: IN_IT[id] ?? "", on: keys.some((part) => part.keys.some((k) => k.look === "on")), says: SAYS[id] ?? (stay ? STAY : GOES), parts: keys };
+  });
+
+const MOST_USED = ["batsman", "bowler", "scorecard", "target", "drinks", "our_sponsors"];
+
+/** The handful that a hand is on most, large and always in sight. */
+export function handful(groups: RemoteGroup[]): RemoteKey[] {
+  const all = groups.flatMap((g) => g.parts.flatMap((p) => p.keys));
+  return MOST_USED.map((id) => all.find((k) => k.id === id)!);
+}
+
+/** What is no graphic: with the sponsors, and under all the others. */
+export function others({ doc }: DeskNow): Record<"next" | "hold" | "clear", RemoteKey> {
+  const { hold, sponsors } = sceneOf({}, doc?.scene);
+  const key = (id: string, label: string, look: RemoteKey["look"], note: string, command: OverlayCommand): RemoteKey => ({ id, label, name: label, look, note, command: () => command, hold: null });
+  return {
+    next: key("next-sponsor", "Next sponsor", sponsors.length > 1 ? "go" : "off", sponsors.length > 1 ? "In the corner" : sponsors.length ? "There is only one" : "No logos on the stream", { type: "NEXT_SPONSOR" }),
+    hold: key("hold-score", "Hold the score", hold ? "on" : "go", hold ? "Tap to let it go on" : "While a mistake is put right", hold ? letGo : { type: "SET_HOLD", hold: "card" }),
+    clear: key("clear-graphics", "Clear the graphics", "go", "The score bar stays", { type: "PANIC_CLEAR" }),
+  };
 }

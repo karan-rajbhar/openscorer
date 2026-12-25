@@ -196,9 +196,11 @@ are cached for 15 minutes (`s-maxage`, and per server instance).
 ## OBS overlay
 
 On a match page, open ⋯ → **Stream this match** (`/matches/<id>/stream`): it
-walks through OBS, PRISM Live Studio or vMix, gives the overlay link
-(`https://<host>/overlay/<matchId>`, a 1920×1080 transparent Browser Source) with
-a QR code, and lets a scorer send a test graphic. Match admins run cards, lower
-thirds, sponsors and the ticker from `/overlay/<matchId>/control`, which previews
-what is on air. `/overlay/test` and `/overlay/test/control` run on demo data.
+gives the overlay link (`https://<host>/overlay/<matchId>`, a transparent
+1920×1080 Browser Source that fits any window) to copy, send or scan, walks
+through PRISM Live Studio, OBS or vMix, and lets who runs the graphics choose the
+look, the colours and the sponsors and send a test. Cards, lower thirds, event
+cards and the running text go up by hand from `/overlay/<matchId>/control`, which
+previews what is on air, or from the phone app. `/overlay/test` and
+`/overlay/test/control` run on demo data.
 `?delay=<seconds>` on the overlay link holds score changes for a lagging video.

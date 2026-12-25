@@ -15,12 +15,14 @@
  * bottom, top, compact; lower thirds keep clear of it), `colours`
  * (the producer's own two, `0f4c81-ffb020`), `turn` (0, 1, 2 …: what the
  * strip under the score says) and `bg=day|night`. Without `element`, an
- * index of links.
+ * index of links. `element=look`: the picture a look is chosen by
+ * ({@link LookFrame}).
  */
 
 import Link from "next/link";
 import type { OwnColours } from "../overlay-themes";
-import { inningsTeamName, lastOutOf, overlayPhaseOf } from "./shared/facts";
+import { strikerNow } from "../auto-graphics";
+import { inningsTeamName, overlayPhaseOf } from "./shared/facts";
 import type {
   ActiveEventSting,
   ActiveLowerThirdStrap,
@@ -30,7 +32,7 @@ import type {
 import { OverlayElement } from "./element";
 import { GALLERY_DATA, GALLERY_STATES, galleryMatch, type GalleryData, type GalleryState } from "./gallery-data";
 import { PACKAGE_MANIFEST } from "./manifest";
-import { OverlayPackageScope } from "./registry";
+import { OverlayPackageScope, resolveOverlayPackage } from "./registry";
 import { InfoTurnContext } from "./shared/info";
 import { scoreText } from "./shared/marks";
 import {
@@ -83,7 +85,10 @@ const STING: Record<StingKind, Omit<ActiveEventSting, "id" | "durationMs">> = {
 };
 
 /** What a bowler did. */
-const BOWLERS: StingKind[] = ["three_for", "five_for", "hat_trick"];
+/** What a bowler has done by then: wickets, runs, balls. */
+const BOWLED: Partial<Record<StingKind, [number, number, number]>> = { three_for: [3, 24, 21], five_for: [5, 31, 23], hat_trick: [4, 26, 22] };
+/** What a batter has: runs, balls, fours, sixes. */
+const BATTED: Partial<Record<StingKind, [number, number, number, number]>> = { six: [34, 28, 5, 1], fifty: [52, 38, 5, 2], hundred: [103, 61, 9, 5] };
 
 const TICKER_TEXT =
   "Next match: Hillside Comets v Eastgate Owls, Saturday 9.30am at Hillside Recreation Ground";
@@ -209,21 +214,23 @@ export function galleryElementProps<E extends OverlayElementId>(
     sting: () => {
       const kind = (options.kind ?? "four") as StingKind;
       const s = STING[kind] ?? STING.four;
-      const out = lastOutOf(state);
-      const [who, did] =
-        kind === "wicket" && out
-          ? [out.name, `${out.runs} (${out.balls}) · ${out.how}`]
-          : BOWLERS.includes(kind)
-            ? [state.current_bowler_name, kind === "five_for" ? "5-31" : "3-24"]
-            : [state.striker_name, `${state.striker_runs ?? 0} (${state.striker_balls ?? 0})`];
+      const [wickets, conceded, bowled] = BOWLED[kind] ?? [];
+      const [runs, balls, fours, sixes] = BATTED[kind] ?? [];
+      const out = kind === "wicket" ? state.last_wicket : null;
+      const about: ActiveEventSting["about"] = out
+        ? { ...out, wickets: null, fours: 3, sixes: 1, out: { dismissal_type: out.dismissal_type, bowler_name: out.bowler_name, fielder_name: state.last_ball_fielder ?? null } }
+        : wickets
+          ? { player_id: state.bowler_id ?? null, name: state.current_bowler_name, wickets, runs: conceded!, balls: bowled! }
+          : { ...strikerNow(state)!, ...(runs && { runs, balls, fours, sixes }) };
       return {
         ...base,
         kind: s.kind ?? "four",
         sting: {
           id: `gallery-${kind}`,
           durationMs: 600_000,
-          subtitle: who ?? undefined,
-          detail: did,
+          about,
+          subtitle: about.name ?? undefined,
+          detail: wickets ? `${wickets}-${conceded}` : `${about.runs} (${about.balls})`,
           ...s,
         },
       };
@@ -326,6 +333,38 @@ function Backdrop({ night }: { night: boolean }) {
   );
 }
 
+/** Whatever comes in with a motion stands where that ends. */
+const STILL = `[data-still] *,[data-still] *::before,[data-still] *::after{animation-delay:0s!important;animation-duration:0s!important;animation-iteration-count:1!important}`;
+
+/**
+ * A look as a picture to choose it by: its score bar and one card, drawn from
+ * the demo match with the parts that go on air, still. 1920x1080, wherever a
+ * box of that size is (`ScaledFrame` makes it small, `scripts/overlay-shots.mjs
+ * --looks` a file for the app).
+ */
+export function LookFrame({ look, colours = null }: { look: string; colours?: OwnColours | null }) {
+  const { scoreBug: Bar, scorecard: Card } = resolveOverlayPackage(look).elements;
+  const bar = galleryElementProps("scoreBug", { state: "live" });
+  const card = galleryElementProps("scorecard", { state: "live", variant: "batting" });
+  return (
+    <div data-still="" className="fixed inset-0 overflow-hidden">
+      <style href="overlay-still" precedence="default">
+        {STILL}
+      </style>
+      <Backdrop night={false} />
+      <OverlayPackageScope theme={look} colours={colours} state={bar.state}>
+        <InfoTurnContext.Provider value={0}>
+          {/* On air a card has the picture to itself: here it makes room for the bar. */}
+          <div className="fixed inset-0 origin-top" style={{ transform: "scale(0.8)" }}>
+            <Card {...card} />
+          </div>
+          <Bar {...bar} sponsorLine={null} />
+        </InfoTurnContext.Provider>
+      </OverlayPackageScope>
+    </div>
+  );
+}
+
 function GalleryIndex() {
   return (
     <main className="min-h-screen bg-white p-8 font-sans text-[#11132c]">
@@ -344,7 +383,7 @@ function GalleryIndex() {
             {pkg.label} <span className="font-normal text-[#63667e]">({pkg.id})</span>
           </h2>
           <ul className="mt-2 flex flex-wrap gap-2 text-sm">
-            {OVERLAY_ELEMENTS.map((el) => (
+            {["look", ...OVERLAY_ELEMENTS].map((el) => (
               <li key={el}>
                 <Link
                   className="rounded border border-[#e2e4ee] px-2 py-1 hover:bg-[#e7e8fd]"
@@ -396,6 +435,13 @@ export function OverlayGallery({
   gone,
   bg,
 }: OverlayGalleryProps) {
+  if (element === "look") {
+    return (
+      <div className="fixed" style={{ width: 1920, height: 1080, transform: "scale(1)" }}>
+        <LookFrame look={packageId} colours={galleryColoursOf(colours)} />
+      </div>
+    );
+  }
   if (!element || !(OVERLAY_ELEMENTS as readonly string[]).includes(element)) {
     return <GalleryIndex />;
   }

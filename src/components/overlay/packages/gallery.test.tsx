@@ -55,6 +55,17 @@ describe.each(LOOKS)("the gallery of %s", (packageId) => {
   });
 });
 
+describe.each(LOOKS)("the picture %s is chosen by", (packageId) => {
+  it("is its bar and one card, still, in the colours asked for", () => {
+    const { container, drawn } = open({ packageId, element: "look", colours: "0f4c81-ffb020" });
+    expect(drawn()?.dataset.package).toBe(packageId);
+    expect(container.querySelector("[data-still]")).toContainElement(drawn());
+    // The score is on both.
+    const { total_runs } = galleryMatch("live", "normal").state!;
+    expect(drawn()!.textContent!.split(String(total_runs)).length - 1).toBeGreaterThan(1);
+  });
+});
+
 describe("what a link asks for", () => {
   withPlainLook();
 
@@ -103,12 +114,14 @@ describe("what a link asks for", () => {
     }
   });
 
-  it("without an element, or with one there is not: a link to every element of every look", () => {
+  it("without an element, or with one there is not: a link to every element of every look, and to its picture", () => {
     for (const element of [null, "scorebug"]) {
       const { container, unmount } = open({ element });
       const links = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-      expect(new Set(links).size).toBe(LOOKS.length * OVERLAY_ELEMENTS.length);
+      expect(new Set(links).size).toBe(LOOKS.length * (OVERLAY_ELEMENTS.length + 1));
       expect(links).toContain(`/overlay/gallery?package=${LOOKS[1]}&element=worm`);
+      // `scripts/overlay-shots.mjs --looks` finds the looks by it.
+      for (const id of LOOKS) expect(links).toContain(`/overlay/gallery?package=${id}&element=look`);
       unmount();
     }
   });
