@@ -17,7 +17,6 @@ import { forgetMetadata } from "~/lib/metadata-cache";
 import { teamStays } from "~/lib/team-way-out";
 import { syncClubTeamCounts } from "../club-team-count";
 import type { DataSource, Doc } from "../datasource";
-import { LIVE_STATE_COLLECTION, type LiveStateDoc } from "../live-state";
 import { DbQueryError } from "../query-builder";
 import { CASCADE_RULES } from "../schema";
 import { runScoringTransaction, type DocReader } from "../scoring/tx";
@@ -28,8 +27,8 @@ import { isClubAdmin } from "./auth-helpers";
 import { closeClaims } from "./claim-docs";
 import { PLAYER_LINKS } from "./claims";
 import { allOf, deleteWhere, idsIn, unfollow, where } from "./delete-account";
-import { inAuction, PROFILE_TABLES, recordedMatches, stillReferenced } from "./merge-player";
-import { squadTeamsOf } from "./whose-player";
+import { beingPlayedBy, inAuction, PROFILE_TABLES, recordedMatches, stillReferenced } from "./merge-player";
+import { handOn, runBy, squadTeamsOf, teamsWithSay } from "./whose-player";
 
 interface Asking {
   ds: DataSource;
@@ -87,13 +86,13 @@ export const whyTeamStays = async (ctx: Asking, teamId: string): Promise<string 
 /** Which of these players without an account are nowhere but in this team: without it nobody would find them again. */
 async function onlyInIt(ds: DataSource, teamId: string, named: string[]): Promise<string[]> {
   if (named.length === 0) return [];
-  // A match in play has no records yet, and one can be a guest in it, in neither of its squads.
-  const boards = await ds.getByIds(LIVE_STATE_COLLECTION, idsIn(await where(ds, "matches", "status", "live"), "id"));
-  const playing = new Set(boards.flatMap((board) => Object.keys((board as unknown as LiveStateDoc).refs?.names ?? {})));
+  const playing = await beingPlayedBy(ds);
   const elsewhere = await Promise.all(
     named.map(
       async (id) =>
         playing.has(id) ||
+        // Another team's, whose they stay.
+        (await teamsWithSay(ds, id)).some((team) => team.id !== teamId) ||
         (await squadTeamsOf(ds, id)).some((team) => team !== teamId) ||
         (await recordedMatches(ds, id)).length > 0 ||
         (await inAuction(ds, id)) ||
@@ -142,6 +141,8 @@ export async function deleteTeam(ctx: TeamDeletionContext, teamId: string): Prom
     return null;
   });
   if (needed) return { stays: needed, gone: [] };
+  // The side of next season, say, before anybody who only took them along.
+  await handOn(ds, teamId, (_, has) => runBy(ds, has, String(ctx.uid)));
   forgetMetadata(teamId);
   await syncClubTeamCounts(ds, { table: "teams", op: "delete", before: team, after: null });
   return { stays: null, gone };

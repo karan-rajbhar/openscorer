@@ -73,12 +73,6 @@ export interface PlayerMerge {
   how: "hand" | "asked" | "link" | "invited";
   /** Whose yes it was. */
   by: string[];
-  /**
-   * The one who stays is another team's (`whose-player.ts`): a guest in the
-   * squads of the one who goes. Settled before anything moves, as the matches
-   * that come along would say otherwise.
-   */
-  guest?: true;
   begun_at: string;
   /** Null until everything has moved. */
   done_at: string | null;

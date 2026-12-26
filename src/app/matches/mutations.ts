@@ -2215,7 +2215,15 @@ export async function removeReplacedPlayer(
       p_team_id: teamId,
       p_user_id: userId,
     });
-    if (error) return { success: false, error: friendlyError(error.message) };
+    if (error) {
+      return {
+        success: false,
+        error:
+          error.code === "42501"
+            ? "Only an admin of this team, or whoever added them, can take them off the squad"
+            : friendlyError(error.message),
+      };
+    }
     invalidateMatchCache(matchId);
     revalidatePath(`/matches/${matchId}`);
     revalidatePath(`/teams/${teamId}`);

@@ -66,6 +66,12 @@ export interface UsersRow {
    */
   is_placeholder?: boolean | null;
   /**
+   * Whose a player without an account is: the team they were made for, or the
+   * tournament whose auction made them (`rpc/whose-player.ts`). Absent on one
+   * from before 27 Dec 2026 until somebody puts them in one more squad.
+   */
+  home_ids?: string[] | null;
+  /**
    * They deleted their account (`rpc/delete-account.ts`): the matches they
    * were in name them by this id, and nothing else is left of them.
    */

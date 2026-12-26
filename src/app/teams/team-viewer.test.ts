@@ -84,6 +84,7 @@ describe("who may manage a team, for the phone apps", () => {
     await ds.insert("team_players", [
       { id: "s-asked", team_id: "second", user_id: "asked", guest: true },
     ]);
+    await ds.update("users", "asked", { home_ids: ["first"] });
     look("nils");
     expect(await getTeamViewer("second")).toMatchObject({
       claims: { asked: { state: "placeholder" } },

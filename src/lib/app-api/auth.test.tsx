@@ -57,7 +57,11 @@ const server = vi.fn(async () => says("own.webp"));
 async function app() {
   const queries = new QueryClient();
   const drawn = renderHook(useAuth, { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={queries}><AuthProvider>{children}</AuthProvider></QueryClientProvider> });
-  await act(async () => { await new Promise((done) => setTimeout(done, 5)); });
+  await act(async () => {
+    // Until it has asked, however slow the machine is.
+    if (phone.currentUser) await vi.waitFor(() => expect(server).toHaveBeenCalled());
+    await new Promise((done) => setTimeout(done, 20));
+  });
   return { now: () => drawn.result.current, me: () => drawn.result.current.user?.user_metadata };
 }
 

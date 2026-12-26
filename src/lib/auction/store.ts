@@ -33,7 +33,7 @@ import {
   createPlaceholderProfile,
 } from "~/lib/firebase/rpc/profiles";
 import { isWaiting } from "~/lib/firebase/rpc/streamers";
-import { guestsIn, keptFrom, playersOfOthers } from "~/lib/firebase/rpc/whose-player";
+import { handOn, keptFrom, playersOfOthers, settleWhose, whoseAre } from "~/lib/firebase/rpc/whose-player";
 import { followKey, renameFollowTarget } from "~/lib/follows/store";
 import { isHere } from "~/lib/former-player";
 import { CAREER_COLLECTION } from "~/lib/firebase/stats.mjs";
@@ -917,6 +917,7 @@ export async function createPoolPlayer(
   const made = newPlayerIdOf(id, requestId);
   const created = await createPlaceholderProfile(
     derivedFieldsDataSource(ds),
+    id,
     name,
     {},
     made,
@@ -1257,7 +1258,7 @@ export async function createPoolPlayers(
   assertRoomFor(pool, fresh.length);
   const dds = derivedFieldsDataSource(ds);
   for (const player of fresh) {
-    await createPlaceholderProfile(dds, player.name, {}, player.id);
+    await createPlaceholderProfile(dds, id, player.name, {}, player.id);
   }
   if (fresh.length > 0) {
     await addPoolPlayers(
@@ -1785,18 +1786,8 @@ export async function syncSquads(
 
   const dds = derivedFieldsDataSource(ds);
   const holder = new Map(results.sales.map((s) => [s.player_id, s.team_id]));
-  const [profiles, pool] = await Promise.all([
-    ds.getByIds("users", [...holder.keys()]),
-    ds.getById(AUCTION_POOL, id),
-  ]);
+  const profiles = await ds.getByIds("users", [...holder.keys()]);
   const known = new Set(profiles.filter(isHere).map((user) => user.id));
-  // Whom the auction made is of the team that has them now, and nobody's guest.
-  const made = new Set(poolOf(pool)?.players.filter((p) => p.added_new).map((p) => p.id));
-  const mayBeGuests = new Set(
-    profiles
-      .filter((user) => user.is_placeholder === true && !made.has(user.id))
-      .map((user) => user.id),
-  );
   const traded = new Set(
     results.trades.flatMap((trade) => [
       ...trade.a.player_ids,
@@ -1832,12 +1823,9 @@ export async function syncSquads(
         !inSquad.has(sale.player_id),
     );
     if (joining.length > 0) {
-      const guests = await guestsIn(
-        ds,
-        by,
-        team.id,
-        joining.map((sale) => sale.player_id).filter((player) => mayBeGuests.has(player)),
-      );
+      const ids = new Set(joining.map((sale) => sale.player_id));
+      const whose = await whoseAre(ds, profiles.filter((user) => ids.has(user.id)));
+      const guests = await settleWhose(ds, whose, team.id, id);
       await dds.insert(
         "team_players",
         joining.map((sale) => ({
@@ -2010,6 +1998,10 @@ async function deleteLists(ds: DataSource, id: string): Promise<void> {
 
 /** Removes everything of the auction (with its tournament). */
 export async function deleteAuction(ds: DataSource, id: string): Promise<void> {
+  const sales = resultsOf(await ds.getById(AUCTION_RESULTS, id))?.sales ?? [];
+  await handOn(ds, id, (player) =>
+    ds.getByIds("teams", sales.filter((s) => s.player_id === player).map((s) => s.team_id)),
+  );
   await deleteLists(ds, id);
   for (const table of OWN_DOCS) await ds.delete(table, id);
 }
@@ -2247,6 +2239,7 @@ export async function approveRegistration(
     // retry after a failure) answers the same player, never a second one.
     const created = await createPlaceholderProfile(
       derivedFieldsDataSource(ds),
+      id,
       name,
       {
         playing_role: registration.role,

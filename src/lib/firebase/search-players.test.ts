@@ -76,6 +76,22 @@ describe("searchPlayers", () => {
     expect(data!.players.map((p) => p.from)).toEqual(["Sunday Eleven", "Tigers", undefined, undefined]);
   });
 
+  it("reads that off the player where it is written, and no squad of theirs", async () => {
+    const at = (id: string, ...home_ids: string[]) => ({ ...person(id, `Rohit ${id}`, id), is_placeholder: true, home_ids });
+    const db = clientOver({
+      users: [at("p1", "gone", "a"), at("p2", "b"), at("p3", "cup"), at("p4", "cup")],
+      teams: [{ id: "a", name: "Weekday Eleven" }, { id: "b", name: "Sunday Eleven" }],
+      team_players: [
+        { id: "1", team_id: "b", user_id: "p1", created_at: "2026-12-01" },
+        // Whom an auction made is of the team that bought them, as far as a name goes.
+        { id: "3", team_id: "b", user_id: "p3", created_at: "2026-12-02" },
+        { id: "4", team_id: "b", user_id: "p4", created_at: "2026-12-02", guest: true },
+      ],
+    });
+    const { data } = await searchPlayers(db, "rohit");
+    expect(data!.players.map((p) => p.from)).toEqual(["Weekday Eleven", "Sunday Eleven", "Sunday Eleven", undefined]);
+  });
+
   it("names the team of everybody found, but none that only took them along", async () => {
     const squad = (user_id: string, team_id: string, guest?: boolean) => ({ id: `${team_id}_${user_id}`, team_id, user_id, created_at: "2026-12-01", ...(guest && { guest }) });
     const db = clientOver({

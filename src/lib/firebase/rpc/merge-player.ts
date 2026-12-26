@@ -30,7 +30,7 @@ import { USER_REFERENCES } from "../schema";
 import { CAREER_COLLECTION } from "../stats.mjs";
 import { PLAYER_MATCHES_COLLECTION } from "../scorecard";
 import type { DataSource, Doc } from "../datasource";
-import { liveMatchesOf } from "../live-state";
+import { LIVE_STATE_COLLECTION, liveMatchesOf, type LiveStateDoc } from "../live-state";
 import type { UsersRow } from "../types";
 import { getUserPrivate, USERS_PRIVATE } from "../user-private";
 import { runScoringTransaction, type ScoringTx } from "../scoring/tx";
@@ -48,15 +48,16 @@ import { assertMayAddPlayers, rewriteUserReferences } from "./profiles";
 import { movePlayer, type ScoringContext } from "./scoring";
 import {
   assertHasSay,
-  guestsIn,
   keptFrom,
   named,
   noLongerLeads,
-  noteWhose,
+  othersAmong,
+  runBy,
   runsTeam,
+  settleWhose,
   squadTeamsOf,
   teamsWithSay,
-  type OthersPlayers,
+  whoseAre,
 } from "./whose-player";
 
 /** Matches moved per call: the browser calls again until none are left. */
@@ -130,12 +131,12 @@ async function checkMerge(
   if (!begun) await assertHasSay(ds, uid, from, { every: true });
   const keeper = await ds.getById("users", to);
   if (!isHere(keeper)) throw new DbQueryError("player_not_found", "22000");
-  const others: OthersPlayers =
-    !begun && keeper.is_placeholder === true ? await guestsIn(ds, uid, teamId, [to]) : new Map();
+  const whose = await whoseAre(ds, begun ? [] : [keeper]);
+  const others = await othersAmong(ds, whose, { people: [uid], teams: [teamId] });
   // It puts them in the squad.
   if (
     !begun &&
-    (await keptFrom(ds, uid, [to], () => others)).size > 0 &&
+    (await keptFrom(ds, uid, [to], async () => others)).size > 0 &&
     !(await squadRow(ds, teamId, to))
   ) {
     throw new DbQueryError(CANNOT_BE_ADDED, "42501");
@@ -148,6 +149,7 @@ async function checkMerge(
   return {
     /** The teams the one who stays is from, where that is not for the caller to say. */
     others: others.get(to),
+    whose,
     fromMatches,
     together: fromMatches.filter((id) => theirs.has(id)).length,
   };
@@ -195,10 +197,10 @@ export async function mergePlayer(
     if (checked.together > 0) {
       throw new DbQueryError("players_played_together", "22000");
     }
-    const { others } = checked;
-    if (others) await noteWhose(ctx.ds, to, others);
+    // Whose the one who stays is stays so, whatever comes across.
+    await settleWhose(ctx.ds, checked.whose, args.teamId);
     await runScoringTransaction(ctx, (t) =>
-      giveTo(t, { from, to, how: "hand", by: [ctx.uid!], ...(others && { guest: true }) }),
+      giveTo(t, { from, to, how: "hand", by: [ctx.uid!] }),
     );
   }
   return moveSome(ctx, from, to, { recorded: checked?.fromMatches });
@@ -211,7 +213,7 @@ export async function mergePlayer(
  */
 export async function giveTo(
   t: ScoringTx,
-  { from, to, how, by, guest }: Pick<PlayerMerge, "to" | "how" | "by" | "guest"> & { from: string },
+  { from, to, how, by }: Pick<PlayerMerge, "to" | "how" | "by"> & { from: string },
 ): Promise<void> {
   const [holder, profile, contact] = await Promise.all([
     holderOf(t, from),
@@ -228,7 +230,6 @@ export async function giveTo(
     to,
     how,
     by,
-    ...(guest && { guest }),
     begun_at: new Date().toISOString(),
     done_at: null,
     matches: [],
@@ -285,7 +286,7 @@ export async function moveSome(
   const rows = await ds.query("team_players", [
     { field: "user_id", op: "==", value: from },
   ]);
-  const { squads, guest } = await runScoringTransaction(
+  const { squads } = await runScoringTransaction(
     ctx,
     writtenDown(from, to, ({ squads }) => ({
       // Those that moved before it stopped here are written down already.
@@ -294,7 +295,7 @@ export async function moveSome(
   );
   const keeper = await ds.getById("users", to);
   const unsigned = keeper?.is_placeholder === true;
-  await rewriteUserReferences(ds, from, to, { merge: true, unsigned, guest });
+  await rewriteUserReferences(ds, from, to, { merge: true, unsigned });
   // One may have begun with them since the first look; now none takes them by this id any more.
   const teams = squads!.map((s) => String(s.team_id));
   await move(await liveMatchesOf(ds, teams), await recordedMatches(ds, from));
@@ -354,8 +355,20 @@ export async function playerLeftover(
     return { placeholder, otherMatches, stays: !say.some((team) => isSide(team.id)) };
   }
   const rows = await ds.query("team_players", [{ field: "user_id", op: "==", value: userId }]);
-  const row = rows.find((r) => isSide(r.team_id));
-  return { placeholder, otherMatches, stays: !uid || !row || !(await mayTakeOff(ds, uid, row)) };
+  // They can be in both squads now, and only one of them is asked about.
+  const theirs = rows.filter((r) => isSide(r.team_id));
+  const may = await Promise.all(theirs.map((row) => uid && mayTakeOff(ds, uid, row)));
+  return { placeholder, otherMatches, stays: !may.length || !may.every(Boolean) };
+}
+
+/**
+ * Everybody a match in play names. It has no records yet, and somebody can be
+ * a guest in it, in neither of its squads.
+ */
+export async function beingPlayedBy(ds: DataSource): Promise<Set<string>> {
+  const live = await ds.query("matches", [{ field: "status", op: "==", value: "live" }]);
+  const boards = await ds.getByIds(LIVE_STATE_COLLECTION, live.map((match) => match.id));
+  return new Set(boards.flatMap((board) => Object.keys((board as unknown as LiveStateDoc).refs?.names ?? {})));
 }
 
 /** Whether an auction names the player: in its pool, or as one who bids for a team from the day they sign in. */
@@ -391,8 +404,9 @@ export async function stillReferenced(ds: DataSource, userId: string, but?: stri
 /**
  * Takes a replaced duplicate off a squad, for whoever scores the match and may
  * (`mayTakeOff`). Their profile goes too once nothing names it, so they stop
- * turning up in searches. Only a placeholder with no matches recorded, and no
- * part in this match, which may still be in play.
+ * turning up in searches: that of a player the caller has the say over, or whose
+ * name was typed for this match. Only a placeholder with no matches recorded, and
+ * no part in one that is being played.
  */
 export async function removeLeftoverPlayer(
   ds: DataSource,
@@ -403,7 +417,8 @@ export async function removeLeftoverPlayer(
   if (!uid) throw new DbQueryError("Authentication required", "42501");
   await assertMayAddPlayers(ds, uid, teamId, matchId);
   // Asked again after an answer that was lost, or another scorer was first.
-  if (!(await ds.getById("users", userId))) return { profile_removed: true };
+  const profile = await ds.getById("users", userId);
+  if (!profile) return { profile_removed: true };
   await placeholderOf(ds, userId);
   if ((await recordedMatches(ds, userId)).length > 0) {
     throw new DbQueryError("player_has_records", "22000");
@@ -421,6 +436,11 @@ export async function removeLeftoverPlayer(
   // Another scorer was first, and somebody else has them still.
   if (!row) return { profile_removed: false };
   if (!(await mayTakeOff(ds, uid, row))) throw new DbQueryError("not_authorized", "42501");
+  const [say, match] = await Promise.all([teamsWithSay(ds, userId), ds.getById("matches", matchId)]);
+  const typedForIt = String(profile.created_at ?? "") > String(match?.created_at ?? "~");
+  const theirs =
+    (await runBy(ds, say, uid)).length === say.length ||
+    (typedForIt && say.every((team) => team.id === teamId));
   await noLongerLeads(ds, teamId, userId);
   await ds.delete("team_players", row.id);
   const others = await ds.query(
@@ -428,7 +448,13 @@ export async function removeLeftoverPlayer(
     [{ field: "user_id", op: "==", value: userId }],
     { limit: 1 },
   );
-  if (others.length > 0 || (await inAuction(ds, userId)) || (await stillReferenced(ds, userId))) {
+  if (
+    !theirs ||
+    others.length > 0 ||
+    (await beingPlayedBy(ds)).has(userId) ||
+    (await inAuction(ds, userId)) ||
+    (await stillReferenced(ds, userId))
+  ) {
     return { profile_removed: false };
   }
   await removeProfile(ds, userId);

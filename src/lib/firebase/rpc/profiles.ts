@@ -46,7 +46,7 @@ import {
   profileKept,
   type PlayerMerge,
 } from "./claim-docs";
-import { guestsIn, keptFrom, noLongerGuest, type OthersPlayers } from "./whose-player";
+import { homeOf, keptFrom, noLongerGuest, othersAmong, settleWhose, whoseAre } from "./whose-player";
 
 export const RESERVED_USERNAMES = new Set([
   "about",
@@ -272,6 +272,8 @@ export async function remapUserId(
   if (old) {
     const copy: Record<string, unknown> = { ...old };
     delete copy.id;
+    // From now on they say themselves who they are.
+    delete copy.home_ids;
     await ds.insert("users", [{ ...copy, id: newId }]);
     await ds.delete("users", oldId);
     // For what still has the old id: a link to them, a ball on a scorer's phone.
@@ -306,8 +308,7 @@ const hasRole = (row: Doc) => !!row.role_in_team && row.role_in_team !== "player
  * Points everything in `USER_REFERENCES`, and follows and blocks of the
  * player, at `newId`. `merge`: `newId` is an existing player, so a squad or club
  * holding both keeps one row. `unsigned`: that player has no account either, and
- * a guest stays one. `guest`: they are another team's, and so a guest in these
- * squads, from the write on that puts them there.
+ * is a guest in each of these squads they are not from (`whose-player.ts`).
  */
 export async function rewriteUserReferences(
   ds: DataSource,
@@ -316,11 +317,14 @@ export async function rewriteUserReferences(
   {
     merge = false,
     unsigned = false,
-    guest = false,
-  }: { merge?: boolean; unsigned?: boolean; guest?: boolean } = {},
+  }: { merge?: boolean; unsigned?: boolean } = {},
 ): Promise<void> {
   if (!unsigned) await noLongerGuest(ds, oldId);
-  const asGuest = guest && unsigned && { guest: true };
+  const home = unsigned ? homeOf(await ds.getById("users", newId)) : [];
+  const asGuest = (row: Doc) => {
+    const guest = unsigned && !home.includes(String(row.team_id));
+    return guest !== (row.guest === true) && { guest };
+  };
   for (const ref of USER_REFERENCES) {
     if (ref.array) {
       const rows = await ds.query(ref.table, [
@@ -364,7 +368,7 @@ export async function rewriteUserReferences(
       }
       await ds.update(ref.table, row.id, {
         [ref.column]: newId,
-        ...(ref.table === "team_players" && ref.column === "user_id" && asGuest),
+        ...(ref.table === "team_players" && ref.column === "user_id" && asGuest(row)),
       });
     }
   }
@@ -377,9 +381,8 @@ export async function rewriteUserReferences(
   // Auctions name their players and owners inside lists.
   await remapAuctionUser(ds, oldId, newId);
   // Whoever went into them before is the new one too: one step leads there.
-  // What has not come across yet comes as this did.
   for (const { id } of await ds.query(PLAYER_MERGES, [{ field: "to", op: "==", value: oldId }])) {
-    await ds.update(PLAYER_MERGES, id, { to: newId, ...asGuest });
+    await ds.update(PLAYER_MERGES, id, { to: newId });
   }
 }
 
@@ -632,10 +635,12 @@ export async function assertMayAddPlayers(
  *
  * Somebody else types or pastes the name, and it stands on public pages: a
  * phone number or an address in it is left out. One that is nothing else is
- * refused before anything is written. `name`: as it is kept.
+ * refused before anything is written. `name`: as it is kept. `homeId`: the team
+ * they are made for, or the tournament whose auction makes them.
  */
 export async function createPlaceholderProfile(
   ds: DataSource,
+  homeId: string,
   fullName: string,
   details: Partial<
     Pick<UsersRow, "playing_role" | "batting_hand" | "bowling_style">
@@ -659,6 +664,7 @@ export async function createPlaceholderProfile(
       full_name: name,
       username,
       is_placeholder: true,
+      home_ids: [homeId],
       ...details,
     }),
   ]);
@@ -707,6 +713,7 @@ export async function createTeamPlayer(
   const id = requestId ? squadPlayerIdOf(teamId, requestId) : undefined;
   const { userId, username, name } = await createPlaceholderProfile(
     ds,
+    teamId,
     fullName ?? "",
     {},
     id,
@@ -797,14 +804,10 @@ export async function addTeamPlayers(
     const user = byId.get(id);
     return isHere(user) && !inSquad.has(id) ? [user] : [];
   });
-  const guests = await guestsIn(
-    ds,
-    callerId,
-    teamId,
-    newcomers.filter((u) => u.is_placeholder === true).map((u) => u.id),
-    matchId,
+  const whose = await whoseAre(ds, newcomers as unknown as Doc[]);
+  const kept = await keptFrom(ds, callerId, newcomers.map((u) => u.id), () =>
+    othersAmong(ds, whose, { people: [callerId], teams: [teamId] }),
   );
-  const kept = await keptFrom(ds, callerId, newcomers.map((u) => u.id), () => guests);
   const out = kept.size > 0 && !(await forScoring(ds, callerId, teamId, matchId)) ? kept : null;
   const added: { user_id: string; full_name: string }[] = [];
   const refused: { user_id: string; reason: string }[] = [];
@@ -815,7 +818,8 @@ export async function addTeamPlayers(
     else added.push({ user_id: id, full_name: user.full_name ?? "Player" });
   }
   const fresh = added.filter((p) => !inSquad.has(p.user_id));
-  await putInSquad(ds, callerId, teamId, fresh, guests);
+  const joining = new Map([...whose].filter(([id]) => fresh.some((p) => p.user_id === id)));
+  await putInSquad(ds, callerId, teamId, fresh, await settleWhose(ds, joining, teamId));
   return { added, refused };
 }
 
@@ -825,7 +829,7 @@ async function putInSquad(
   callerId: string,
   teamId: string,
   players: readonly { user_id: string }[],
-  guests?: OthersPlayers,
+  guests?: ReadonlySet<string>,
 ): Promise<void> {
   if (players.length === 0) return;
   const now = new Date().toISOString();
@@ -913,7 +917,7 @@ export async function createTeamPlayers(
   });
   const made: { user_id: string; full_name: string }[] = [];
   for (const name of fresh) {
-    const { userId } = await createPlaceholderProfile(ds, name, {}, idOf(name));
+    const { userId } = await createPlaceholderProfile(ds, teamId, name, {}, idOf(name));
     if (userId === idOf(name)) {
       made.push({ user_id: userId, full_name: name });
       continue;
@@ -966,20 +970,16 @@ export async function addTeamPlayer(
     { limit: 1 },
   );
   if (already.length === 0) {
-    const guests = await guestsIn(
-      ds,
-      callerId,
-      teamId,
-      user.is_placeholder === true ? [userId] : [],
-      matchId,
-    );
+    const whose = await whoseAre(ds, [user as unknown as Doc]);
+    const others = () => othersAmong(ds, whose, { people: [callerId], teams: [teamId] });
     if (
       !queued &&
-      (await keptFrom(ds, callerId, [userId], () => guests)).size > 0 &&
+      (await keptFrom(ds, callerId, [userId], others)).size > 0 &&
       !(await forScoring(ds, callerId, teamId, matchId))
     ) {
       throw new DbQueryError(CANNOT_BE_ADDED, "42501");
     }
+    const guests = await settleWhose(ds, whose, teamId);
     await ds.insert("team_players", [
       {
         id: newId(),

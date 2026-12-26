@@ -407,6 +407,12 @@ describe("after a replacement", () => {
 
     const row = ds.all("team_players").find((r) => r.user_id === id)!;
     await ds.update("team_players", row.id, { added_by: "guest-scorer" });
+    // Whom they only picked is taken off the squad, and that is all.
+    await ds.update("matches", "M", { created_at: "2026-12-01T09:00:00.000Z" });
+    await ds.update("users", id, { created_at: "2026-11-01T09:00:00.000Z" });
+    await expect(remove()).resolves.toEqual({ profile_removed: false });
+    await ds.insert("team_players", [{ ...row, added_by: "guest-scorer" }]);
+    await ds.update("users", id, { created_at: "2026-12-01T10:00:00.000Z" });
     await expect(playerLeftover(ds, id, "M", "guest-scorer")).resolves.toMatchObject({ stays: false });
     await expect(remove()).resolves.toEqual({ profile_removed: true });
   });

@@ -635,7 +635,7 @@ describe("addTeamPlayer for a placeholder, by a match's co-scorer", () => {
 });
 
 describe("addTeamPlayer for a placeholder in no squad", () => {
-  it("has them back as its own in a team they played for, and in another of whoever runs that", async () => {
+  it("has them back as its own in a team they played for", async () => {
     // Taken out of every squad by mistake; one batted for t1, one bowled
     // for t1 (in t2's innings), both against t2. A catch alone is no side's.
     const ds = new MemoryDataSource({
@@ -673,15 +673,15 @@ describe("addTeamPlayer for a placeholder in no squad", () => {
     }
     await addTeamPlayer(ds, "owner", "t1", "held");
     await addTeamPlayer(ds, "owner", "t1", "bat");
-    await addTeamPlayer(ds, "owner", "t3", "bowl");
+    await addTeamPlayer(ds, "owner", "t1", "bowl");
     expect(await squads()).toEqual([
       "mine:bat as a guest",
       "mine:bowl as a guest",
       "t1:bat",
+      "t1:bowl",
       "t1:held",
       "t2:bat as a guest",
       "t2:bowl as a guest",
-      "t3:bowl",
     ]);
   });
 });

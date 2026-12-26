@@ -194,7 +194,7 @@ const about = (ds: DataSource, players: Doc[], careers: Map<string, Doc>): Promi
       const ids = rows.length
         ? rows.map((r) => String(r.team_id))
         : last
-          ? await teamsPlayedFor(ds, player.id, [last])
+          ? await teamsPlayedFor(ds, player.id, { known: [last] })
           : [];
       const more = rows.length === TEAMS_TOLD ? await ds.count("team_players", theirs) : 0;
       return {
