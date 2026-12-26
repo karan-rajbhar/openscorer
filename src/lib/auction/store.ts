@@ -15,7 +15,6 @@
 
 import { createHash } from "node:crypto";
 import {
-  blockersOf,
   CANNOT_BE_ADDED,
   hasBlocked,
   renameInBlocks,
@@ -30,11 +29,11 @@ import {
   stillReferenced,
 } from "~/lib/firebase/rpc/merge-player";
 import {
-  assertMayActForPlaceholder,
   assertMayAddPlayers,
   createPlaceholderProfile,
 } from "~/lib/firebase/rpc/profiles";
 import { isWaiting } from "~/lib/firebase/rpc/streamers";
+import { heirsOf, homeOf, keptFrom, leftBy, playersOfOthers, settleWhose, whoseAre } from "~/lib/firebase/rpc/whose-player";
 import { followKey, renameFollowTarget } from "~/lib/follows/store";
 import { isHere } from "~/lib/former-player";
 import { CAREER_COLLECTION } from "~/lib/firebase/stats.mjs";
@@ -650,62 +649,6 @@ export async function cancelOwnerInvite(
 // The pool
 // ---------------------------------------------------------------------------
 
-const OTHER_TEAMS_PLAYER =
-  "Plays for a team you do not run: ask that team to put them forward";
-
-/**
- * Which of these players without an account the organiser may put
- * forward: one in an auction team's squad, one whose team the organiser
- * has a say over (the rule for adding one to a squad), or one nobody has:
- * in no squad and with no match played. Their squads are read together,
- * not player by player.
- */
-async function poolablePlaceholders(
-  ds: DataSource,
-  uid: string,
-  userIds: string[],
-  teamIds: string[],
-): Promise<Set<string>> {
-  const rows = (
-    await Promise.all(
-      chunk(userIds, 30).map((ids) =>
-        ds.query("team_players", [{ field: "user_id", op: "in", value: ids }]),
-      ),
-    )
-  ).flat();
-  const squadsOf = new Map<string, string[]>();
-  for (const row of rows) {
-    const user = String(row.user_id);
-    squadsOf.set(user, [...(squadsOf.get(user) ?? []), String(row.team_id)]);
-  }
-  const checks = await Promise.all(
-    userIds.map(async (userId): Promise<[string, boolean]> => {
-      const squads = squadsOf.get(userId) ?? [];
-      if (squads.some((teamId) => teamIds.includes(teamId))) {
-        return [userId, true];
-      }
-      try {
-        await assertMayActForPlaceholder(ds, uid, userId, {
-          every: false,
-          known: "",
-        });
-        return [userId, true];
-      } catch (err) {
-        // Only a refusal is an answer; anything else is a failure.
-        if (!(err instanceof DbQueryError && err.code === "42501")) throw err;
-      }
-      if (squads.length > 0) return [userId, false];
-      const played = await ds.query(
-        "player_matches",
-        [{ field: "user_id", op: "==", value: userId }],
-        { limit: 1 },
-      );
-      return [userId, played.length === 0];
-    }),
-  );
-  return new Set(checks.filter(([, may]) => may).map(([userId]) => userId));
-}
-
 function num(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
@@ -796,6 +739,25 @@ async function photosIn(
   return new Map(users.map((u) => [u.id, u.avatar_url ?? null]));
 }
 
+/** Whom the organiser cannot put forward (`keptFrom`). */
+const keptFromPool = (
+  ds: DataSource,
+  uid: string,
+  { teams }: AuctionDoc,
+  users: UsersRow[],
+): Promise<Set<string>> =>
+  keptFrom(
+    ds,
+    uid,
+    users.map((user) => user.id),
+    () =>
+      playersOfOthers(
+        ds,
+        users.filter((user) => user.is_placeholder === true).map((user) => user.id),
+        { people: [uid], teams: teams.map((team) => team.id) },
+      ),
+  );
+
 export interface PoolAddResult {
   added: number;
   skipped: Array<{ id: string; name: string; reason: string }>;
@@ -831,41 +793,23 @@ export async function addPoolPlayers(
   ]);
   const users = found.filter(isHere);
   const statsOf = new Map(stats.map((row) => [row.id, row]));
-  const teamIds = auction.teams.map((team) => team.id);
   const skipped: PoolAddResult["skipped"] = [];
   const ready: PoolPlayer[] = [];
-  const unsigned = trusted
-    ? []
-    : users.filter((u) => u.is_placeholder === true).map((u) => u.id);
-  const poolable =
-    unsigned.length > 0
-      ? await poolablePlaceholders(ds, by, unsigned, teamIds)
-      : new Set<string>();
   // Not of those who sent in their name themselves.
-  const blockedBy =
-    trusted || sentIn || unsigned.length === users.length
-      ? new Set<string>()
-      : await blockersOf(ds, by);
+  const kept =
+    trusted || sentIn ? new Set<string>() : await keptFromPool(ds, by, auction, users);
   for (const user of users) {
-    const allowed =
-      trusted || user.is_placeholder !== true || poolable.has(user.id);
-    if (blockedBy.has(user.id)) {
+    if (kept.has(user.id)) {
       skipped.push({
         id: user.id,
         name: user.full_name || "Player",
         reason: CANNOT_BE_ADDED,
       });
-    } else if (allowed) {
+    } else {
       const card = poolPlayerOf(user, statsOf.get(user.id));
       // A profile the auction has just made may later be merged into the
       // player it turns out to be (`mergePoolPlayer`).
       ready.push(trusted ? { ...card, added_new: true } : card);
-    } else {
-      skipped.push({
-        id: user.id,
-        name: user.full_name || "Player",
-        reason: OTHER_TEAMS_PLAYER,
-      });
     }
   }
   // Merged or removed since the screen found them: never "added".
@@ -928,8 +872,8 @@ function stableId(...parts: string[]): string {
  * The profile id of a player added by name: worked out here from the
  * auction and the screen's request id, never the request id itself. What
  * the screen sends must not be able to name an existing profile, or it
- * would be a way to pool anyone, past the rule for players without an
- * account. The same request still gives the same id (one player).
+ * would be taken for one the auction made. The same request still gives the
+ * same id (one player).
  */
 function newPlayerIdOf(auctionId: string, requestId: string): string {
   return stableId("auction-new-player", auctionId, requestId);
@@ -970,13 +914,18 @@ export async function createPoolPlayer(
   // Asked before the profile is made: a full pool leaves nobody behind.
   const pool = poolOf(await ds.getById(AUCTION_POOL, id));
   assertRoomFor(pool, 1);
+  const made = newPlayerIdOf(id, requestId);
   const created = await createPlaceholderProfile(
     derivedFieldsDataSource(ds),
+    id,
     name,
     {},
-    newPlayerIdOf(id, requestId),
+    made,
   );
-  return addPoolPlayers(ds, by, id, [created.userId], { trusted: true });
+  // Sent again, they can be somebody else by now, whom this auction never made.
+  return addPoolPlayers(ds, by, id, [created.userId], {
+    trusted: created.userId === made,
+  });
 }
 
 /**
@@ -1069,9 +1018,8 @@ async function freshenOnBlock(
  * auction made is removed, all in one transaction. Only such a profile
  * with nothing else to it: one in a squad, with matches or in another
  * auction is merged from its team's page, where its matches move too.
- * Refused while either is on the block, when both came up in the auction
- * (one outcome would be lost), and into another team's player without an
- * account (`poolablePlaceholders`, as when they are added).
+ * Refused while either is on the block, and when both came up in the auction
+ * (one outcome would be lost).
  */
 export async function mergePoolPlayer(
   ds: DataSource,
@@ -1098,12 +1046,7 @@ export async function mergePoolPlayer(
   const keeper = (await ds.getById("users", to)) as unknown as UsersRow | null;
   if (!isHere(keeper)) throw new AuctionError("That player is no longer on OpenScorer");
   const keeperIn = pool!.players.some((p) => p.id === to);
-  if (!keeperIn && keeper.is_placeholder === true) {
-    const teamIds = auction.teams.map((team) => team.id);
-    const may = await poolablePlaceholders(ds, by, [to], teamIds);
-    if (!may.has(to)) throw new AuctionError(OTHER_TEAMS_PLAYER);
-  }
-  if (!keeperIn && (await hasBlocked(ds, to, by))) {
+  if (!keeperIn && (await keptFromPool(ds, by, auction, [keeper])).size > 0) {
     throw new AuctionError(CANNOT_BE_ADDED);
   }
   const [leftover, squads, pools, registrations, career] = await Promise.all([
@@ -1181,6 +1124,8 @@ export async function mergePoolPlayer(
         ? sold.category_id
         : (own?.category_id ?? made?.category_id ?? null),
       base_price: own?.base_price ?? made?.base_price ?? null,
+      // Two the auction made can be one, and that one somebody known after all.
+      ...(own?.added_new && { added_new: true }),
     };
     putPool(
       t,
@@ -1313,7 +1258,7 @@ export async function createPoolPlayers(
   assertRoomFor(pool, fresh.length);
   const dds = derivedFieldsDataSource(ds);
   for (const player of fresh) {
-    await createPlaceholderProfile(dds, player.name, {}, player.id);
+    await createPlaceholderProfile(dds, id, player.name, {}, player.id);
   }
   if (fresh.length > 0) {
     await addPoolPlayers(
@@ -1878,6 +1823,9 @@ export async function syncSquads(
         !inSquad.has(sale.player_id),
     );
     if (joining.length > 0) {
+      const ids = new Set(joining.map((sale) => sale.player_id));
+      const whose = await whoseAre(ds, profiles.filter((user) => ids.has(user.id)));
+      const guests = await settleWhose(ds, whose, team.id, id);
       await dds.insert(
         "team_players",
         joining.map((sale) => ({
@@ -1891,6 +1839,7 @@ export async function syncSquads(
           batting_order: null,
           is_playing_xi: false,
           role_in_team: "player",
+          ...(guests.has(sale.player_id) && { guest: true }),
           added_by: by,
           created_at: now,
         })),
@@ -2049,6 +1998,9 @@ async function deleteLists(ds: DataSource, id: string): Promise<void> {
 
 /** Removes everything of the auction (with its tournament). */
 export async function deleteAuction(ds: DataSource, id: string): Promise<void> {
+  // Its organisers go with it: whom none of its teams has are of who has had them longest.
+  const [heirs, left] = await Promise.all([heirsOf(ds, id, async () => []), leftBy(ds, id)]);
+  await Promise.all([...new Map([...heirs, ...left])].map(([player, home_ids]) => ds.update("users", player, { home_ids })));
   await deleteLists(ds, id);
   for (const table of OWN_DOCS) await ds.delete(table, id);
 }
@@ -2064,12 +2016,17 @@ export async function discardAuction(
   id: string,
 ): Promise<void> {
   await assertOrganiser(ds, id, uid);
+  const left = await leftBy(ds, id);
   await tx(ds, async (t) => {
     const auction = auctionOf(await t.getById(AUCTIONS, id));
     if (auction && auction.status !== "setup") {
       throw new AuctionError("The auction has begun, so it cannot be removed");
     }
+    const placed = await t.getByIds("users", [...left.keys()]);
     await stageTournamentStatus(t, id, null);
+    for (const player of placed.filter((one) => homeOf(one).includes(id))) {
+      t.patch("users", player.id, { home_ids: left.get(player.id) });
+    }
     for (const table of OWN_DOCS) t.delete(table, id);
   });
   // The next auction may be set up by now: from here on only what it cannot
@@ -2286,6 +2243,7 @@ export async function approveRegistration(
     // retry after a failure) answers the same player, never a second one.
     const created = await createPlaceholderProfile(
       derivedFieldsDataSource(ds),
+      id,
       name,
       {
         playing_role: registration.role,
@@ -2295,7 +2253,7 @@ export async function approveRegistration(
       registration.id,
     );
     result = await addPoolPlayers(ds, by, id, [created.userId], {
-      trusted: true,
+      trusted: created.userId === registration.id,
       sentIn: registrationId,
     });
   }

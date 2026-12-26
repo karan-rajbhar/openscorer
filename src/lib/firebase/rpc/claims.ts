@@ -3,8 +3,8 @@
  * added by name, with every match that player has. The rules; the refusals are
  * keys here and sentences in the actions (`~/app/players/claims`).
  *
- * Each team whose squad has the player says yes (in no squad: each team they
- * played for), by somebody who runs it. The claimer's own teams have said so
+ * Each team the player is from says yes (`teamsWithSay`: not one that only took
+ * them along), by somebody who runs it. The claimer's own teams have said so
  * already, and with the player's own link the one who made it has. All of that
  * is looked at again when it is answered and before anything moves. Then the
  * player is settled on one person in one transaction (`giveTo`) and moved by
@@ -44,9 +44,8 @@ import { PLAYER_MATCHES_COLLECTION } from "../scorecard";
 import { runScoringTransaction, type DocReader, type ScoringTx } from "../scoring/tx";
 import { CAREER_COLLECTION } from "../stats.mjs";
 import type { ClubMembershipsRow, TeamsRow } from "../types";
-import { CLUB_ADMIN_ROLES, leadsTeam, membershipRunsClub } from "../who-may";
+import { CLUB_ADMIN_ROLES, membershipRunsClub } from "../who-may";
 import { BLOCKED_MESSAGE, spendAllowance } from "./allowance";
-import { isClubAdmin } from "./auth-helpers";
 import {
   claimIdOf,
   closeClaims,
@@ -65,8 +64,16 @@ import {
   recordedMatches,
   withoutAccount,
 } from "./merge-player";
-import { squadTeamsOf, teamsPlayedFor } from "./profiles";
 import type { ScoringContext } from "./scoring";
+import {
+  named,
+  runBy,
+  runsTeam,
+  squadTeamsOf,
+  teamsPlayedFor,
+  teamsWithSay,
+  withSayOf,
+} from "./whose-player";
 
 export type ClaimContext = ScoringContext & {
   isBlocked?: (uid: string) => Promise<boolean>;
@@ -109,28 +116,6 @@ const claimAt = async (ds: DataSource, id: string) =>
 // ---------------------------------------------------------------------------
 // Teams, and who runs them
 // ---------------------------------------------------------------------------
-
-const named = (team: Doc): NamedTeam => ({ id: team.id, name: String(team.name ?? "") });
-
-/**
- * The teams that say who a player is: those whose squads have them, else those
- * they played for (`known`, when that was worked out before). A team that is
- * gone has no say.
- */
-async function teamsOf(ds: DataSource, playerId: string, known?: string[]): Promise<Doc[]> {
-  const squads = await ds.getByIds("teams", await squadTeamsOf(ds, playerId));
-  if (squads.length) return squads;
-  return ds.getByIds("teams", known ?? (await teamsPlayedFor(ds, playerId)));
-}
-
-const runs = async (ds: DataSource, team: Doc, uid: string) =>
-  leadsTeam(team as unknown as TeamsRow, uid) ||
-  isClubAdmin(ds, (team as unknown as TeamsRow).club_id, uid);
-
-async function runBy(ds: DataSource, teams: Doc[], uid: string): Promise<Doc[]> {
-  const does = await Promise.all(teams.map((team) => runs(ds, team, uid)));
-  return teams.filter((_, i) => does[i]);
-}
 
 /** A team that has yet to say yes, and who can say it. */
 export interface Waiting {
@@ -209,7 +194,7 @@ const about = (ds: DataSource, players: Doc[], careers: Map<string, Doc>): Promi
       const ids = rows.length
         ? rows.map((r) => String(r.team_id))
         : last
-          ? await teamsPlayedFor(ds, player.id, [last])
+          ? await teamsPlayedFor(ds, player.id, { known: [last] })
           : [];
       const more = rows.length === TEAMS_TOLD ? await ds.count("team_players", theirs) : 0;
       return {
@@ -438,11 +423,11 @@ async function answersTo(
   ds: DataSource,
   claim: ClaimDoc,
 ): Promise<{ teams: Doc[]; missing: Doc[]; by: string[] }> {
-  const teams = await teamsOf(ds, claim.player_id, claim.team_ids);
+  const teams = await teamsWithSay(ds, claim.player_id, claim.team_ids);
   const yes = await Promise.all(
     teams.map(async (team) => {
       for (const who of new Set([claim.said[team.id], claim.user_id])) {
-        if (who && (await runs(ds, team, who))) return who;
+        if (who && (await runsTeam(ds, team, who))) return who;
       }
       return null;
     }),
@@ -482,6 +467,10 @@ async function stillAsked(ctx: ClaimContext, claim: Claim, teams: Doc[], missing
   );
   return { claim: now, waiting: now.state === "asked" ? waiting : [] };
 }
+
+/** The live matches they may be playing in: of the teams that are asked, and of any that has them as a guest. */
+const liveOf = async (ds: DataSource, playerId: string, teams: Doc[]): Promise<Doc[]> =>
+  liveMatchesOf(ds, [...new Set([...teams.map((t) => t.id), ...(await squadTeamsOf(ds, playerId))])]);
 
 /** Of these matches, those that are on: one left unfinished days ago is not. */
 async function beingPlayed(ds: DataSource, matches: Doc[]): Promise<string[]> {
@@ -555,7 +544,7 @@ async function goOn(ctx: ClaimContext, claim: Claim): Promise<Stand> {
   if (!begun && missing.length) return stillAsked(ctx, claim, teams, missing);
 
   // One that has moved is nothing to wait for.
-  const live = (await liveMatchesOf(ds, teams.map((t) => t.id))).filter(
+  const live = (await liveOf(ds, from, teams)).filter(
     (m) => !begun || !merge.matches.includes(m.id),
   );
   // Once the squads are moving there is no more waiting: they are in both.
@@ -615,7 +604,7 @@ async function claimable(ctx: ClaimContext, uid: string, player: Doc, teams: Doc
   const holder = await holderOf(ds, player.id);
   if (holder && holder.to !== uid) throw refusal(PLAYER_GONE);
   if (!teams.length) throw refusal("no_team_to_ask");
-  const live = await liveMatchesOf(ds, teams.map((t) => t.id));
+  const live = await liveOf(ds, player.id, teams);
   const both = await playedBoth(ds, player.id, uid, live);
   if (both) throw refusal(`players_played_together: ${both} ${nameOf(player)}`);
 }
@@ -666,7 +655,7 @@ async function claimAs(
   if (before) return outcome(await goOn(ctx, before));
 
   const player = (await withoutAccount(ds, playerId)) as unknown as Doc;
-  const teams = await teamsOf(ds, playerId);
+  const teams = await teamsWithSay(ds, playerId);
   await claimable(ctx, uid, player, teams);
   const own = await runBy(ds, teams, uid);
   const waiting = await whoCanAnswer(ds, teams.filter((t) => !own.includes(t)), uid);
@@ -778,7 +767,7 @@ export async function claimsToAnswer(ctx: ClaimContext, teamId: string | null): 
   const { ds } = ctx;
   if (teamId) {
     const team = await ds.getById("teams", teamId);
-    if (!team || !(await runs(ds, team, uid))) return [];
+    if (!team || !(await runsTeam(ds, team, uid))) return [];
   }
   const found = (await ds.query(
     PLAYER_CLAIMS,
@@ -810,7 +799,7 @@ export async function claimsToAnswer(ctx: ClaimContext, teamId: string | null): 
   const [users, careers, teams] = await Promise.all([
     ds.getByIds("users", [...new Set([...claimers, ...saidNo])]),
     careersOf(ds, [...new Set([...claimers, ...open.map((c) => c.player_id)])]),
-    ds.getByIds("teams", unanswered),
+    withSayOf(ds, unanswered),
   ]);
   const theirs = await runBy(ds, teams, uid);
   const user = (id: string) => users.find((u) => u.id === id);
@@ -851,7 +840,7 @@ export async function answerClaim(ctx: ClaimContext, claimId: string, yes: boole
   const { ds } = ctx;
   const claim = await claimAt(ds, claimId);
   if (!claim) throw refusal("claim_taken_back");
-  const theirs = await runBy(ds, await teamsOf(ds, claim.player_id, claim.team_ids), uid);
+  const theirs = await runBy(ds, await teamsWithSay(ds, claim.player_id, claim.team_ids), uid);
   if (!theirs.length) throw notTheirs();
   const answered = await settle(
     ctx,
@@ -900,7 +889,7 @@ const linkIdOf = (token: string) => createHash("sha256").update(token).digest("h
 const linkAt = async (ds: DataSource, token: string) =>
   (await ds.getById(PLAYER_LINKS, linkIdOf(token))) as unknown as (LinkDoc & { id: string }) | null;
 
-/** A link to send to the player, by somebody who runs every team of theirs. It replaces the last. */
+/** A link to send to the player, by somebody who runs every team they are from. It replaces the last. */
 export async function makePlayerLink(
   ctx: ClaimContext,
   teamId: string,
@@ -909,10 +898,12 @@ export async function makePlayerLink(
   const uid = await notBlocked(ctx);
   const { ds } = ctx;
   const player = (await withoutAccount(ds, playerId)) as unknown as Doc;
-  const teams = await teamsOf(ds, playerId);
-  const own = await runBy(ds, teams, uid);
-  if (!own.some((t) => t.id === teamId)) throw notTheirs();
-  if (own.length < teams.length) throw new DbQueryError("in_other_teams", "42501");
+  const team = await ds.getById("teams", teamId);
+  if (!team || !(await runsTeam(ds, team, uid))) throw notTheirs();
+  const teams = await teamsWithSay(ds, playerId);
+  if (!teams.length) throw notTheirs();
+  const mine = (await runBy(ds, teams, uid)).length;
+  if (mine < teams.length) throw new DbQueryError(mine ? "in_other_teams" : "from_another_team", "42501");
   if (await holderOf(ds, playerId)) throw refusal(PLAYER_GONE);
   await spend(ctx, uid, "invite");
   const token = randomBytes(18).toString("base64url");
@@ -931,7 +922,6 @@ export async function makePlayerLink(
     t.put(PLAYER_LINKS, linkIdOf(token), link);
   });
   // The team it is sent from is the one they know.
-  const team = own.find((t) => t.id === teamId)!;
   const told = { ...(await aboutOne(ds, player)), teams: [named(team)] };
   return { token, until, player: await withLeads(ds, told, teams) };
 }
@@ -953,7 +943,7 @@ async function givenBy(ctx: ClaimContext, link: LinkDoc): Promise<{ player: Doc;
   if (link.until < ago(0)) return null;
   const player = await ds.getById("users", link.player_id);
   if (player?.is_placeholder !== true || (await holderOf(ds, link.player_id))) return null;
-  const teams = await teamsOf(ds, link.player_id);
+  const teams = await teamsWithSay(ds, link.player_id);
   if (!teams.length || (await runBy(ds, teams, link.made_by)).length < teams.length) return null;
   return (await ctx.isBlocked?.(link.made_by)) ? null : { player, teams };
 }

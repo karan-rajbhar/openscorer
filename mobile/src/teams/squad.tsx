@@ -23,7 +23,7 @@ type TabProps = Omit<ViewProps, "onClose">;
 /** `asks`: who says to be one of them. `byGroupLink`: opened to find oneself in it. `byReminder`: to say yes to somebody. */
 export function Squad({ d: { team, squad }, viewer, onView, asks, byGroupLink, byReminder }: TabProps & { asks: readonly ClaimToAnswer[]; byGroupLink: boolean; byReminder: boolean }) {
   const add = viewer.manages ? () => onView({ at: "add" }) : undefined;
-  const { summary, noteOf } = squadWords(squad, viewer.claims);
+  const { summary, noteOf } = squadWords(squad, viewer.claims, viewer.guests);
   return (
     <>
       {byGroupLink ? <WhichOne team={team} squad={squad} /> : null}
@@ -79,7 +79,7 @@ function readApart(teamId: string): string[] {
 /** Players added by name who may be somebody else in the squad: one person's runs and wickets in two places. */
 function Twice({ d: { team, squad }, viewer, onView }: TabProps) {
   const [apart, setApart] = useState(() => readApart(team.id));
-  const pairs = possibleDuplicates(squad.map((p) => ({ id: p.user_id, name: nameOf(p) })), (id) => viewer.claims[id]?.state === "placeholder").filter((p) => !apart.includes(pairKey(p)));
+  const pairs = possibleDuplicates(squad.map((p) => ({ id: p.user_id, name: nameOf(p) })), (id) => viewer.claims[id]?.state === "placeholder" && !viewer.guests?.[id]).filter((p) => !apart.includes(pairKey(p)));
   if (!pairs.length) return null;
   const keepApart = (pair: DuplicatePair) => {
     const next = [...apart, pairKey(pair)];

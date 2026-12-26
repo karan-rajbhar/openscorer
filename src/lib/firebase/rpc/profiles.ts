@@ -25,12 +25,7 @@ import {
   type HeldNames,
 } from "~/lib/auction/new-names";
 import { remapAuctionUser } from "~/lib/auction/remap";
-import {
-  blockersOf,
-  CANNOT_BE_ADDED,
-  hasBlocked,
-  renameInBlocks,
-} from "~/lib/blocks/store";
+import { CANNOT_BE_ADDED, renameInBlocks } from "~/lib/blocks/store";
 import { followKey, renameFollowTarget } from "~/lib/follows/store";
 import { isHere } from "~/lib/former-player";
 import { sameNamePlayer } from "~/lib/player-search";
@@ -39,7 +34,6 @@ import {
   squadEntryIdOf,
   squadPlayerIdOf,
 } from "~/lib/squad-player-id";
-import { PLAYER_MATCHES_COLLECTION, type PlayerMatchesRow } from "../scorecard";
 import { refreshLiveScorecards, remapScorecardUserId } from "../scorecard-sync";
 import { runScoringTransaction } from "../scoring/tx";
 import { leadsTeam } from "../who-may";
@@ -52,6 +46,7 @@ import {
   profileKept,
   type PlayerMerge,
 } from "./claim-docs";
+import { homeOf, keptFrom, noLongerGuest, othersAmong, settleWhose, whoseAre } from "./whose-player";
 
 export const RESERVED_USERNAMES = new Set([
   "about",
@@ -277,6 +272,8 @@ export async function remapUserId(
   if (old) {
     const copy: Record<string, unknown> = { ...old };
     delete copy.id;
+    // From now on they say themselves who they are.
+    delete copy.home_ids;
     await ds.insert("users", [{ ...copy, id: newId }]);
     await ds.delete("users", oldId);
     // For what still has the old id: a link to them, a ball on a scorer's phone.
@@ -310,14 +307,24 @@ const hasRole = (row: Doc) => !!row.role_in_team && row.role_in_team !== "player
 /**
  * Points everything in `USER_REFERENCES`, and follows and blocks of the
  * player, at `newId`. `merge`: `newId` is an existing player, so a squad or club
- * holding both keeps one row.
+ * holding both keeps one row. `unsigned`: that player has no account either, and
+ * is a guest in each of these squads they are not from (`whose-player.ts`).
  */
 export async function rewriteUserReferences(
   ds: DataSource,
   oldId: string,
   newId: string,
-  { merge = false }: { merge?: boolean } = {},
+  {
+    merge = false,
+    unsigned = false,
+  }: { merge?: boolean; unsigned?: boolean } = {},
 ): Promise<void> {
+  if (!unsigned) await noLongerGuest(ds, oldId);
+  const home = unsigned ? homeOf(await ds.getById("users", newId)) : [];
+  const asGuest = (row: Doc) => {
+    const guest = unsigned && !home.includes(String(row.team_id));
+    return guest !== (row.guest === true) && { guest };
+  };
   for (const ref of USER_REFERENCES) {
     if (ref.array) {
       const rows = await ds.query(ref.table, [
@@ -359,7 +366,10 @@ export async function rewriteUserReferences(
           continue;
         }
       }
-      await ds.update(ref.table, row.id, { [ref.column]: newId });
+      await ds.update(ref.table, row.id, {
+        [ref.column]: newId,
+        ...(ref.table === "team_players" && ref.column === "user_id" && asGuest(row)),
+      });
     }
   }
   await renameFollowTarget(
@@ -615,143 +625,6 @@ export async function assertMayAddPlayers(
   }
 }
 
-/** Refusals of `assertMayActForPlaceholder`, for the actions to word. */
-export const PLACEHOLDER_OF_OTHER_TEAM = "placeholder_of_other_team";
-export const PLACEHOLDER_IN_OTHER_TEAMS = "placeholder_in_other_teams";
-
-/** The teams whose squads have the player. */
-export async function squadTeamsOf(ds: DataSource, userId: string): Promise<string[]> {
-  const rows = await ds.query("team_players", [
-    { field: "user_id", op: "==", value: userId },
-  ]);
-  return Array.from(new Set(rows.map((r) => String(r.team_id))));
-}
-
-/**
- * The teams a player has played for, from their match records: the
- * batting side of each innings they batted in, the other side of each they
- * bowled in (fielding alone names no innings). Reads their records (or takes
- * those `known`), then those innings and matches.
- */
-export async function teamsPlayedFor(
-  ds: DataSource,
-  userId: string,
-  known?: Doc[],
-): Promise<string[]> {
-  const records = (known ??
-    (await ds.query(PLAYER_MATCHES_COLLECTION, [
-      { field: "user_id", op: "==", value: userId },
-    ]))) as unknown as PlayerMatchesRow[];
-  const batted = new Set(records.flatMap((r) => r.batting ?? []).map((b) => b.innings_id));
-  const bowled = new Set(records.flatMap((r) => r.bowling ?? []).map((b) => b.innings_id));
-  if (!batted.size && !bowled.size) return [];
-  const [innings, matches] = await Promise.all([
-    ds.getByIds("innings", [...new Set([...batted, ...bowled])]),
-    ds.getByIds("matches", [...new Set(records.map((r) => r.match_id))]),
-  ]);
-  const sides = new Map(matches.map((m) => [m.id, [m.team1_id, m.team2_id]]));
-  const teams = new Set<unknown>();
-  for (const inn of innings) {
-    if (batted.has(inn.id)) teams.add(inn.team_id);
-    if (bowled.has(inn.id)) {
-      teams.add(sides.get(String(inn.match_id))?.find((t) => t !== inn.team_id));
-    }
-  }
-  return [...teams].filter((t): t is string => typeof t === "string" && !!t);
-}
-
-/** Whether one of `people` may add players to any of `teams`. */
-async function runsAnyOf(
-  ds: DataSource,
-  people: string[],
-  teams: string[],
-  matchId: string | null,
-): Promise<boolean> {
-  const say = await Promise.all(
-    people.flatMap((person) =>
-      teams.map((teamId) => mayAddPlayers(ds, person, teamId, matchId)),
-    ),
-  );
-  return say.includes(true);
-}
-
-/**
- * Whose say over other teams the caller acts with when adding a player to
- * `teamId`: their own and, for a scorer the creator of `matchId` invited
- * (`match_admins`, a match `teamId` plays in), the creator's too: such a
- * co-scorer may bring in a regular from the creator's other squads, as the
- * creator could from the same screen. Before, they were told only an admin
- * could add them, and made a second profile instead.
- */
-async function actingFor(
-  ds: DataSource,
-  callerId: string,
-  teamId: string,
-  matchId: string | null,
-): Promise<string[]> {
-  if (!matchId) return [callerId];
-  const match = (await ds.getById(
-    "matches",
-    matchId,
-  )) as unknown as MatchesRow | null;
-  const creator = match?.created_by;
-  if (!match || !creator || creator === callerId) return [callerId];
-  if (match.team1_id !== teamId && match.team2_id !== teamId) return [callerId];
-  // Only the scorers the creator invited (`match_admins`): club admins and
-  // tournament organisers who may also score keep their own say.
-  return (match.match_admins ?? []).includes(callerId)
-    ? [callerId, creator]
-    : [callerId];
-}
-
-/**
- * Authority over a placeholder (a player with no account) comes from the
- * teams that already have it, never from a squad anyone may add it to:
- * handing its records or identity to someone (a merge) takes every team
- * whose squad has it (`every`); adding it to another squad takes one of
- * them, or else a team it has played for (one that took it out of the
- * squad by mistake, say); a match's scorer adding it to one of the match's
- * teams also has the match creator's say ({@link actingFor}). `known`: a
- * team the caller is known to run.
- */
-export async function assertMayActForPlaceholder(
-  ds: DataSource,
-  callerId: string,
-  userId: string,
-  {
-    every,
-    known,
-    matchId = null,
-  }: { every: boolean; known: string; matchId?: string | null },
-): Promise<void> {
-  const teams = await squadTeamsOf(ds, userId);
-  const others = teams.filter((teamId) => teamId !== known);
-  if (every) {
-    const say = await Promise.all(
-      others.map((teamId) => mayAddPlayers(ds, callerId, teamId, null)),
-    );
-    // A team since deleted (null) takes no say.
-    if (!say.includes(false)) return;
-    throw new DbQueryError(
-      `not_authorized: ${PLACEHOLDER_IN_OTHER_TEAMS}`,
-      "42501",
-    );
-  }
-  if (teams.includes(known)) return;
-  const people = await actingFor(ds, callerId, known, matchId);
-  if (await runsAnyOf(ds, people, teams, matchId)) return;
-  const played = (await teamsPlayedFor(ds, userId)).filter(
-    (teamId) => !teams.includes(teamId),
-  );
-  if (
-    played.includes(known) ||
-    (await runsAnyOf(ds, people, played, matchId))
-  ) {
-    return;
-  }
-  throw new DbQueryError(`not_authorized: ${PLACEHOLDER_OF_OTHER_TEAM}`, "42501");
-}
-
 /**
  * A profile for a player with no account yet (`is_placeholder`), as the
  * scoring screen makes them for a squad and the auction for an approved
@@ -762,10 +635,12 @@ export async function assertMayActForPlaceholder(
  *
  * Somebody else types or pastes the name, and it stands on public pages: a
  * phone number or an address in it is left out. One that is nothing else is
- * refused before anything is written. `name`: as it is kept.
+ * refused before anything is written. `name`: as it is kept. `homeId`: the team
+ * they are made for, or the tournament whose auction makes them.
  */
 export async function createPlaceholderProfile(
   ds: DataSource,
+  homeId: string,
   fullName: string,
   details: Partial<
     Pick<UsersRow, "playing_role" | "batting_hand" | "bowling_style">
@@ -789,6 +664,7 @@ export async function createPlaceholderProfile(
       full_name: name,
       username,
       is_placeholder: true,
+      home_ids: [homeId],
       ...details,
     }),
   ]);
@@ -837,10 +713,16 @@ export async function createTeamPlayer(
   const id = requestId ? squadPlayerIdOf(teamId, requestId) : undefined;
   const { userId, username, name } = await createPlaceholderProfile(
     ds,
+    teamId,
     fullName ?? "",
     {},
     id,
   );
+  if (id && userId !== id) {
+    // Sent again, and by now they are somebody else, who may be another team's.
+    const added = await addTeamPlayer(ds, callerId, teamId, userId, matchId);
+    return { ...added, jersey_number: jerseyNumber ?? null, username };
+  }
   // Under a request's id this may be a repeat: the squad entry is there.
   const already = id
     ? await ds.query(
@@ -884,10 +766,10 @@ export const ADD_PLAYERS_MAX = 30;
  * Adds several players who have profiles to a team's squad in one request:
  * a side made for the day is picked from the people who play every week,
  * and adding them one at a time was a request, and a wait, for each. The
- * rules are `addTeamPlayer`'s, asked of each player: those who may not be
- * added are answered with why (`refused`), the rest are added, each once
- * (the entry's id is worked out from the team and the player, so the same
- * request sent twice writes the same entries).
+ * rules are `addTeamPlayer`'s: those who cannot be added are answered with
+ * why (`refused`), the rest are added, each once (the entry's id is worked
+ * out from the team and the player, so the same request sent twice writes the
+ * same entries).
  */
 export async function addTeamPlayers(
   ds: DataSource,
@@ -918,48 +800,26 @@ export async function addTeamPlayers(
   const now = await playersNow(ds, ids.filter((id) => !byId.has(id)));
   if (Object.keys(now).length) return addTeamPlayers(ds, callerId, teamId, ids.map((id) => now[id] ?? id), matchId);
   const inSquad = new Set(squad.map((r) => String(r.user_id)));
-  const withAccount = (id: string) => byId.get(id)?.is_placeholder !== true;
-  const blockedBy = ids.some((id) => !inSquad.has(id) && withAccount(id))
-    ? blockersOf(ds, callerId)
-    : new Set<string>();
-  // Why each may not be added (null: they may), asked side by side.
-  const reasons = await Promise.all(
-    ids.map(async (id): Promise<string | null> => {
-      if (!isHere(byId.get(id))) return "player_not_found";
-      if (inSquad.has(id)) return null;
-      if (withAccount(id)) {
-        return (await blockedBy).has(id) &&
-          !(await forScoring(ds, callerId, teamId, matchId))
-          ? CANNOT_BE_ADDED
-          : null;
-      }
-      try {
-        await assertMayActForPlaceholder(ds, callerId, id, {
-          every: false,
-          known: teamId,
-          matchId,
-        });
-        return null;
-      } catch (err) {
-        if (err instanceof DbQueryError) return err.message;
-        throw err;
-      }
-    }),
+  const newcomers = ids.flatMap((id) => {
+    const user = byId.get(id);
+    return isHere(user) && !inSquad.has(id) ? [user] : [];
+  });
+  const whose = await whoseAre(ds, newcomers as unknown as Doc[]);
+  const kept = await keptFrom(ds, callerId, newcomers.map((u) => u.id), () =>
+    othersAmong(ds, whose, { people: [callerId], teams: [teamId] }),
   );
+  const out = kept.size > 0 && !(await forScoring(ds, callerId, teamId, matchId)) ? kept : null;
   const added: { user_id: string; full_name: string }[] = [];
   const refused: { user_id: string; reason: string }[] = [];
-  ids.forEach((id, at) => {
-    const reason = reasons[at];
-    if (reason) refused.push({ user_id: id, reason });
-    else {
-      added.push({
-        user_id: id,
-        full_name: byId.get(id)?.full_name ?? "Player",
-      });
-    }
-  });
+  for (const id of ids) {
+    const user = byId.get(id);
+    if (!isHere(user)) refused.push({ user_id: id, reason: "player_not_found" });
+    else if (out?.has(id)) refused.push({ user_id: id, reason: CANNOT_BE_ADDED });
+    else added.push({ user_id: id, full_name: user.full_name ?? "Player" });
+  }
   const fresh = added.filter((p) => !inSquad.has(p.user_id));
-  await putInSquad(ds, callerId, teamId, fresh);
+  const joining = new Map([...whose].filter(([id]) => fresh.some((p) => p.user_id === id)));
+  await putInSquad(ds, callerId, teamId, fresh, await settleWhose(ds, joining, teamId));
   return { added, refused };
 }
 
@@ -969,6 +829,7 @@ async function putInSquad(
   callerId: string,
   teamId: string,
   players: readonly { user_id: string }[],
+  guests?: ReadonlySet<string>,
 ): Promise<void> {
   if (players.length === 0) return;
   const now = new Date().toISOString();
@@ -982,6 +843,7 @@ async function putInSquad(
       batting_order: null,
       is_playing_xi: true,
       role_in_team: null,
+      ...(guests?.has(p.user_id) && { guest: true }),
       added_by: callerId,
       created_at: now,
     })),
@@ -1055,8 +917,15 @@ export async function createTeamPlayers(
   });
   const made: { user_id: string; full_name: string }[] = [];
   for (const name of fresh) {
-    const { userId } = await createPlaceholderProfile(ds, name, {}, idOf(name));
-    made.push({ user_id: userId, full_name: name });
+    const { userId } = await createPlaceholderProfile(ds, teamId, name, {}, idOf(name));
+    if (userId === idOf(name)) {
+      made.push({ user_id: userId, full_name: name });
+      continue;
+    }
+    // As in `createTeamPlayer`.
+    const { added: now } = await addTeamPlayers(ds, callerId, teamId, [userId]);
+    if (now.length > 0) added.push(...now);
+    else held.push({ name, reason: CANNOT_BE_ADDED });
   }
   await putInSquad(ds, callerId, teamId, made);
   return { added: [...added, ...made], held };
@@ -1065,10 +934,11 @@ export async function createTeamPlayers(
 /**
  * Adds a registered player to a team's squad: the scorer picks someone who
  * already has a profile instead of creating a second one. The same people
- * may do it as `createTeamPlayer`; a placeholder, only someone who may add
- * players to a team that already has it. A phone keeps the players it added
- * last: one of them who is somebody else by now is added as that one.
- * Whoever blocked the caller is not added, but from the scoring screen.
+ * may do it as `createTeamPlayer`, whoever added the player first: without an
+ * account, another team's player joins as a guest (`whose-player.ts`). A phone
+ * keeps the players it added last: one of them who is somebody else by now is
+ * added as that one. Whoever blocked the caller is not added, but from the
+ * scoring screen.
  */
 export async function addTeamPlayer(
   ds: DataSource,
@@ -1091,29 +961,25 @@ export async function addTeamPlayer(
     if (now) return addTeamPlayer(ds, callerId, teamId, now, matchId, queued);
     throw new DbQueryError("player_not_found", "22000");
   }
-  if (user.is_placeholder === true) {
-    await assertMayActForPlaceholder(ds, callerId, userId, {
-      every: false,
-      known: teamId,
-      matchId,
-    });
-  }
-  const asked = !queued && user.is_placeholder !== true && userId !== callerId;
-  const [already, blocked] = await Promise.all([
-    ds.query(
-      "team_players",
-      [
-        { field: "team_id", op: "==", value: teamId },
-        { field: "user_id", op: "==", value: userId },
-      ],
-      { limit: 1 },
-    ),
-    asked && hasBlocked(ds, userId, callerId),
-  ]);
+  const already = await ds.query(
+    "team_players",
+    [
+      { field: "team_id", op: "==", value: teamId },
+      { field: "user_id", op: "==", value: userId },
+    ],
+    { limit: 1 },
+  );
   if (already.length === 0) {
-    if (blocked && !(await forScoring(ds, callerId, teamId, matchId))) {
+    const whose = await whoseAre(ds, [user as unknown as Doc]);
+    const others = () => othersAmong(ds, whose, { people: [callerId], teams: [teamId] });
+    if (
+      !queued &&
+      (await keptFrom(ds, callerId, [userId], others)).size > 0 &&
+      !(await forScoring(ds, callerId, teamId, matchId))
+    ) {
       throw new DbQueryError(CANNOT_BE_ADDED, "42501");
     }
+    const guests = await settleWhose(ds, whose, teamId);
     await ds.insert("team_players", [
       {
         id: newId(),
@@ -1123,6 +989,7 @@ export async function addTeamPlayer(
         batting_order: null,
         is_playing_xi: true,
         role_in_team: null,
+        ...(guests.has(userId) && { guest: true }),
         added_by: callerId,
         created_at: new Date().toISOString(),
       },

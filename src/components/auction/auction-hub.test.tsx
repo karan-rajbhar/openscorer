@@ -24,7 +24,8 @@ vi.mock("~/lib/firebase/realtime", () => ({
     return () => undefined;
   },
 }));
-vi.mock("~/lib/auth", () => ({ useAuth: () => ({ user: null }) }));
+const viewer = vi.hoisted(() => ({ user: null as { id: string } | null }));
+vi.mock("~/lib/auth", () => ({ useAuth: () => viewer }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
@@ -64,6 +65,7 @@ import {
   removeAuction,
 } from "~/app/tournaments/auction-actions";
 import type { AuctionRegistration } from "~/lib/auction/types";
+import { runsTeam } from "~/lib/claims/on-device";
 import { AuctionHub } from "./auction-hub";
 
 function show(
@@ -95,6 +97,20 @@ const tab = (name: RegExp) => {
 
 beforeEach(() => {
   window.history.replaceState(null, "", `/tournaments/${T}?tab=auction`);
+});
+
+// Whom an auction made is its organisers' to say yes for, who may run no team.
+it("has Home ask an organiser from then on who says they are a player, and nobody else", () => {
+  try {
+    viewer.user = { id: "guest" };
+    show({ status: "setup" }, false);
+    viewer.user = { id: "org" };
+    show({ status: "setup" });
+    expect([runsTeam("guest"), runsTeam("org")]).toEqual([false, true]);
+  } finally {
+    viewer.user = null;
+    localStorage.clear();
+  }
 });
 
 describe("the organiser's Auction tab, in parts", () => {

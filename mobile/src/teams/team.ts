@@ -3,9 +3,10 @@ import { formatPlayerRole, roleMark } from "~/lib/cricket";
 import { cardDate } from "~/lib/dates";
 import { invitedTo } from "~/lib/invited";
 import { listedAt } from "~/lib/match-groups";
+import type { NamedTeam } from "~/lib/claims/types";
 import type { Match } from "~/lib/match-types";
 import { inSquadOrder, type SquadOrderRow } from "~/lib/player-order";
-import type { PlayerClaim } from "~/lib/squad-claims";
+import { becomesGuest, type PlayerClaim } from "~/lib/squad-claims";
 import { TEAM_COLOR_SWATCHES } from "~/lib/team-colors";
 import { FINISHED_STATUSES } from "~/lib/team-record";
 import type { TeamStats, TeamTotal } from "~/lib/team-stats";
@@ -91,9 +92,9 @@ const roleOf = (role: string | null | undefined): string | null => (!role || rol
  * What stands under each name: the role, and for who runs the team who has no
  * account yet. The fewer are marked: where most have none, those who have one
  * are marked instead. How many have none is said once, with the way to all of
- * them.
+ * them. `guests`: whom another team has a say over, with that team.
  */
-export function squadWords(squad: readonly InSquad[], claims: Readonly<Record<string, PlayerClaim>>) {
+export function squadWords(squad: readonly InSquad[], claims: Readonly<Record<string, PlayerClaim>>, guests: Readonly<Record<string, NamedTeam>> = {}) {
   const without = squad.filter((p) => claims[p.user_id]?.state === "placeholder").length;
   const mostly = without * 2 > squad.length;
   const missing = squad.filter((p) => claims[p.user_id]).length;
@@ -101,26 +102,25 @@ export function squadWords(squad: readonly InSquad[], claims: Readonly<Record<st
     summary: missing ? `${missing} of ${squad.length} ${missing === 1 ? "is" : "are"} not on OpenScorer yet` : null,
     noteOf: (p: InSquad): string | null => {
       const claim = claims[p.user_id];
-      const there = claim?.state === "invited" ? `Invited as ${claim.maskedEmail}, not signed in yet` : claim ? (mostly ? null : "Not on OpenScorer") : mostly ? "On OpenScorer" : null;
+      const from = guests[p.user_id];
+      const there = from ? `From ${from.name}` : claim?.state === "invited" ? `Invited as ${claim.maskedEmail}, not signed in yet` : claim ? (mostly ? null : "Not on OpenScorer") : mostly ? "On OpenScorer" : null;
       return [roleOf(p.role_in_team), there].filter(Boolean).join(" · ") || null;
     },
   };
 }
 
-/** What merging two players would do, or why the server will not do it. */
-export type Compared = { matches: number; together: number } | { refused: string };
+/** What merging two players would do, or why the server will not do it. `from`: another team, whose player the one who stays is. */
+export type Compared = { matches: number; together: number; from?: NamedTeam } | { refused: string };
 
 /** What merging `from` into `to` would do, or why they cannot be one person. */
 export function mergeWords(from: string, to: string, compared: Compared): { can: boolean; words: string } {
   if ("refused" in compared) return { can: false, words: compared.refused };
-  const { matches, together } = compared;
+  const { matches, together, from: team } = compared;
   if (together > 0) return { can: false, words: `${from} and ${to} played in the same match, so they are two people.` };
-  return {
-    can: true,
-    words: matches
-      ? `${count(matches, "match", "matches")} of ${from} and their places in squads go to ${to}, and the figures add up. The profile of ${from} is removed. This cannot be undone.`
-      : `${from} has played no matches, so only their places in squads go to ${to}. The profile of ${from} is removed. This cannot be undone.`,
-  };
+  const does = matches
+    ? `${count(matches, "match", "matches")} of ${from} and their places in squads go to ${to}, and the figures add up. The profile of ${from} is removed. This cannot be undone.`
+    : `${from} has played no matches, so only their places in squads go to ${to}. The profile of ${from} is removed. This cannot be undone.`;
+  return { can: true, words: team ? `${does}\n\n${becomesGuest(to, team)}` : does };
 }
 
 // --- what is sent on ---------------------------------------------------------

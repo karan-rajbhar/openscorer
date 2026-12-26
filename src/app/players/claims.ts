@@ -59,6 +59,7 @@ const WORDS: [key: string, words: string][] = [
   ["claim_taken_back", "This is no longer open."],
   ["claim_is_moving", "They said yes already, so it can no longer be taken back."],
   ["in_other_teams", "They are in other teams too. Only someone who runs all of those can send their link."],
+  ["from_another_team", "They are from another team, so only that team can send their link."],
   ["link_is_over", LINK_OVER],
   ["link_was_used", "Somebody else has used this link. If it was meant for you, ask for a new one."],
   ["link_is_own", "This link is for you to send on. If the player is you, tap \"That's me\" on their page."],

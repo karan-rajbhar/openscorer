@@ -194,6 +194,18 @@ describe("the scoring screen while a player is replaced", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
+  it("is not asked about when they are another team's, with matches of their own: nobody here could put the two together", async () => {
+    await begun();
+    const replaced = async (from: string, to: string) => (await doing(() => replacePlayerInMatch(M, from, to))).leftover;
+    await side.ds.insert("player_matches", ["a1", "a5"].map((id) => ({ id: `before_${id}`, match_id: "before", user_id: id })));
+    await side.ds.update("users", "a5", { is_placeholder: true });
+    expect(await replaced("a1", "a5")).toEqual({ otherMatches: 1 });
+    await side.ds.insert("teams", [{ id: "TC", name: "Charlie", created_by: "else" }]);
+    await side.ds.insert("team_players", [{ id: "home", team_id: "TC", user_id: "a5" }]);
+    await side.ds.update("users", "a5", { home_ids: ["TC"] });
+    expect(await replaced("a5", "a6")).toBeNull();
+  });
+
   // The live news comes a moment later, and the next ball may be quicker.
   it("has read it when the page that replaced them closes, in the phone app", async () => {
     const r = await begun();
@@ -244,6 +256,12 @@ describe("the scoring screen while a player is replaced", () => {
     const r = await begun();
     await replace("a1", "a5");
     expect(ids(r.current.battingTeamPlayers)).toContain("a1");
+    // A team's own player is not for any scorer of a match to take away.
+    expect(await doing(() => removeReplacedPlayer(M, "TA", "a1"))).toEqual({
+      success: false,
+      error: "Only an admin of this team, or whoever added them, can take them off the squad",
+    });
+    await side.ds.update("teams", "TA", { created_by: ADMIN });
     expect(await doing(() => removeReplacedPlayer(M, "TA", "a1"))).toEqual({ success: true, error: null });
     await heard();
     await waitFor(() => expect(ids(r.current.battingTeamPlayers)).not.toContain("a1"));

@@ -51,6 +51,61 @@ describe("searchPlayers", () => {
     });
   });
 
+  it("tells two without an account apart by the team they are from", async () => {
+    const byName = (id: string, name: string) => ({ ...person(id, name, id), is_placeholder: true });
+    const squad = (team_id: string, user_id: string, day: number, guest?: boolean) => ({
+      id: `${team_id}_${user_id}`,
+      team_id,
+      user_id,
+      created_at: `2026-12-0${day}`,
+      ...(guest && { guest }),
+    });
+    const db = clientOver({
+      users: [byName("p1", "Rohit A"), byName("p2", "Rohit B"), byName("p3", "Rohit C"), person("u1", "Rohit D", "rohit_d")],
+      teams: [{ id: "a", name: "Weekday Eleven" }, { id: "b", name: "Sunday Eleven" }, { id: "c", name: "Tigers" }],
+      team_players: [
+        // Taken along by another team, whatever the order.
+        squad("a", "p1", 1, true),
+        squad("b", "p1", 2),
+        squad("b", "p2", 5),
+        squad("c", "p2", 4),
+        squad("c", "u1", 4),
+      ],
+    });
+    const { data } = await searchPlayers(db, "rohit");
+    expect(data!.players.map((p) => p.from)).toEqual(["Sunday Eleven", "Tigers", undefined, undefined]);
+  });
+
+  it("reads that off the player where it is written, and no squad of theirs", async () => {
+    const at = (id: string, ...home_ids: string[]) => ({ ...person(id, `Rohit ${id}`, id), is_placeholder: true, home_ids });
+    const db = clientOver({
+      users: [at("p1", "gone", "a"), at("p2", "b"), at("p3", "cup"), at("p4", "cup")],
+      teams: [{ id: "a", name: "Weekday Eleven" }, { id: "b", name: "Sunday Eleven" }],
+      team_players: [
+        { id: "1", team_id: "b", user_id: "p1", created_at: "2026-12-01" },
+        // Whom an auction made is of the team that bought them, as far as a name goes.
+        { id: "3", team_id: "b", user_id: "p3", created_at: "2026-12-02" },
+        { id: "4", team_id: "b", user_id: "p4", created_at: "2026-12-02", guest: true },
+      ],
+    });
+    const { data } = await searchPlayers(db, "rohit");
+    expect(data!.players.map((p) => p.from)).toEqual(["Weekday Eleven", "Sunday Eleven", "Sunday Eleven", undefined]);
+  });
+
+  it("names the team of everybody found, but none that only took them along", async () => {
+    const squad = (user_id: string, team_id: string, guest?: boolean) => ({ id: `${team_id}_${user_id}`, team_id, user_id, created_at: "2026-12-01", ...(guest && { guest }) });
+    const db = clientOver({
+      users: crowd(8, "Rohit").map((p) => ({ ...p, is_placeholder: true })),
+      teams: [{ id: "a", name: "Sunday Eleven" }, ...["g1", "g2", "g3"].map((id) => ({ id, name: "Strangers" }))],
+      // The first plays along with more teams than are read of him, and those come before his own.
+      team_players: [...["g1", "g2", "g3"].map((team) => squad("c0", team, true)), squad("c0", "z"), ...crowd(8, "Rohit").slice(1).map((p) => squad(p.id, "a"))],
+    });
+    const teams = async (options?: { withTeams?: boolean }) => (await searchPlayers(db, "rohit", options)).data!.players.map((p) => p.from);
+    // A box that leaves out who is in the squad already shows those further down.
+    expect(await teams()).toEqual([undefined, ...Array<string>(7).fill("Sunday Eleven")]);
+    expect(await teams({ withTeams: false })).toEqual(Array(8).fill(undefined));
+  });
+
   it("shows the photo of someone who has one", async () => {
     const photo = "https://example.com/a.jpg";
     const db = clientOver({

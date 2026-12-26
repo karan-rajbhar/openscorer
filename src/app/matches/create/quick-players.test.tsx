@@ -204,7 +204,7 @@ describe("QuickPlayers: a side ticked off the user's own players", () => {
         refused: [
           {
             user_id: "s",
-            reason: "Only an admin of a team this player is in can add them",
+            reason: "This player cannot be added.",
           },
         ],
       },
@@ -217,7 +217,7 @@ describe("QuickPlayers: a side ticked off the user's own players", () => {
       screen.getByRole("button", { name: "Add 2 players to Lions 11" }),
     );
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Sagar More could not be added: Only an admin of a team this player is in can add them",
+      "Sagar More could not be added: This player cannot be added.",
     );
     expect(onAdded).toHaveBeenCalledTimes(1);
   });

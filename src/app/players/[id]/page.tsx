@@ -102,8 +102,9 @@ const loadPlayer = cache(async (rawId: string) => {
   return byHandle ? { user: byHandle, redirectTo: playerPath(byHandle) } : null;
 });
 
-/** A squad of theirs, with who runs that team. */
+/** A squad of theirs, with who runs that team. `guest`: it only took them along (`rpc/whose-player.ts`). */
 type Membership = PlayerTeamMembership & {
+  guest?: boolean | null;
   team: {
     created_by?: string | null;
     captain_id?: string | null;
@@ -203,7 +204,7 @@ export default async function PlayerPage({
           .from("team_players")
           .select(
             `
-            id, role_in_team, jersey_number, batting_order, created_at,
+            id, role_in_team, jersey_number, batting_order, guest, created_at,
             team:teams(id, name, short_name, logo_url, team_type, description, created_by, captain_id, vice_captain_id, club:clubs(id, name, owner_id))
           `,
           )
@@ -410,11 +411,13 @@ export default async function PlayerPage({
   const nobodyYet = user.is_placeholder
     ? namedPlayer(user, squads, seasonFigures(batting, bowling, fielding), records)
     : null;
+  // Not a team that only took them along: it has no say over them.
   const theirTeam =
     nobodyYet && viewerId
-      ? squads.find(
-          (t) => leadsTeam(t, viewerId) || t.club?.owner_id === viewerId,
-        )
+      ? teams.find(
+          ({ team: t, guest }) =>
+            t && !guest && (leadsTeam(t, viewerId) || t.club?.owner_id === viewerId),
+        )?.team
       : undefined;
   // Contact details are not on the public profile; the signed-in user sees
   // their own email from the session (no read).

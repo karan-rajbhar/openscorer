@@ -2171,13 +2171,16 @@ export async function replacePlayerInMatch(
     const { data: leftover } = await db.rpc<{
       placeholder: boolean;
       otherMatches: number;
-    }>("player_leftover", { p_user_id: fromId });
+      stays: boolean;
+    }>("player_leftover", { p_user_id: fromId, p_match_id: matchId });
     return {
       success: true,
       error: null,
-      leftover: leftover?.placeholder
-        ? { otherMatches: leftover.otherMatches }
-        : null,
+      // Nobody is asked to do what they could not (`playerLeftover`).
+      leftover:
+        leftover?.placeholder && !leftover.stays
+          ? { otherMatches: leftover.otherMatches }
+          : null,
     };
   } catch (err) {
     console.error("Unexpected error in replacePlayerInMatch:", err);
@@ -2192,7 +2195,7 @@ export async function replacePlayerInMatch(
 
 /**
  * Takes a replaced duplicate off the squad, and off OpenScorer once nothing
- * names them, for the match's scorers (`remove_leftover_player`).
+ * names them (`remove_leftover_player`).
  */
 export async function removeReplacedPlayer(
   matchId: string,
@@ -2212,7 +2215,15 @@ export async function removeReplacedPlayer(
       p_team_id: teamId,
       p_user_id: userId,
     });
-    if (error) return { success: false, error: friendlyError(error.message) };
+    if (error) {
+      return {
+        success: false,
+        error:
+          error.code === "42501"
+            ? "Only an admin of this team, or whoever added them, can take them off the squad"
+            : friendlyError(error.message),
+      };
+    }
     invalidateMatchCache(matchId);
     revalidatePath(`/matches/${matchId}`);
     revalidatePath(`/teams/${teamId}`);

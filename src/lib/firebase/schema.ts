@@ -83,6 +83,8 @@ export const TABLE_COLUMNS: Record<TableName, readonly string[]> = {
     "username",
     "is_active",
     "is_placeholder",
+    // Whose a player without an account is (rpc/whose-player.ts).
+    "home_ids",
     // Their account is deleted: "Former player" (rpc/delete-account.ts).
     "is_former",
     "name_lower",
@@ -211,6 +213,7 @@ export const TABLE_COLUMNS: Record<TableName, readonly string[]> = {
     "is_playing_xi",
     "role_in_team",
     "role_since",
+    "guest",
     "added_by",
     "created_at",
   ],
@@ -975,7 +978,7 @@ type StructuredColumn<Row> = {
 const STRUCTURED_COLUMNS: {
   [T in TableName]: Record<StructuredColumn<Database[T]>, true>;
 } = {
-  users: { search_prefixes: true },
+  users: { home_ids: true, search_prefixes: true },
   users_private: {},
   clubs: { search_prefixes: true, social_links: true, sponsors: true },
   club_memberships: { user_snapshot: true },
