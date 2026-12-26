@@ -29,7 +29,7 @@ import { closeClaims } from "./claim-docs";
 import { PLAYER_LINKS } from "./claims";
 import { allOf, deleteWhere, idsIn, unfollow, where } from "./delete-account";
 import { PROFILE_TABLES, recordedMatches, stillReferenced } from "./merge-player";
-import { squadTeamsOf } from "./profiles";
+import { squadTeamsOf } from "./whose-player";
 
 interface Asking {
   ds: DataSource;

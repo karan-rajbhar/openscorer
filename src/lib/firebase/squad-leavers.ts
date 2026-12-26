@@ -14,6 +14,8 @@ export interface SquadLeaver {
   team_id: string;
   user_id: string;
   left_at: string;
+  /** They were a guest in it (`team_players.guest`). */
+  guest?: true;
 }
 
 export const squadLeaverId = (teamId: string, userId: string) =>
@@ -26,6 +28,7 @@ export async function noteLeaver(ds: DataSource, row: Doc | null): Promise<void>
     team_id: row.team_id,
     user_id: row.user_id,
     left_at: new Date().toISOString(),
+    ...(row.guest === true && { guest: true }),
   };
   await ds.insert(SQUAD_LEAVERS, [
     { id: squadLeaverId(left.team_id, left.user_id), ...left },

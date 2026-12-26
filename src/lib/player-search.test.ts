@@ -37,6 +37,10 @@ describe("existing player suggestions", () => {
       "@rahul",
     );
     expect(foundPlayerHint({ id: "a", name: "A" })).toBe("On OpenScorer");
+    // Without an account: the team they are from, not the handle made up for them.
+    expect(
+      foundPlayerHint({ id: "a", name: "A", username: "a_1", from: "Sunday Eleven", matches: 14 }),
+    ).toBe("Sunday Eleven · 14 matches");
   });
 
   it("matches like the server: word starts in any order, or part of a name", () => {

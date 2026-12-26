@@ -2,6 +2,7 @@
 import { createElement, type ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { begin, draw, ds, end, line, namesOf, phone, said, squadOf } from "./__fixtures__/squad-phone";
+import { setBlock } from "~/lib/blocks/store";
 
 const { TeamSheet } = (await import("../../../mobile/src/teams/team-sheet" as string)) as { TeamSheet: ComponentType<Record<string, unknown>> };
 
@@ -147,12 +148,13 @@ describe("a list for a team on a weak line", () => {
   });
 });
 
-/** People without an account, in a team that somebody else runs. */
+/** People without an account, in the team of somebody who has blocked "me". */
 async function ofOthers(...names: string[]) {
   const id = (name: string) => name.toLowerCase();
   await ds.insert("teams", [{ id: "theirs", name: "Panthers", created_by: "else", roster: [] }]);
   await ds.insert("users", names.map((full_name) => ({ id: id(full_name), full_name, is_placeholder: true })));
   await ds.insert("team_players", names.map((name) => ({ id: `theirs ${name}`, team_id: "theirs", user_id: id(name) })));
+  await setBlock(ds, "else", "me", true);
 }
 
 describe("somebody who may not be added to the team", () => {

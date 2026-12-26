@@ -304,6 +304,8 @@ export interface TeamPlayersRow {
   role_in_team: string | null;
   /** Since when they have that part, once it was changed (`match-roles.ts`). */
   role_since?: string | null;
+  /** A player without an account whom another team has a say over: this one took them along (`rpc/whose-player.ts`). */
+  guest?: boolean | null;
   added_by: string | null;
   created_at: string | null;
 }

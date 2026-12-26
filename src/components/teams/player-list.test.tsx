@@ -130,6 +130,29 @@ describe("PlayerList claims", () => {
     expect(within(dialog).queryByLabelText(/invite message/i)).toBeNull();
   });
 
+  it("says whose another team's player is, and leaves who they are to that team", async () => {
+    render(
+      <PlayerList
+        teamId="t1"
+        teamName="Lions"
+        players={players}
+        claims={claims}
+        guests={{ p1: { id: "t9", name: "Sunday Eleven" } }}
+        allowEdit
+      />,
+    );
+    expect(screen.getByText("From Sunday Eleven")).toBeInTheDocument();
+    expect(screen.queryByText("Not on OpenScorer")).toBeNull();
+    openMenu("Ravi Kumar");
+    const theirs = await screen.findByRole("menuitem", { name: /^From Sunday Eleven/ });
+    expect(theirs).toHaveAttribute("href", "/teams/t9");
+    expect(theirs).toHaveTextContent("Only that team can correct the name");
+    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual([
+      theirs.textContent,
+      expect.stringContaining("Remove from squad"),
+    ]);
+  });
+
   it("shows no marks to people who cannot manage the team", () => {
     render(<PlayerList teamId="t1" players={players} />);
     expect(screen.queryByText("Not on OpenScorer")).toBeNull();

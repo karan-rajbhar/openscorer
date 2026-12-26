@@ -22,6 +22,7 @@ import { serverClientFor } from "~/lib/firebase/server-client";
 import { searchScorers } from "~/app/matches/mutations";
 import {
   addPlayerToTeam,
+  correctPlayerName,
   createPlayerQuick,
   setPlayerClaimEmail,
 } from "./actions";
@@ -137,23 +138,26 @@ describe("invite to claim", () => {
     ).toMatch(/can invite its players/);
   });
 
-  it("refuses an outsider who puts another team's player in their own squad", async () => {
+  it("refuses somebody who put another team's player in their own squad", async () => {
     const placeholder = await addPlaceholder("Ravi Kumar");
     await ds.update("teams", "t1", { captain_id: placeholder });
     await ds.insert("teams", [{ id: "evil", name: "Evil XI", created_by: "asha" }]);
     signIn("asha");
 
-    expect((await addPlayerToTeam("evil", placeholder)).error).toMatch(
-      /is in or has played for/,
-    );
-    // A squad row that got there anyway gives no say over the player.
-    await ds.insert("team_players", [
-      { id: "tp-evil", team_id: "evil", user_id: placeholder },
-    ]);
+    // Anybody may play them; it gives no say over who they are.
+    expect(await addPlayerToTeam("evil", placeholder)).toEqual({ success: true });
     expect(
       (await setPlayerClaimEmail("evil", placeholder, "asha.two@gmail.com"))
         .error,
-    ).toMatch(/every team they play for/);
+    ).toBe("Only an admin of every team this player is from can invite them");
+    expect(await correctPlayerName("evil", placeholder, "Asha Two")).toEqual({
+      error: "Another team added this player, so only they can correct the name",
+    });
+    signIn("cap");
+    expect(await correctPlayerName("t1", placeholder, "Ravi K Kumar")).toEqual({
+      error: null,
+      name: "Ravi K Kumar",
+    });
 
     const priv = await ds.getById("users_private", placeholder);
     expect(String(priv!.email)).toMatch(/@players\.local$/);
@@ -167,7 +171,7 @@ describe("invite to claim", () => {
     });
   });
 
-  it("lets an admin of every team the player is in invite them", async () => {
+  it("lets an admin of every team the player is from invite them", async () => {
     const placeholder = await addPlaceholder("Ravi Kumar");
     await ds.insert("teams", [{ id: "t2", name: "Tigers", created_by: "cap" }]);
     expect((await addPlayerToTeam("t2", placeholder)).error).toBeUndefined();

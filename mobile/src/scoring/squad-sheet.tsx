@@ -85,7 +85,7 @@ function Member({ s, team, players, row, onDone }: { s: LoadedScreen; team: Matc
   const colors = useColors();
   const queries = useQueryClient();
   const { saving, save: send } = useSave(`member:${team.id}:${row.id}`, onDone);
-  const claims = useTeamViewer(team.id, row.id)?.claims;
+  const viewer = useTeamViewer(team.id, row.id);
   /** What was tapped here: a role, their name, or that they leave. */
   const [tapped, setTapped] = useState<string | null>(null);
   const [asked, setAsked] = useState(false);
@@ -131,7 +131,7 @@ function Member({ s, team, players, row, onDone }: { s: LoadedScreen; team: Matc
           );
         })}
       </List>
-      {claims?.[row.id] ? (
+      {viewer?.claims[row.id] && !viewer.guests?.[row.id] ? (
         <List>
           <Row testID="correct-name" icon={Pencil} title="Correct the name" note="If it was misspelt" disabled={saving || s.isOffline} onPress={() => setNaming(true)} />
         </List>

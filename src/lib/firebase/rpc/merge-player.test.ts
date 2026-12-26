@@ -307,19 +307,9 @@ describe("merge_player", () => {
       return { ...p, snapshot };
     };
 
-    it("an outsider cannot put it in their squad, nor merge it into themselves", async () => {
+    it("somebody who took it along cannot merge it into themselves", async () => {
       const { ds, ctx, args, dup, snapshot } = await withOutsider();
-      await expect(
-        addTeamPlayer(ds, OUTSIDER, "evil", dup.user_id),
-      ).rejects.toThrow("not_authorized");
-      expect(
-        ds.all("team_players").some((r) => r.team_id === "evil"),
-      ).toBe(false);
-
-      // A squad row that got there anyway gives no authority either.
-      await ds.insert("team_players", [
-        { id: "tp-evil", team_id: "evil", user_id: dup.user_id },
-      ]);
+      await addTeamPlayer(ds, OUTSIDER, "evil", dup.user_id);
       const before = snapshot();
       const steal = { teamId: "evil", from: dup.user_id, to: OUTSIDER };
       await expect(previewPlayerMerge(ds, OUTSIDER, steal)).rejects.toThrow(
@@ -335,7 +325,7 @@ describe("merge_player", () => {
       });
     });
 
-    it("a merge needs every team whose squad has the player", async () => {
+    it("a merge needs every team the player is from", async () => {
       const { ds, ctx, args, dup } = await played(true);
       await ds.insert("teams", [{ id: "club-b", created_by: "someone-else" }]);
       await ds.insert("team_players", [

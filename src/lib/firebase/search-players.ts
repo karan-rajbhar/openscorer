@@ -8,7 +8,7 @@
  */
 
 import type { FoundPlayer, PlayerSearchResult } from "~/lib/player-search";
-import { typedHandle } from "~/lib/player-search";
+import { SUGGESTIONS_SHOWN, typedHandle } from "~/lib/player-search";
 import type { QueryBuilder } from "./query-builder";
 import { prefixSearch } from "./search";
 import type { TableName } from "./types";
@@ -20,7 +20,7 @@ import type { TableName } from "./types";
  */
 export const PLAYER_SEARCH_LIMIT = 15;
 
-const PLAYER_FIELDS = "id, full_name, username, avatar_url";
+const PLAYER_FIELDS = "id, full_name, username, avatar_url, is_placeholder";
 
 interface SearchClient {
   from<T extends TableName>(table: T): QueryBuilder<T>;
@@ -31,6 +31,7 @@ type Profile = {
   full_name: string | null;
   username?: string | null;
   avatar_url?: string | null;
+  is_placeholder?: boolean | null;
 };
 
 /** The exact handle first, then handles starting with it, then the rest. */
@@ -53,6 +54,43 @@ async function clubMembersOf(
     .eq("club_id", clubId)
     .in("user_id", ids);
   return new Set(((data ?? []) as { user_id: string }[]).map((m) => m.user_id));
+}
+
+/**
+ * The team each of these players without an account is from, to tell two of
+ * one name apart: the one that has had them longest, but for one that only
+ * took them along. A few of their squads are read, not all of a regular's.
+ */
+async function teamsOf(db: SearchClient, ids: string[]): Promise<Map<string, string>> {
+  const found = (
+    await Promise.all(
+      ids.map(async (id) => {
+        const { data } = await db
+          .from("team_players")
+          .select("team_id, guest, created_at")
+          .eq("user_id", id)
+          .limit(3);
+        const [first] = ((data ?? []) as { team_id: string; guest?: boolean | null; created_at: string | null }[]).sort(
+          (a, b) =>
+            Number(a.guest === true) - Number(b.guest === true) ||
+            String(a.created_at).localeCompare(String(b.created_at)),
+        );
+        return first ? [[id, first.team_id] as const] : [];
+      }),
+    )
+  ).flat();
+  if (found.length === 0) return new Map();
+  const { data } = await db
+    .from("teams")
+    .select("id, name")
+    .in("id", [...new Set(found.map(([, team]) => team))]);
+  const names = new Map(((data ?? []) as { id: string; name: string }[]).map((t) => [t.id, t.name]));
+  return new Map(
+    found.flatMap(([id, team]): [string, string][] => {
+      const name = names.get(team);
+      return name ? [[id, name]] : [];
+    }),
+  );
 }
 
 export async function searchPlayers(
@@ -127,5 +165,20 @@ export async function searchPlayers(
     ...players.filter((p) => p.clubMember),
     ...players.filter((p) => !p.clubMember),
   ];
-  return { data: { players: ranked, more }, error: null };
+  // Of those a box shows.
+  const unsigned = new Set(rows.filter((u) => u.is_placeholder === true).map((u) => u.id));
+  const teams = await teamsOf(
+    db,
+    ranked.slice(0, SUGGESTIONS_SHOWN).map((p) => p.id).filter((id) => unsigned.has(id)),
+  );
+  return {
+    data: {
+      players: ranked.map((p) => {
+        const from = teams.get(p.id);
+        return from ? { ...p, from } : p;
+      }),
+      more,
+    },
+    error: null,
+  };
 }

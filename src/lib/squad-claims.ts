@@ -12,6 +12,10 @@ export type PlayerClaim =
   | { state: "placeholder" }
   | { state: "invited"; maskedEmail: string };
 
+/** Under the team a guest is from, to whoever runs the team they play for. */
+export const GUEST_NOTE =
+  "Only that team can correct the name, invite them or put two profiles together";
+
 /**
  * Whether a profile has no account behind it. The flag decides when set;
  * profiles from before it existed are placeholders by their address.

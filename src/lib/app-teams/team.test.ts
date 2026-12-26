@@ -98,6 +98,15 @@ describe("a squad", () => {
     expect(squadWords(squad, { 2: { state: "placeholder" } }).summary).toBe("1 of 5 is not on OpenScorer yet");
   });
 
+  it("says of another team's player whose they are, however many have no account", () => {
+    const guests = { 3: { id: "t2", name: "Sunday Eleven" } };
+    const some = squadWords(squad, { 3: { state: "placeholder" } }, guests);
+    expect(squad.map(some.noteOf)).toEqual([null, null, "Wicket-keeper · From Sunday Eleven", "Captain", "All-rounder"]);
+    const most = squadWords(squad, { 1: { state: "placeholder" }, 2: { state: "placeholder" }, 3: { state: "placeholder" } }, guests);
+    expect(most.summary).toBe("3 of 5 are not on OpenScorer yet");
+    expect(squad.map(most.noteOf)).toEqual([null, null, "Wicket-keeper · From Sunday Eleven", "Captain · On OpenScorer", "All-rounder · On OpenScorer"]);
+  });
+
   it("goes out as a message", () => {
     expect(squadText(TEAM, squad.slice(2, 4), SITE)).toBe("Riverside: squad\n1. Bela (c)\n2. Mira (wk)\nhttps://openscorer.in/teams/t1?tab=squad");
   });

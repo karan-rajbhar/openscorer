@@ -14,8 +14,8 @@
  * It cannot be undone, so by hand it refuses what it cannot be sure of: an
  * account or an invited player (only a placeholder is merged away), two
  * players who played together (they are different people), and anyone who
- * does not run every team whose squad has the placeholder (a squad anyone
- * can add it to gives no say over it). Each match is its own
+ * does not run every team the placeholder is from (`whose-player.ts`: a squad
+ * anyone can add it to gives no say over it). Each match is its own
  * transaction, so a batch that fails leaves every match whole, and running
  * it again carries on. Who went into whom, and what was moved, is kept
  * (`player_merges`).
@@ -41,13 +41,9 @@ import {
   profileKept,
   type PlayerMerge,
 } from "./claim-docs";
-import {
-  assertMayActForPlaceholder,
-  assertMayAddPlayers,
-  rewriteUserReferences,
-  squadTeamsOf,
-} from "./profiles";
+import { assertMayAddPlayers, rewriteUserReferences } from "./profiles";
 import { movePlayer, type ScoringContext } from "./scoring";
+import { assertHasSay, guestsIn, squadTeamsOf } from "./whose-player";
 
 /** Matches moved per call: the browser calls again until none are left. */
 export const MERGE_BATCH = 10;
@@ -113,11 +109,8 @@ async function checkMerge(
   await assertMayAddPlayers(ds, uid, teamId, null);
   await placeholderOf(ds, from);
   if (!(await squadRow(ds, teamId, from))) throw new DbQueryError(NOT_IN_TEAM, "22000");
-  // Not a squad the caller put them in: every team that has them.
-  await assertMayActForPlaceholder(ds, uid, from, {
-    every: true,
-    known: teamId,
-  });
+  // Not a squad the caller put them in: every team they are from.
+  await assertHasSay(ds, uid, from, { every: true });
   const keeper = await ds.getById("users", to);
   if (!isHere(keeper)) throw new DbQueryError("player_not_found", "22000");
   // It puts them in the squad. One that has begun goes on to its end.
@@ -261,21 +254,28 @@ export async function moveSome(
   const rows = await ds.query("team_players", [
     { field: "user_id", op: "==", value: from },
   ]);
-  const { squads } = await runScoringTransaction(
+  const { squads, by } = await runScoringTransaction(
     ctx,
     writtenDown(from, to, ({ squads }) => ({
       // Those that moved before it stopped here are written down already.
       squads: [...(squads ?? []), ...rows.filter((r) => !squads?.some((s) => s.id === r.id))],
     })),
   );
-  await rewriteUserReferences(ds, from, to, { merge: true });
+  const keeper = await ds.getById("users", to);
+  const unsigned = keeper?.is_placeholder === true;
+  const own = unsigned ? rows.filter((r) => r.guest !== true) : [];
+  // Whoever put the two together runs these teams. Without a say over the one
+  // who stays, that one is a guest in them.
+  if (own[0] && (await guestsIn(ds, by[0]!, String(own[0].team_id), [to])).has(to)) {
+    for (const row of own) await ds.update("team_players", row.id, { guest: true });
+  }
+  await rewriteUserReferences(ds, from, to, { merge: true, unsigned });
   // One may have begun with them since the first look; now none takes them by this id any more.
   const teams = squads!.map((s) => String(s.team_id));
   await move(await liveMatchesOf(ds, teams), await recordedMatches(ds, from));
   await removeProfile(ds, from);
   // Two without an account put together: nobody has them yet.
-  const keeper = await ds.getById("users", to);
-  await closeClaims(ds, from, keeper?.is_placeholder === true ? null : to, { done: true });
+  await closeClaims(ds, from, unsigned ? null : to, { done: true });
   const now = new Date().toISOString();
   await ds.update(PLAYER_MERGES, from, { done_at: now });
   // For the pages that keep a player's figures for a while.

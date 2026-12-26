@@ -51,6 +51,31 @@ describe("searchPlayers", () => {
     });
   });
 
+  it("tells two without an account apart by the team they are from", async () => {
+    const byName = (id: string, name: string) => ({ ...person(id, name, id), is_placeholder: true });
+    const squad = (team_id: string, user_id: string, day: number, guest?: boolean) => ({
+      id: `${team_id}_${user_id}`,
+      team_id,
+      user_id,
+      created_at: `2026-12-0${day}`,
+      ...(guest && { guest }),
+    });
+    const db = clientOver({
+      users: [byName("p1", "Rohit A"), byName("p2", "Rohit B"), byName("p3", "Rohit C"), person("u1", "Rohit D", "rohit_d")],
+      teams: [{ id: "a", name: "Weekday Eleven" }, { id: "b", name: "Sunday Eleven" }, { id: "c", name: "Tigers" }],
+      team_players: [
+        // Taken along by another team, whatever the order.
+        squad("a", "p1", 1, true),
+        squad("b", "p1", 2),
+        squad("b", "p2", 5),
+        squad("c", "p2", 4),
+        squad("c", "u1", 4),
+      ],
+    });
+    const { data } = await searchPlayers(db, "rohit");
+    expect(data!.players.map((p) => p.from)).toEqual(["Sunday Eleven", "Tigers", undefined, undefined]);
+  });
+
   it("shows the photo of someone who has one", async () => {
     const photo = "https://example.com/a.jpg";
     const db = clientOver({

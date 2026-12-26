@@ -79,6 +79,24 @@ describe("who may manage a team, for the phone apps", () => {
     expect((await getTeamViewer("first")).claims).toEqual({});
   });
 
+  it("says whose a guest is, and nothing of the invitation they have there", async () => {
+    await ds.insert("teams", [{ id: "second", name: "Riverside", created_by: "nils" }]);
+    await ds.insert("team_players", [
+      { id: "s-asked", team_id: "second", user_id: "asked", guest: true },
+    ]);
+    look("nils");
+    expect(await getTeamViewer("second")).toMatchObject({
+      claims: { asked: { state: "placeholder" } },
+      guests: { asked: { id: "first", name: "Unity Firsts" } },
+    });
+    // Whoever runs both teams has their say here too.
+    await ds.update("teams", "second", { vice_captain_id: "cap" });
+    look("cap");
+    const { claims, guests } = await getTeamViewer("second");
+    expect(claims.asked?.state).toBe("invited");
+    expect(guests).toEqual({});
+  });
+
   it("is a visitor for a team that is not there, or not an id", async () => {
     look("cap");
     const visitor = { manages: false, claims: {} };

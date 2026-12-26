@@ -32,7 +32,8 @@ import { SendLinkDialog, SendToGroup } from "~/components/claims/send-link";
 import { ClaimProfileDialog } from "~/components/teams/claim-profile-dialog";
 import { CorrectNameDialog } from "~/components/teams/correct-name-dialog";
 import { MergePlayerDialog } from "~/components/teams/merge-player-dialog";
-import type { PlayerClaim } from "~/lib/squad-claims";
+import type { NamedTeam } from "~/lib/claims/types";
+import { GUEST_NOTE, type PlayerClaim } from "~/lib/squad-claims";
 import { possibleDuplicates, type DuplicatePair } from "~/lib/player-search";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { compareNames } from "~/lib/player-order";
@@ -65,6 +66,8 @@ interface PlayerListProps {
    * none): "Not on OpenScorer", or invited by email.
    */
   claims?: Record<string, PlayerClaim>;
+  /** Of these, the ones another team has a say over: the team they are from. */
+  guests?: Record<string, NamedTeam>;
   allowEdit?: boolean;
 }
 
@@ -89,6 +92,7 @@ export function PlayerList({
   teamName = "the team",
   players,
   claims = {},
+  guests = {},
   allowEdit = false,
 }: PlayerListProps) {
   const [updating, setUpdating] = useState<string | null>(null);
@@ -182,7 +186,7 @@ export function PlayerList({
           id: p.user_id,
           name: p.user?.full_name ?? "Player",
         }))}
-        isPlaceholder={(id) => claimOf(id)?.state === "placeholder"}
+        isPlaceholder={(id) => claimOf(id)?.state === "placeholder" && !guests[id]}
         onCheck={(pair) =>
           setMerging({
             id: pair.duplicate.id,
@@ -206,6 +210,9 @@ export function PlayerList({
       {ordered.map((player) => {
         const name = player.user?.full_name ?? "Player";
         const roleLine = squadRoleLine(player.role_in_team);
+        const from = guests[player.user_id];
+        // Only the team they are from says who they are.
+        const claim = from ? undefined : claimOf(player.user_id);
         return (
           <div
             key={player.id}
@@ -231,22 +238,24 @@ export function PlayerList({
                   {roleLine}
                 </span>
               )}
-              {!markAccounts &&
-                claimOf(player.user_id)?.state === "placeholder" && (
-                  <span className="mt-0.5 inline-block rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                    Not on OpenScorer
-                  </span>
-                )}
+              {from && (
+                <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                  From {from.name}
+                </span>
+              )}
+              {!markAccounts && claim?.state === "placeholder" && (
+                <span className="mt-0.5 inline-block rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                  Not on OpenScorer
+                </span>
+              )}
               {markAccounts && !claimOf(player.user_id) && (
                 <span className="mt-0.5 block text-xs text-muted-foreground">
                   On OpenScorer
                 </span>
               )}
-              {claimOf(player.user_id)?.state === "invited" && (
+              {claim?.state === "invited" && (
                 <span className="mt-0.5 block text-xs text-muted-foreground">
-                  Invite sent to{" "}
-                  {(claimOf(player.user_id) as { maskedEmail: string }).maskedEmail}
-                  , not signed in yet
+                  Invite sent to {claim.maskedEmail}, not signed in yet
                 </span>
               )}
             </span>
@@ -291,7 +300,23 @@ export function PlayerList({
                       </DropdownMenuRadioItem>
                     ))}
                   </DropdownMenuRadioGroup>
-                  {claimOf(player.user_id) && (
+                  {from && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem asChild>
+                        <Link href={`/teams/${from.id}`} prefetch={false}>
+                          <Users className="mr-2 h-4 w-4 shrink-0" />
+                          <span className="max-w-56">
+                            From {from.name}
+                            <span className="block text-xs text-muted-foreground">
+                              {GUEST_NOTE}
+                            </span>
+                          </span>
+                        </Link>
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                  {claim && (
                     <>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
@@ -308,7 +333,7 @@ export function PlayerList({
                         }
                       >
                         <Mail className="mr-2 h-4 w-4" />
-                        {claimOf(player.user_id)?.state === "invited"
+                        {claim.state === "invited"
                           ? "Change or remove the email"
                           : "Invite by email"}
                       </DropdownMenuItem>
@@ -320,7 +345,7 @@ export function PlayerList({
                       </DropdownMenuItem>
                     </>
                   )}
-                  {claimOf(player.user_id)?.state === "placeholder" && (
+                  {claim?.state === "placeholder" && (
                     <DropdownMenuItem
                       onSelect={() => setMerging({ id: player.user_id, name })}
                     >

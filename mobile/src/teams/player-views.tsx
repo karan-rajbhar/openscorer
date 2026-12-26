@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Mail, Pencil, Send, UserMinus, Users } from "lucide-react-native";
+import { Mail, Pencil, Send, UserMinus, Users, UsersRound } from "lucide-react-native";
 import { useState } from "react";
 import { ActivityIndicator, Share } from "react-native";
 import { SITE_URL } from "@/bridge/env";
@@ -9,6 +9,7 @@ import { useAct } from "@/data/use-act";
 import { Button } from "@/ui/button";
 import { Choices } from "@/ui/choices";
 import { Field } from "@/ui/field";
+import { go } from "@/ui/go";
 import { List, Row } from "@/ui/list";
 import { T } from "@/ui/text";
 import { useColors } from "@/ui/theme";
@@ -16,6 +17,7 @@ import { removePlayerFromTeam, setPlayerClaimEmail, updatePlayerRole } from "~/a
 import { useAuth } from "~/lib/auth";
 import { correctName } from "~/lib/correct-name";
 import { formatPlayerRole } from "~/lib/cricket";
+import { GUEST_NOTE } from "~/lib/squad-claims";
 import { NameForm } from "./name-form";
 import { claimText, SQUAD_ROLES } from "./team";
 import type { ViewProps } from "./team-sheet";
@@ -30,7 +32,9 @@ export function PlayerMenu({ d: { team }, viewer, player, onView, onClose }: OfP
   const { act, busy } = useAct();
   const { sending, note, send } = useSendLink(player.user_id);
   const name = nameOf(player);
-  const claim = viewer.claims[player.user_id];
+  const from = viewer.guests?.[player.user_id];
+  // Only the team they are from says who they are.
+  const claim = from ? undefined : viewer.claims[player.user_id];
   const now = player.role_in_team || "player";
   const make = (role: string) => act(() => updatePlayerRole(team.id, player.user_id, role), role === "player" ? `${name} is a regular player` : `${name} is ${formatPlayerRole(role).toLowerCase()}`).then((done) => done && onClose());
   return (
@@ -38,6 +42,7 @@ export function PlayerMenu({ d: { team }, viewer, player, onView, onClose }: OfP
       {/* A tap on the role they have takes it back. */}
       <Choices label="Role" items={SQUAD_ROLES} value={now} onChange={(role) => { if (!busy && (role || "player") !== now) void make(role || "player"); }} />
       <List>
+        {from ? <Row testID="from-team" icon={UsersRound} title={`From ${from.name}`} note={GUEST_NOTE} noteLines={3} onPress={() => { onClose(); go(`/teams/${from.id}`); }} /> : null}
         {claim ? <Row testID="send-link" icon={Send} title={note ? "Send it" : "Send their link"} note={note ?? `Whoever opens it and signs in is ${name}`} noteLines={5} disabled={sending} end={sending ? <ActivityIndicator color={colors.brand} /> : undefined} onPress={() => void send(team.id).then((sent) => sent && onClose())} /> : null}
         {claim ? <Row testID="claim" icon={Mail} title={claim.state === "invited" ? "Change or take back the invitation" : "Invite them by email"} note={claim.state === "invited" ? claim.maskedEmail : "If you know the Google email they sign in with"} onPress={() => onView({ at: "claim", player })} /> : null}
         {claim ? <Row testID="correct-name" icon={Pencil} title="Correct the name" note="If it was misspelt" onPress={() => onView({ at: "name", player })} /> : null}

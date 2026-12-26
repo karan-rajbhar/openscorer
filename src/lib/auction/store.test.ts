@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
+import { setBlock } from "~/lib/blocks/store";
 import { MemoryDataSource, type Doc } from "~/lib/firebase/datasource";
 import { derivedFieldsDataSource } from "~/lib/firebase/derived-fields";
 import { acceptInvitations, revokeInvitation } from "~/lib/firebase/rpc/access";
@@ -201,6 +202,14 @@ async function ready(rules: Partial<AuctionRules> = {}) {
   await addPoolPlayers(ds, ORG, T, ["p1", "p2", "p3", "p4", "p5", "p6"]);
 }
 
+const REQUEST = "11111111-aaaa-4bbb-8ccc-222222222222";
+/** A player made in the auction, by name. */
+async function newOne(name = "Rahul S"): Promise<string> {
+  await createPoolPlayer(ds, ORG, T, name, REQUEST);
+  const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
+  return pool.players.find((p) => p.name === name)!.id;
+}
+
 async function results() {
   return resultsOf(await ds.getById(AUCTION_RESULTS, T))!;
 }
@@ -288,23 +297,43 @@ describe("the pool", () => {
     expect((await addPoolPlayers(ds, ORG, T, ["p1"])).added).toBe(0);
   });
 
-  it("leaves out another team's player without an account", async () => {
-    await createAuction(ds, ORG, T);
-    const result = await addPoolPlayers(ds, ORG, T, ["outsider", "p2"]);
-    expect(result.added).toBe(1);
-    expect(result.skipped).toEqual([
-      expect.objectContaining({ id: "outsider", name: "Player outsider" }),
+  it("takes another team's player without an account, who goes to their buyer as a guest", async () => {
+    await ready();
+    expect(await addPoolPlayers(ds, ORG, T, ["outsider"])).toEqual({ added: 1, skipped: [] });
+    await send({ type: "start" });
+    for (const player of ["outsider", "p1"]) {
+      await send({ type: "next", player_id: player });
+      await send({ type: "bid", team_id: "ta", amount: 200 });
+      await send({ type: "sell" });
+    }
+    await syncSquads(ds, ORG, T);
+    const squad = ds.all("team_players").filter((r) => r.team_id === "ta");
+    expect(squad.find((r) => r.user_id === "outsider")).toMatchObject({ guest: true });
+    expect(squad.find((r) => r.user_id === "p1")).not.toHaveProperty("guest");
+  });
+
+  it("leaves out a player of a team led by somebody who has blocked the organiser", async () => {
+    await ready();
+    const made = await newOne();
+    await setBlock(ds, "stranger", ORG, true);
+    const { added, skipped } = await addPoolPlayers(ds, ORG, T, ["outsider", "p2"]);
+    expect(added).toBe(0);
+    expect(skipped).toEqual([
+      { id: "outsider", name: "Player outsider", reason: "This player cannot be added." },
     ]);
+    await expect(mergePoolPlayer(ds, ORG, T, made, "outsider")).rejects.toThrow(
+      "This player cannot be added.",
+    );
+    expect(await ds.getById("users", made)).not.toBeNull();
   });
 
   it("refuses nobody who is in it already, whoever put them there", async () => {
     await createAuction(ds, ORG, T);
     await setRegistrationOpen(ds, ORG, T, true);
     const { id } = await submitRegistration(ds, T, { name: "Player outsider" });
-    // By an organiser who runs their team.
-    await ds.update("teams", "tx", { created_by: ORG });
     await addPoolPlayers(ds, ORG, T, ["outsider"]);
-    await ds.update("teams", "tx", { created_by: "stranger" });
+    // Who leads their team blocks the organiser only now.
+    await setBlock(ds, "stranger", ORG, true);
     await approveRegistration(ds, ORG, T, id, { player_id: "outsider" });
     expect(await listRegistrations(ds, ORG, T)).toMatchObject([
       { status: "approved", player_id: "outsider" },
@@ -2133,14 +2162,6 @@ describe("a player's figures", () => {
 });
 
 describe("a new player who was somebody already", () => {
-  const REQUEST = "11111111-aaaa-4bbb-8ccc-222222222222";
-
-  async function newOne(name = "Rahul S"): Promise<string> {
-    await createPoolPlayer(ds, ORG, T, name, REQUEST);
-    const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
-    return pool.players.find((p) => p.name === name)!.id;
-  }
-
   it("is merged into them: their place, price and sale go to the player", async () => {
     await ready({
       categories: [
@@ -2271,16 +2292,12 @@ describe("a new player who was somebody already", () => {
     }
   });
 
-  it("cannot bring in another team's player without an account", async () => {
+  it("may be another team's player without an account", async () => {
     await ready();
     const made = await newOne();
-    await expect(mergePoolPlayer(ds, ORG, T, made, "outsider")).rejects.toThrow(
-      AuctionError,
-    );
-    expect((await ds.getById(AUCTION_POOL, T))!.player_ids).not.toContain(
-      "outsider",
-    );
-    expect(await ds.getById("users", made)).not.toBeNull();
+    await mergePoolPlayer(ds, ORG, T, made, "outsider");
+    expect((await ds.getById(AUCTION_POOL, T))!.player_ids).toContain("outsider");
+    expect(await ds.getById("users", made)).toBeNull();
   });
 
   it("is refused when both came up in the auction", async () => {
