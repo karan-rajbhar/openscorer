@@ -28,7 +28,7 @@ import { closeClaims } from "./claim-docs";
 import { PLAYER_LINKS } from "./claims";
 import { allOf, deleteWhere, idsIn, unfollow, where } from "./delete-account";
 import { beingPlayedBy, inAuction, PROFILE_TABLES, recordedMatches, stillReferenced } from "./merge-player";
-import { handOn, runBy, squadTeamsOf, teamsWithSay } from "./whose-player";
+import { heirsOf, homeOf, runBy, squadTeamsOf, teamsWithSay } from "./whose-player";
 
 interface Asking {
   ds: DataSource;
@@ -129,10 +129,16 @@ export async function deleteTeam(ctx: TeamDeletionContext, teamId: string): Prom
     () => unfollow(ds, "team", teamId),
     () => ctx.deletePhotos(teamId),
   ]);
+  // The side of next season, say, before anybody who only took them along.
+  const heirs = await heirsOf(ds, teamId, (_, has) => runBy(ds, has, String(ctx.uid)));
   const needed = await runScoringTransaction(ctx, async (t) => {
     // A match with it may have been made in the meantime.
     const now = await neededBy(t, teamId);
     if (now) return now;
+    for (const player of await t.getByIds("users", [...heirs.keys()])) {
+      const home_ids = homeOf(player).includes(teamId) && !gone.includes(player.id) && heirs.get(player.id);
+      if (home_ids) t.patch("users", player.id, { home_ids });
+    }
     for (const id of gone) for (const table of PROFILE_TABLES) t.delete(table, id);
     for (const table of ITS_ROWS) {
       for (const row of await t.where(table, [["team_id", "==", teamId]])) t.delete(table, row.id);
@@ -141,8 +147,6 @@ export async function deleteTeam(ctx: TeamDeletionContext, teamId: string): Prom
     return null;
   });
   if (needed) return { stays: needed, gone: [] };
-  // The side of next season, say, before anybody who only took them along.
-  await handOn(ds, teamId, (_, has) => runBy(ds, has, String(ctx.uid)));
   forgetMetadata(teamId);
   await syncClubTeamCounts(ds, { table: "teams", op: "delete", before: team, after: null });
   return { stays: null, gone };

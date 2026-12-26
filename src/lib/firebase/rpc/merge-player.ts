@@ -48,6 +48,8 @@ import { assertMayAddPlayers, rewriteUserReferences } from "./profiles";
 import { movePlayer, type ScoringContext } from "./scoring";
 import {
   assertHasSay,
+  forGood,
+  heirOf,
   keptFrom,
   named,
   noLongerLeads,
@@ -198,7 +200,7 @@ export async function mergePlayer(
       throw new DbQueryError("players_played_together", "22000");
     }
     // Whose the one who stays is stays so, whatever comes across.
-    await settleWhose(ctx.ds, checked.whose, args.teamId);
+    await settleWhose(ctx.ds, forGood(checked.whose), args.teamId);
     await runScoringTransaction(ctx, (t) =>
       giveTo(t, { from, to, how: "hand", by: [ctx.uid!] }),
     );
@@ -405,7 +407,8 @@ export async function stillReferenced(ds: DataSource, userId: string, but?: stri
  * Takes a replaced duplicate off a squad, for whoever scores the match and may
  * (`mayTakeOff`). Their profile goes too once nothing names it, so they stop
  * turning up in searches: that of a player the caller has the say over, or whose
- * name was typed for this match. Only a placeholder with no matches recorded, and
+ * name they typed for this side. Typed for the wrong one, it goes along to the
+ * squad that has the player now. Only a placeholder with no matches recorded, and
  * no part in one that is being played.
  */
 export async function removeLeftoverPlayer(
@@ -436,11 +439,15 @@ export async function removeLeftoverPlayer(
   // Another scorer was first, and somebody else has them still.
   if (!row) return { profile_removed: false };
   if (!(await mayTakeOff(ds, uid, row))) throw new DbQueryError("not_authorized", "42501");
-  const [say, match] = await Promise.all([teamsWithSay(ds, userId), ds.getById("matches", matchId)]);
-  const typedForIt = String(profile.created_at ?? "") > String(match?.created_at ?? "~");
-  const theirs =
-    (await runBy(ds, say, uid)).length === say.length ||
-    (typedForIt && say.every((team) => team.id === teamId));
+  const say = await teamsWithSay(ds, userId);
+  // Whoever typed the name put them in there with it, not somebody later on.
+  const typed =
+    row.added_by === uid &&
+    Math.abs(Date.parse(String(row.created_at)) - Date.parse(String(profile.created_at))) < 60_000 &&
+    say.every((team) => team.id === teamId);
+  const theirs = typed || (await runBy(ds, say, uid)).length === say.length;
+  const home_ids = typed ? await heirOf(ds, profile, teamId, (_, has) => runBy(ds, has, uid)) : [];
+  if (home_ids.length) await ds.update("users", userId, { home_ids });
   await noLongerLeads(ds, teamId, userId);
   await ds.delete("team_players", row.id);
   const others = await ds.query(

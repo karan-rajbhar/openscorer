@@ -33,7 +33,7 @@ import {
   createPlaceholderProfile,
 } from "~/lib/firebase/rpc/profiles";
 import { isWaiting } from "~/lib/firebase/rpc/streamers";
-import { handOn, keptFrom, playersOfOthers, settleWhose, whoseAre } from "~/lib/firebase/rpc/whose-player";
+import { heirsOf, keptFrom, playersOfOthers, settleWhose, whoseAre } from "~/lib/firebase/rpc/whose-player";
 import { followKey, renameFollowTarget } from "~/lib/follows/store";
 import { isHere } from "~/lib/former-player";
 import { CAREER_COLLECTION } from "~/lib/firebase/stats.mjs";
@@ -1999,9 +1999,10 @@ async function deleteLists(ds: DataSource, id: string): Promise<void> {
 /** Removes everything of the auction (with its tournament). */
 export async function deleteAuction(ds: DataSource, id: string): Promise<void> {
   const sales = resultsOf(await ds.getById(AUCTION_RESULTS, id))?.sales ?? [];
-  await handOn(ds, id, (player) =>
+  const heirs = await heirsOf(ds, id, (player) =>
     ds.getByIds("teams", sales.filter((s) => s.player_id === player).map((s) => s.team_id)),
   );
+  await Promise.all([...heirs].map(([player, home_ids]) => ds.update("users", player, { home_ids })));
   await deleteLists(ds, id);
   for (const table of OWN_DOCS) await ds.delete(table, id);
 }

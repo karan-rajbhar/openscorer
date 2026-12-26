@@ -198,6 +198,39 @@ describe("a player without an account, picked by somebody else", () => {
       expect(await say()).toEqual(["t1"]);
     });
 
+    it("also when the first team lets them go at that very moment", async () => {
+      const query = w.ds.query.bind(w.ds);
+      let there = true;
+      const looks = vi.spyOn(w.ds, "query").mockImplementation(async (table, ...rest) => {
+        if (table === "team_players" && there && rest[0].length === 1 && rest[0][0]!.field === "user_id") {
+          there = false;
+          await w.ds.delete("team_players", `t1-${PLAYER}`);
+        }
+        return query(table, ...rest);
+      });
+      await pick();
+      looks.mockRestore();
+      expect(await home()).toEqual(["t1"]);
+    });
+
+    it("as one team of each who made one, however many sides they had them in", async () => {
+      for (const n of [3, 4, 5]) {
+        await w.team(`t${n}`, `Day Side ${n}`, n === 4 ? "scorer" : "cap1");
+        await w.inSquad(`t${n}`, PLAYER);
+      }
+      const reads = vi.spyOn(w.ds, "getByIds");
+      await pick();
+      expect(await home()).toEqual(["t1", "t4"]);
+      const teams = reads.mock.calls.filter(([table]) => table === "teams").flatMap(([, ids]) => ids);
+      expect(teams).toHaveLength(new Set(teams).size);
+      // Off one of those sides and still in another: they say as before who it is.
+      await w.ds.delete("team_players", `t1-${PLAYER}`);
+      expect((await say()).sort()).toEqual(["t1", "t4"]);
+      await w.ds.delete("team_players", `t3-${PLAYER}`);
+      await w.ds.delete("team_players", `t5-${PLAYER}`);
+      expect(await say()).toEqual(["t4"]);
+    });
+
     it("no longer once they have an account and say so themselves", async () => {
       await pick();
       await w.ds.insert("users_private", [{ id: PLAYER, email: "edvin@example.com" }]);
@@ -268,6 +301,24 @@ describe("a player without an account, picked by somebody else", () => {
     });
   });
 
+  it("goes to the next team of whoever deletes the first, also when that stops half way and is sent again", async () => {
+    await pick();
+    await w.team("t3", "Next Season", "cap1");
+    await addTeamPlayer(w.ds, "cap1", "t3", PLAYER);
+    const ctx = { ...w.as("cap1"), deletePhotos: async () => undefined };
+    // Whatever it asks for after the team is gone gets no answer.
+    const query = w.ds.query.bind(w.ds);
+    const stop = vi.spyOn(w.ds, "query").mockImplementation(async (...args) => {
+      if (!(await w.raw.getById("teams", "t1"))) throw new Error("UNAVAILABLE");
+      return query(...args);
+    });
+    await deleteTeam(ctx, "t1").catch(() => undefined);
+    stop.mockRestore();
+    await deleteTeam(ctx, "t1");
+    expect(await w.ds.getById("teams", "t1")).toBeNull();
+    expect(await say()).toEqual(["t3"]);
+  });
+
   describe("signs in and says \"That's me\"", () => {
     it("and only the first team is asked, for the matches of both", async () => {
       await w.match("m1", [PLAYER]);
@@ -323,6 +374,16 @@ describe("a player without an account, picked by somebody else", () => {
       await claimPlayer(w.as(ME), PLAYER);
       await answerClaim(w.as("cap1"), MINE, true);
       expect(await w.ds.getById("teams", "t3")).toMatchObject({ captain_id: ME });
+    });
+
+    it("nor by the first team naming that captain its own, who was not asked", async () => {
+      await pick();
+      await w.ds.update("teams", "t2", { captain_id: PLAYER });
+      await addTeamPlayer(w.ds, "cap1", "t1", "cap2");
+      await w.ds.update("teams", "t1", { vice_captain_id: "cap2" });
+      await claimPlayer(w.as(ME), PLAYER);
+      await answerClaim(w.as("cap1"), MINE, true);
+      expect(await w.ds.getById("teams", "t2")).toMatchObject({ captain_id: null });
     });
 
     it("nor by an invitation of the first team", async () => {
@@ -515,6 +576,42 @@ describe("a player without an account, picked by somebody else", () => {
       expect(await whose()).toEqual(["t2"]);
     });
 
+    it.each([[["cup"]], [undefined]])("and once that is over, that first team's for good (written: %s)", async (home_ids) => {
+      if (home_ids) await w.ds.update("users", "typed", { home_ids });
+      await w.ds.update("auctions", "cup", { status: "finished" });
+      await addTeamPlayer(w.ds, "cap1", "t1", "typed");
+      expect(await w.ds.getById("users", "typed")).toMatchObject({ home_ids: ["t1"] });
+      await addTeamPlayer(w.ds, "cap2", "t2", "typed");
+      await w.ds.delete("team_players", String(entry("t1", "typed")!.id));
+      expect(await whose()).toEqual(["t1"]);
+      // Put back after a mistake, they are its own.
+      await addTeamPlayer(w.ds, "cap1", "t1", "typed");
+      expect(entry("t1", "typed")).not.toHaveProperty("guest");
+    });
+
+    it("also if that team had taken them while it went on, and let them go since", async () => {
+      await w.ds.update("users", "typed", { home_ids: ["cup"] });
+      await addTeamPlayer(w.ds, "cap1", "t1", "typed");
+      await w.ds.update("auctions", "cup", { status: "finished" });
+      await w.ds.delete("team_players", String(entry("t1", "typed")!.id));
+      await addTeamPlayer(w.ds, "cap2", "t2", "typed");
+      expect(entry("t2", "typed")).toMatchObject({ guest: true });
+      expect(await whose()).toEqual(["t1"]);
+    });
+
+    it.each([[["cup"]], [undefined]])("and the buyer's for good, once its captain made a player of theirs one with them (written: %s)", async (home_ids) => {
+      if (home_ids) await w.ds.update("users", "typed", { home_ids });
+      const sold = (team_id: string) => ({ sales: [{ player_id: "typed", team_id }] });
+      await w.ds.insert("auction_results", [{ id: "cup", ...sold("t1") }]);
+      await addTeamPlayer(w.ds, "cap2", "t2", "typed");
+      await w.match("m1", [PLAYER]);
+      await mergePlayer(w.as("cap1"), { teamId: "t1", from: PLAYER, to: "typed" });
+      await w.ds.update("auction_results", "cup", sold("t2"));
+      expect(w.matchesOf("typed")).toEqual(["m1"]);
+      expect(await whose()).toEqual(["t1"]);
+      await expect(makePlayerLink(w.as("cap2"), "t2", "typed")).rejects.toThrow("from_another_team");
+    });
+
     it("or has had them as its own", async () => {
       await w.inSquad("t1", "typed");
       expect(await whose()).toEqual(["t1"]);
@@ -565,6 +662,32 @@ describe("a player without an account, picked by somebody else", () => {
     expect(await stays("cap2")).toBe(true);
     await w.ds.update("teams", "t1", { vice_captain_id: "cap2" });
     expect(await stays("cap2")).toBe(false);
+  });
+
+  it("typed for the wrong side of a match, goes along to the right one", async () => {
+    await w.match("m1", [], { live: true });
+    await w.ds.update("matches", "m1", { created_by: "cap1" });
+    const { user_id } = await createTeamPlayer(w.ds, "cap1", "tx", "Imran Qureshi", null, "m1");
+    await addTeamPlayer(w.ds, "cap1", "t1", user_id, "m1");
+    await expect(removeLeftoverPlayer(w.ds, "cap1", { matchId: "m1", teamId: "tx", userId: user_id })).resolves.toEqual({ profile_removed: false });
+    expect(w.squadsOf(user_id)).toEqual(["t1"]);
+    expect((await teamsWithSay(w.ds, user_id)).map((team) => team.id)).toEqual(["t1"]);
+    await expect(makePlayerLink(w.as("cap1"), "t1", user_id)).resolves.toMatchObject({ player: { id: user_id } });
+  });
+
+  it("let go by the first team, is not gone by a scorer who puts them back in it, nor theirs", async () => {
+    await w.match("m1", [], { live: true });
+    await w.ds.update("matches", "m1", { created_by: "cap2", team2_id: "t2" });
+    // Typed long after that match was made.
+    const { user_id } = await createTeamPlayer(w.ds, "cap1", "t1", "Imran Qureshi");
+    await w.raw.update("users", user_id, { created_at: "2026-12-20T09:00:00.000Z" });
+    await w.ds.delete("team_players", String(entry("t1", user_id)!.id));
+    for (const also of [false, true]) {
+      if (also) await addTeamPlayer(w.ds, "cap2", "t2", user_id);
+      await addTeamPlayer(w.ds, "cap2", "t1", user_id, "m1");
+      await expect(removeLeftoverPlayer(w.ds, "cap2", { matchId: "m1", teamId: "t1", userId: user_id })).resolves.toEqual({ profile_removed: false });
+      expect((await teamsWithSay(w.ds, user_id)).map((team) => team.id)).toEqual(["t1"]);
+    }
   });
 
   it("is not gone for good by whoever only took them along", async () => {
