@@ -2,7 +2,8 @@
  * Type definitions for the live cricket broadcast overlay system.
  */
 
-import type { LiveMatchStateRow } from "~/lib/firebase/types";
+import type { LiveEvent, LiveMatchStateRow } from "~/lib/firebase/types";
+import type { OwnColours } from "./overlay-themes";
 import type { StingKind } from "./packages/types";
 
 /**
@@ -30,25 +31,28 @@ type OptionalLiveFields =
 
 /**
  * The live scoreboard as overlays read it (`live_state/{matchId}`): the
- * server's {@link LiveMatchStateRow}, for a known match.
+ * server's {@link LiveMatchStateRow}, for a known match, and when it was
+ * written (ISO): what a stream shows by itself follows from these times.
  */
 export type LiveMatchState = Omit<
   LiveMatchStateRow,
   "match_id" | OptionalLiveFields
 > &
-  Partial<Pick<LiveMatchStateRow, OptionalLiveFields>> & { match_id: string };
+  Partial<Pick<LiveMatchStateRow, OptionalLiveFields>> & {
+    match_id: string;
+    /** The last change of any kind. */
+    updated_at?: string | null;
+    /** The last ball, undo or correction; a new batter or bowler keeps it. */
+    last_change_at?: string | null;
+  };
 
-export type LayoutMode = "bottom" | "top" | "compact" | "broadcast";
+/** Where the score bar sits: along the foot, along the head, or a card in the corner. */
+export type LayoutMode = "bottom" | "top" | "compact";
 /**
- * A theme id as URLs, commands and stored settings carry it: a package id
- * (`packages/manifest.ts`), or a legacy id `resolveOverlayTheme` maps.
+ * A look's id as links, commands and stored settings carry it: one of
+ * `packages/manifest.ts`, or a former one `resolveOverlayTheme` maps.
  */
 export type OverlayTheme = string;
-
-export interface CustomThemeColors {
-  primary: string; // e.g. "#1e3a8a"
-  accent: string; // e.g. "#f59e0b"
-}
 
 export type PresentationCardType =
   | "none"
@@ -67,6 +71,8 @@ export interface ActiveEventSting {
   title: string;
   subtitle?: string;
   detail?: string;
+  /** Who it is about, with what they had done after that ball; none: the words say it all. */
+  about?: Pick<LiveEvent, "player_id" | "name" | "runs" | "balls" | "wickets" | "fours" | "sixes" | "out"> | null;
   accentColor?: string;
   durationMs: number;
 }
@@ -149,10 +155,13 @@ export type BroadcastViewId =
   | "39" // Out Batsman Series
   | "40" // Wagon wheel (striker)
   | "41" // Run rate
+  | "48" // Both sides at this stage
   | "42" // Win predictor
   | "43" // Leaderboard
   | "44" // Next fixture
-  | "45"; // Fall of wickets
+  | "45" // Fall of wickets
+  | "46" // Our sponsors
+  | "47"; // Most wickets
 
 export interface ProducerCommand {
   /**
@@ -173,6 +182,8 @@ export interface ProducerCommand {
     | "TOGGLE_TICKER"
     | "SET_TICKER_TEXT"
     | "SET_SPONSORS"
+    | "SET_COLOURS"
+    /** What a control room left open since before SET_COLOURS sends. */
     | "SET_CUSTOM_COLORS"
     | "SET_MARGIN_OFFSET"
     | "TOGGLE_AUDIO"
@@ -187,11 +198,20 @@ export interface ProducerCommand {
   visible?: boolean;
   /** A theme id (see `~/components/overlay/overlay-themes`). */
   theme?: string;
-  customColors?: CustomThemeColors;
+  /** SET_COLOURS: two colours in place of the look's own; null: its own again. */
+  colours?: OwnColours | null;
+  /** SET_CUSTOM_COLORS. */
+  customColors?: OwnColours;
   layout?: LayoutMode;
   stingType?: "four" | "six" | "wicket" | "milestone" | "free_hit";
   sponsorText?: string;
+  /** SHOW_CARD, SET_BROADCAST_VIEW: goes by itself after so long; absent: it stays. */
   durationMs?: number;
+  /**
+   * SHOW_STRAP, SET_BROADCAST_VIEW: what would hide this line goes as well. A
+   * strap lies under a full card, and a line picked by number under a strap.
+   */
+  alone?: boolean;
   strap?: ActiveLowerThirdStrap;
   tickerText?: string;
   sponsors?: SponsorItem[];
@@ -203,6 +223,8 @@ export interface ProducerCommand {
   broadcastView?: BroadcastViewId | null;
   /** SET_AUTO: automatic graphics, by rule id. */
   auto?: Record<string, { on: boolean; seconds: number }>;
+  /** SET_AUTO: these rules alone change. Else they are all there are, as older apps send them. */
+  only?: boolean;
   /** SET_REPLAY_SCENE: the OBS scene that plays replays ("" saves only). */
   replayScene?: string;
   /** SET_HOLD: hold the overlay while the score is corrected; null ends it. */
@@ -212,9 +234,9 @@ export interface ProducerCommand {
   timestamp: number;
 }
 
-// ---- snapshots the control room sends (no overlay reads) -----------------
+// ---- the tournament's data: read by the overlay, or sent by a control room ----
 
-/** A points table (`standings-cards.tsx`): the producer's tournament view. */
+/** A points table: the producer's tournament view. */
 export interface PointsTableSnapshot {
   /** "Group A", "Points table". */
   title: string;
@@ -275,10 +297,12 @@ export interface SeriesFigures {
   best?: string | null;
 }
 
-/** Everything the control room may hand the overlay for its cards. */
+/** Everything of the tournament that a stream may show. */
 export interface OverlaySnapshots {
   pointsTable?: PointsTableSnapshot | null;
+  /** Most runs, or the list the control room sent in its place. */
   leaderboard?: LeaderboardSnapshot | null;
+  mostWickets?: LeaderboardSnapshot | null;
   nextFixture?: FixtureSnapshot | null;
   /** Tournament figures by player id. */
   series?: Record<string, SeriesFigures> | null;

@@ -1,0 +1,201 @@
+.hero {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  font-family: var(--pkg-font-display);
+  line-height: 1.2;
+}
+
+.photo,
+.plates {
+  position: absolute;
+  inset: 0;
+}
+
+.crest,
+.corner {
+  position: absolute;
+}
+
+.crest > *,
+.corner > * {
+  transform: translate(-50%, -50%);
+}
+
+.name {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.title {
+  font-weight: 780;
+  line-height: 1.22;
+  word-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.sub {
+  font-weight: 640;
+}
+
+.eyebrow {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  font-weight: 620;
+  letter-spacing: 0.02em;
+  text-align: right;
+  text-transform: uppercase;
+  color: var(--air-ink-soft);
+}
+
+.figure {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--air-ink-on);
+}
+
+.value {
+  font-weight: 800;
+  line-height: 1;
+}
+
+.note {
+  margin-top: 6px;
+  font-size: 36px;
+  font-weight: 620;
+  color: var(--air-ink-soft);
+}
+
+.facts {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  color: var(--air-text);
+}
+
+.row {
+  display: flex;
+  flex: 1 1 0;
+}
+
+.fact {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.number {
+  font-weight: 780;
+  line-height: 1.08;
+}
+
+.number[data-strong] {
+  font-weight: 860;
+}
+
+.label {
+  font-size: 29px;
+  font-weight: 600;
+  color: var(--air-text-3);
+}
+
+.more {
+  margin-left: 10px;
+  font-size: 26px;
+  font-weight: 560;
+}
+
+.end {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.sponsor {
+  position: absolute;
+  top: 36px;
+  right: 64px;
+}
+
+/* ---- the photo, the plates; then the name, then the figures ---- */
+
+.photo {
+  animation: from-left 460ms cubic-bezier(0.16, 1, 0.3, 1) 60ms backwards;
+}
+
+.plates {
+  animation: wipes 440ms cubic-bezier(0.3, 0, 0.2, 1) 160ms backwards;
+}
+
+.name,
+.eyebrow {
+  animation: settles 260ms ease-out 400ms backwards;
+}
+
+.corner {
+  animation: lands 340ms cubic-bezier(0.2, 1.25, 0.4, 1) 420ms backwards;
+}
+
+.figure > *,
+.fact > * {
+  animation: settles 260ms ease-out 500ms backwards;
+}
+
+.fact > * {
+  animation-delay: calc(460ms + var(--i) * 25ms);
+}
+
+.end,
+.sponsor {
+  animation: dawns 260ms ease-out 600ms backwards;
+}
+
+@keyframes dawns {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes from-left {
+  from {
+    transform: translateX(-900px);
+  }
+}
+
+@keyframes wipes {
+  from {
+    clip-path: polygon(0 0, 440px 0, 240px 100%, 0 100%);
+  }
+  to {
+    clip-path: polygon(0 0, 2120px 0, 1920px 100%, 0 100%);
+  }
+}
+
+@keyframes settles {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+
+@keyframes lands {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+.hero[data-still] * {
+  animation: none !important;
+}

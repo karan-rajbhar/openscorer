@@ -4,8 +4,8 @@
  * anywhere else. Pure (no React), shared by every package; each package
  * draws them its own way.
  *
- * Re-exports the overlay's small formatters too, so a package needs one
- * import for its data.
+ * Re-exports what `facts.ts` says of a match too, so a look needs one import
+ * for its data.
  */
 
 import {
@@ -19,23 +19,23 @@ import { winPredictorFromLive, type WinEstimate } from "~/lib/win-predictor";
 import type { LiveMatchState } from "../../types";
 
 export {
-  economyText,
-  overTokens,
-  oversText,
-  strikeRateText,
-  teamCode,
-} from "../../overlay-kit";
-export {
   ballsPerOverOf,
+  economyText,
+  inningsBreakOf,
   overlayPhaseOf,
   oversLimitOf,
+  oversText,
+  overTokens,
   sidesOf,
+  strapText,
+  strikeRateText,
+  summaryInningsOf,
+  teamCode,
   tossLineOf,
   type OverlayPhase,
   type Side,
-} from "../../score-bug";
-export { inningsBreakOf, summaryInningsOf } from "../../scorecard-cards";
-export { strapText, type StrapText } from "../../strap-views";
+  type StrapText,
+} from "./facts";
 
 // ---- balls and overs ----------------------------------------------------------
 
@@ -520,16 +520,22 @@ export function playerTeamOf(
   return null;
 }
 
+/** The first `most` of them. Who did nothing is named only where fewer than two did something. */
+function best<T>(inOrder: readonly T[], most: number, did: (row: T) => number): T[] {
+  const some = inOrder.filter((row) => did(row) > 0);
+  return (some.length > 1 ? some : inOrder).slice(0, most);
+}
+
 /** Best batters (by runs, then fewer balls) and bowlers (by wickets, then fewer runs) of an innings. */
 export function inningsLeaders(innings: Innings, bat = 3, bowl = 2) {
+  const batted = (innings.batting_performances ?? [])
+    .filter((b) => b.balls_faced > 0)
+    .sort((a, b) => b.runs_scored - a.runs_scored || a.balls_faced - b.balls_faced);
+  const bowled = (innings.bowling_performances ?? [])
+    .filter((b) => b.balls_bowled > 0)
+    .sort((a, b) => b.wickets_taken - a.wickets_taken || a.runs_conceded - b.runs_conceded);
   return {
-    batters: [...(innings.batting_performances ?? [])]
-      .filter((b) => b.balls_faced > 0)
-      .sort((a, b) => b.runs_scored - a.runs_scored || a.balls_faced - b.balls_faced)
-      .slice(0, bat),
-    bowlers: [...(innings.bowling_performances ?? [])]
-      .filter((b) => b.balls_bowled > 0)
-      .sort((a, b) => b.wickets_taken - a.wickets_taken || a.runs_conceded - b.runs_conceded)
-      .slice(0, bowl),
+    batters: best(batted, bat, (b) => b.runs_scored),
+    bowlers: best(bowled, bowl, (b) => b.wickets_taken),
   };
 }

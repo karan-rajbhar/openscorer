@@ -1,13 +1,11 @@
 "use client";
 
 /**
- * The auction screen's 1920x1080 canvas, scaled to fit any window and
- * centred in it: a projector or a laptop shows the same picture as an OBS
- * source at 1920x1080 (scale 1). The canvas is a transformed box, so the
- * `fixed` graphics inside it are placed on the canvas, not the window.
- *
- * A match's overlay stands on it too where its link says `?fit=1`: a
- * streaming app on a phone gives a web page less than 1920x1080.
+ * The 1920x1080 canvas of an auction's screen and of a match's overlay,
+ * scaled to fit any window and centred in it: a projector, a laptop or a
+ * streaming app on a phone shows the same picture as an OBS source at
+ * 1920x1080 (scale 1). The canvas is a transformed box, so the `fixed`
+ * graphics inside it are placed on the canvas, not the window.
  *
  * `backdrop` paints the whole window behind it for a projector; overlay
  * pages are otherwise transparent (`TransparentPage`), as OBS needs.

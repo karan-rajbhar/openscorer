@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { groundsOf, inTheWay, whatIsOn } from "../../../mobile/src/streams/links";
-import { channelPath, overlayPath } from "~/lib/overlay/channel-link";
+import { channelPath, linkWith, overlayPath } from "~/lib/overlay/channel-link";
 
 vi.mock("~/app/matches/queries", () => ({ getMatch: vi.fn(), getLiveMatchState: vi.fn() }));
 vi.mock("../../app/overlay/[matchId]/overlay-client", () => ({ OverlayClient: () => null }));
@@ -12,20 +12,29 @@ const askedBy = (path: string) => Promise.resolve(Object.fromEntries(new URL(pat
 /** What the site's page gives the part that draws. */
 const drawnBy = (page: ReactElement<{ children: ReactElement[] }>) => page.props.children.at(-1)!.props;
 
+/** Links from before every window got a picture that fits it: they are in streaming apps to this day. */
+const old = (path: string) => `${path}?fit=1`;
+
 describe("the links a streaming app is given", () => {
-  it("show a match as large as the window it is in", async () => {
-    const link = overlayPath(MATCH);
-    expect(link).toBe(`/overlay/${MATCH}?fit=1`);
+  it("show a match, an old one the same", async () => {
+    expect(overlayPath(MATCH)).toBe(`/overlay/${MATCH}`);
     const { default: OverlayPage } = await import("~/app/overlay/[matchId]/page");
-    expect(drawnBy(await OverlayPage({ params: Promise.resolve({ matchId: "test" }), searchParams: askedBy(link) }))).toMatchObject({ fit: true });
-    expect(drawnBy(await OverlayPage({ params: Promise.resolve({ matchId: "test" }), searchParams: Promise.resolve({}) }))).toMatchObject({ fit: false });
+    const shown = async (link: string) => drawnBy(await OverlayPage({ params: Promise.resolve({ matchId: "test" }), searchParams: askedBy(link) }));
+    expect(await shown(overlayPath("test"))).toMatchObject({ matchId: "test" });
+    expect(await shown(old(overlayPath("test")))).toEqual(await shown(overlayPath("test")));
   });
 
   it("do so for a ground too", async () => {
     const link = channelPath("ch_1");
-    expect(link).toBe("/overlay/channel/ch_1?fit=1");
+    expect(link).toBe("/overlay/channel/ch_1");
     const { default: ChannelPage } = await import("~/app/overlay/channel/[channelId]/page");
-    expect(drawnBy(await ChannelPage({ params: Promise.resolve({ channelId: "ch_1" }), searchParams: askedBy(link) }))).toMatchObject({ channelId: "ch_1", fit: true });
+    const shown = async (link: string) => drawnBy(await ChannelPage({ params: Promise.resolve({ channelId: "ch_1" }), searchParams: askedBy(link) }));
+    expect(await shown(link)).toMatchObject({ channelId: "ch_1" });
+    expect(await shown(old(link))).toEqual(await shown(link));
+    // For a camera that is some seconds late, and to line it up.
+    expect(await shown(linkWith(link, { late: 5 }))).toMatchObject({ channelId: "ch_1", delaySeconds: 5, safeZone: false });
+    expect(await shown(linkWith(link, { late: 0, edges: true }))).toMatchObject({ delaySeconds: 0, safeZone: true });
+    expect(linkWith(link, {})).toBe(link);
   });
 });
 

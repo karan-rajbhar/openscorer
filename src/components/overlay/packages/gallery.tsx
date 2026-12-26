@@ -2,35 +2,27 @@
 
 /**
  * The overlay gallery (`/overlay/gallery`, dev only): any element of any
- * package, drawn from the demo match at 1920x1080 over a camera-like
- * picture, so a package can be built and screenshotted without Firebase.
+ * look, drawn from the demo match at 1920x1080 over a camera-like picture,
+ * so a look can be built and screenshotted without Firebase.
  *
  * `?package=<id>&element=<name>&state=<pre|first|live|break|result>`
- * plus `variant` (an element's variant: strap / card / figures / split /
+ * plus `data` (normal, long, alone, photos, bare: `gallery-data.ts`),
+ * `variant` (an element's variant: strap / card / figures / split /
  * career / tournament / team1 / team2 / batting / single / double /
- * baseline), `kind` (a sting: four, six, wicket, fifty, hundred,
+ * baseline / last_out), `kind` (a sting: four, six, wicket, fifty, hundred,
  * three_for, five_for, hat_trick, free_hit; a break: drinks, rain_delay,
- * timeout, innings_break, powerplay), `layout` (where the score bug sits:
- * bottom, top, compact, broadcast; lower thirds keep clear of it) and
- * `bg=day|night`. Without `element`, an index of links.
+ * timeout, innings_break, powerplay), `layout` (where the score bar sits:
+ * bottom, top, compact; lower thirds keep clear of it), `colours`
+ * (the producer's own two, `0f4c81-ffb020`), `turn` (0, 1, 2 …: what the
+ * strip under the score says) and `bg=day|night`. Without `element`, an
+ * index of links. `element=look`: the picture a look is chosen by
+ * ({@link LookFrame}).
  */
 
 import Link from "next/link";
-import {
-  DEMO_BREAK_STATE,
-  DEMO_CAREER,
-  DEMO_FIRST_INNINGS_STATE,
-  DEMO_MATCH_DETAILS,
-  DEMO_MATCH_STATE,
-  DEMO_PRE_STATE,
-  DEMO_RESULT_MATCH,
-  DEMO_RESULT_STATE,
-  DEMO_SNAPSHOTS,
-} from "~/app/overlay/[matchId]/demo-data";
-import type { Match } from "~/lib/match-types";
-import { DEFAULT_CUSTOM_COLOURS } from "../overlay-themes";
-import { overlayPhaseOf } from "../score-bug";
-import { inningsTeamName } from "../scorecard-cards";
+import type { OwnColours } from "../overlay-themes";
+import { strikerNow } from "../auto-graphics";
+import { inningsTeamName, overlayPhaseOf } from "./shared/facts";
 import type {
   ActiveEventSting,
   ActiveLowerThirdStrap,
@@ -38,8 +30,11 @@ import type {
   LiveMatchState,
 } from "../types";
 import { OverlayElement } from "./element";
+import { GALLERY_DATA, GALLERY_STATES, galleryMatch, type GalleryData, type GalleryState } from "./gallery-data";
 import { PACKAGE_MANIFEST } from "./manifest";
-import { OverlayPackageScope } from "./registry";
+import { OverlayPackageScope, resolveOverlayPackage } from "./registry";
+import { InfoTurnContext } from "./shared/info";
+import { scoreText } from "./shared/marks";
 import {
   OVERLAY_ELEMENTS,
   type BreakKind,
@@ -48,23 +43,6 @@ import {
   type OverlayElementProps,
   type StingKind,
 } from "./types";
-
-export const GALLERY_STATES = [
-  "pre",
-  "first",
-  "live",
-  "break",
-  "result",
-] as const;
-export type GalleryState = (typeof GALLERY_STATES)[number];
-
-const STATES: Record<GalleryState, LiveMatchState> = {
-  pre: DEMO_PRE_STATE,
-  first: DEMO_FIRST_INNINGS_STATE,
-  live: DEMO_MATCH_STATE,
-  break: DEMO_BREAK_STATE,
-  result: DEMO_RESULT_STATE,
-};
 
 /** The state an element shows by default (where it has something to say). */
 const DEFAULT_STATE: Partial<Record<OverlayElementId, GalleryState>> = {
@@ -106,6 +84,15 @@ const STING: Record<StingKind, Omit<ActiveEventSting, "id" | "durationMs">> = {
   milestone: { type: "milestone", kind: "milestone", title: "Milestone" },
 };
 
+/** What a bowler did. */
+/** What a bowler has done by then: wickets, runs, balls. */
+const BOWLED: Partial<Record<StingKind, [number, number, number]>> = { three_for: [3, 24, 21], five_for: [5, 31, 23], hat_trick: [4, 26, 22] };
+/** What a batter has: runs, balls, fours, sixes. */
+const BATTED: Partial<Record<StingKind, [number, number, number, number]>> = { six: [34, 28, 5, 1], fifty: [52, 38, 5, 2], hundred: [103, 61, 9, 5] };
+
+const TICKER_TEXT =
+  "Next match: Hillside Comets v Eastgate Owls, Saturday 9.30am at Hillside Recreation Ground";
+
 const BREAK_KINDS: BreakKind[] = [
   "drinks",
   "rain_delay",
@@ -122,10 +109,10 @@ const strap = (s: Omit<ActiveLowerThirdStrap, "id">): ActiveLowerThirdStrap => (
 
 export interface GalleryOptions {
   state: GalleryState;
+  data?: GalleryData;
   variant?: string | null;
   kind?: string | null;
-  theme: string;
-  /** The score bug's layout (default bottom). */
+  /** Where the score bar sits (default bottom). */
   layout?: string | null;
 }
 
@@ -133,7 +120,6 @@ export const GALLERY_LAYOUTS: readonly LayoutMode[] = [
   "bottom",
   "top",
   "compact",
-  "broadcast",
 ];
 
 /** A layout from the URL; bottom when absent or unknown. */
@@ -148,16 +134,16 @@ export function galleryElementProps<E extends OverlayElementId>(
   element: E,
   options: GalleryOptions,
 ): OverlayElementProps[E] {
-  const state = STATES[options.state];
-  const match: Match =
-    options.state === "result" ? DEMO_RESULT_MATCH : DEMO_MATCH_DETAILS;
+  const { state, match, snapshots, sponsors, career } = galleryMatch(
+    options.state,
+    options.data ?? "normal",
+  );
   const base: ElementBaseProps = {
     state,
     match,
-    snapshots: DEMO_SNAPSHOTS,
-    theme: options.theme,
-    customColors: DEFAULT_CUSTOM_COLOURS,
+    snapshots,
     layout: galleryLayoutOf(options.layout),
+    sponsor: sponsors[0]!,
   };
   const v = options.variant ?? undefined;
   const innings = [...(match.innings ?? [])];
@@ -170,8 +156,7 @@ export function galleryElementProps<E extends OverlayElementId>(
   const props: { [K in OverlayElementId]: () => OverlayElementProps[K] } = {
     scoreBug: () => ({
       ...base,
-      sponsor: "Northfield Builders",
-      marginOffsetPx: 0,
+      sponsorLine: `Brought to you by ${sponsors[0]!.name}`,
       phase: overlayPhaseOf(state),
     }),
     batterLowerThird: () => ({
@@ -194,7 +179,7 @@ export function galleryElementProps<E extends OverlayElementId>(
         type: "new_batter",
         badge: "New batter",
         title: state.striker_name ?? "New batter",
-        subtitle: `In at ${state.total_runs ?? 0}/${state.total_wickets ?? 0}`,
+        subtitle: `In at ${scoreText(state.total_runs, state.total_wickets)}`,
       }),
     }),
     newBowler: () => ({
@@ -222,19 +207,30 @@ export function galleryElementProps<E extends OverlayElementId>(
         subtitle: state.current_bowler_name
           ? `Bowler ${state.current_bowler_name}`
           : undefined,
+        // The live row has no balls of an over that has ended.
+        detail: state.this_over_balls || undefined,
       }),
     }),
     sting: () => {
       const kind = (options.kind ?? "four") as StingKind;
       const s = STING[kind] ?? STING.four;
+      const [wickets, conceded, bowled] = BOWLED[kind] ?? [];
+      const [runs, balls, fours, sixes] = BATTED[kind] ?? [];
+      const out = kind === "wicket" ? state.last_wicket : null;
+      const about: ActiveEventSting["about"] = out
+        ? { ...out, wickets: null, fours: 3, sixes: 1, out: { dismissal_type: out.dismissal_type, bowler_name: out.bowler_name, fielder_name: state.last_ball_fielder ?? null } }
+        : wickets
+          ? { player_id: state.bowler_id ?? null, name: state.current_bowler_name, wickets, runs: conceded!, balls: bowled! }
+          : { ...strikerNow(state)!, ...(runs && { runs, balls, fours, sixes }) };
       return {
         ...base,
         kind: s.kind ?? "four",
         sting: {
           id: `gallery-${kind}`,
           durationMs: 600_000,
-          subtitle: state.striker_name ?? undefined,
-          detail: `${state.striker_runs ?? 0} (${state.striker_balls ?? 0})`,
+          about,
+          subtitle: about.name ?? undefined,
+          detail: wickets ? `${wickets}-${conceded}` : `${about.runs} (${about.balls})`,
           ...s,
         },
       };
@@ -257,11 +253,11 @@ export function galleryElementProps<E extends OverlayElementId>(
       ...base,
       slot: "striker",
       mode: v === "tournament" ? "tournament" : "career",
-      profile: DEMO_CAREER,
+      profile: career,
     }),
-    pointsTable: () => ({ ...base, table: DEMO_SNAPSHOTS.pointsTable! }),
-    leaderboard: () => ({ ...base, board: DEMO_SNAPSHOTS.leaderboard! }),
-    nextFixture: () => ({ ...base, fixture: DEMO_SNAPSHOTS.nextFixture! }),
+    pointsTable: () => ({ ...base, table: snapshots.pointsTable! }),
+    leaderboard: () => ({ ...base, board: snapshots.leaderboard! }),
+    nextFixture: () => ({ ...base, fixture: snapshots.nextFixture! }),
     result: () => ({ ...base, innings }),
     matchSummary: () => ({ ...base, innings }),
     inningsBreak: () => ({ ...base, innings }),
@@ -282,6 +278,9 @@ export function galleryElementProps<E extends OverlayElementId>(
       ) as BreakKind;
       return {
         ...base,
+        ...(kind === "powerplay" && {
+          state: { ...base.state, powerplay: { end_over: 6 } },
+        }),
         kind,
         variant: v === "card" ? "card" : "strap",
         strap: strap({ type: kind, title: "" }),
@@ -298,17 +297,13 @@ export function galleryElementProps<E extends OverlayElementId>(
         subtitle: "Lunch is being taken. Both sides return after 40 minutes.",
       }),
     }),
-    sponsors: () => ({
-      ...base,
-      title: state.tournament_name ?? null,
-      sponsors: [
-        { id: "s1", name: "Northfield Builders", tagline: "Building since 1972" },
-      ],
-    }),
+    sponsors: () => ({ ...base, sponsor: sponsors[0]! }),
+    sponsorWall: () => ({ ...base, sponsors }),
     ticker: () => ({
       ...base,
-      text: "Next match: Hillside Comets v Eastgate Owls, Saturday 9.30am at Hillside Recreation Ground",
+      text: TICKER_TEXT,
     }),
+    comparison: () => base,
     runsPerOver: () => base,
     worm: () => base,
     runRates: () => base,
@@ -339,15 +334,54 @@ function Backdrop({ night }: { night: boolean }) {
   );
 }
 
+/** Whatever comes in with a motion stands where that ends. */
+const STILL = `[data-still] *,[data-still] *::before,[data-still] *::after{animation-delay:0s!important;animation-duration:0s!important;animation-iteration-count:1!important}`;
+
+const SOFT_EDGES = {
+  maskImage: "linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent), linear-gradient(#000 94%, transparent)",
+  maskComposite: "intersect",
+} as const;
+
+/**
+ * A look as a picture to choose it by: its score bar and one card, drawn from
+ * the demo match with the parts that go on air, still. 1920x1080, wherever a
+ * box of that size is (`ScaledFrame` makes it small, `scripts/overlay-shots.mjs
+ * --looks` a file for the app).
+ */
+export function LookFrame({ look, colours = null }: { look: string; colours?: OwnColours | null }) {
+  const { scoreBug: Bar, scorecard: Card } = resolveOverlayPackage(look).elements;
+  const bar = galleryElementProps("scoreBug", { state: "live" });
+  const card = galleryElementProps("scorecard", { state: "live", variant: "batting" });
+  return (
+    <div data-still="" className="fixed inset-0 overflow-hidden">
+      <style href="overlay-still" precedence="default">
+        {STILL}
+      </style>
+      <Backdrop night={false} />
+      <OverlayPackageScope theme={look} colours={colours} state={bar.state}>
+        <InfoTurnContext.Provider value={0}>
+          {/* On air a card has the picture to itself: here it makes room for the bar, and its night ends softly. World Stage's reaches further by itself. */}
+          <div className="fixed inset-0 origin-top" style={{ transform: "scale(0.8)", ...(look !== "world-event" && SOFT_EDGES) }}>
+            <Card {...card} />
+          </div>
+          <Bar {...bar} sponsorLine={null} />
+        </InfoTurnContext.Provider>
+      </OverlayPackageScope>
+    </div>
+  );
+}
+
 function GalleryIndex() {
   return (
     <main className="min-h-screen bg-white p-8 font-sans text-[#11132c]">
       <h1 className="text-2xl font-semibold">Overlay gallery</h1>
       <p className="mt-1 max-w-3xl text-sm text-[#63667e]">
-        Every element of every package from the demo match, at 1920×1080.
-        Add <code>state</code> (pre, first, live, break, result),{" "}
+        Every element of every look from the demo match, at 1920×1080. Add{" "}
+        <code>state</code> (pre, first, live, break, result),{" "}
+        <code>data</code> (normal, long, alone, photos, bare),{" "}
         <code>variant</code>, <code>kind</code>, <code>layout</code> (bottom,
-        top, compact, broadcast) and <code>bg=night</code> to a link.
+        top, compact), <code>colours</code> (0f4c81-ffb020) and{" "}
+        <code>bg=night</code> to a link.
       </p>
       {PACKAGE_MANIFEST.map((pkg) => (
         <section key={pkg.id} className="mt-6">
@@ -355,7 +389,7 @@ function GalleryIndex() {
             {pkg.label} <span className="font-normal text-[#63667e]">({pkg.id})</span>
           </h2>
           <ul className="mt-2 flex flex-wrap gap-2 text-sm">
-            {OVERLAY_ELEMENTS.map((el) => (
+            {["look", ...OVERLAY_ELEMENTS].map((el) => (
               <li key={el}>
                 <Link
                   className="rounded border border-[#e2e4ee] px-2 py-1 hover:bg-[#e7e8fd]"
@@ -376,22 +410,44 @@ export interface OverlayGalleryProps {
   packageId: string;
   element: string | null;
   state?: string | null;
+  data?: string | null;
   variant?: string | null;
   kind?: string | null;
-  /** The score bug's layout: bottom (default), top, compact, broadcast. */
   layout?: string | null;
+  colours?: string | null;
+  /** Which turn of the strip under the score: 0 (default), 1, 2 … */
+  turn?: string | null;
+  /** "1": it leaves the picture (as the stage lets it go). */
+  gone?: string | null;
   bg?: string | null;
+}
+
+/** "0f4c81-ffb020": the producer's own two colours. */
+export function galleryColoursOf(text?: string | null): OwnColours | null {
+  const m = /^([0-9a-f]{6})-([0-9a-f]{6})$/i.exec(text ?? "");
+  return m ? { primary: `#${m[1]}`, accent: `#${m[2]}` } : null;
 }
 
 export function OverlayGallery({
   packageId,
   element,
   state,
+  data,
   variant,
   kind,
   layout,
+  colours,
+  turn,
+  gone,
   bg,
 }: OverlayGalleryProps) {
+  if (element === "look") {
+    return (
+      <div className="fixed" style={{ width: 1920, height: 1080, transform: "scale(1)" }}>
+        <LookFrame look={packageId} colours={galleryColoursOf(colours)} />
+      </div>
+    );
+  }
   if (!element || !(OVERLAY_ELEMENTS as readonly string[]).includes(element)) {
     return <GalleryIndex />;
   }
@@ -399,9 +455,9 @@ export function OverlayGallery({
   const stateName = galleryStateOf(id, state);
   const props = galleryElementProps(id, {
     state: stateName,
+    data: GALLERY_DATA.find((d) => d === data),
     variant,
     kind,
-    theme: packageId,
     layout,
   });
   return (
@@ -414,10 +470,12 @@ export function OverlayGallery({
       <Backdrop night={bg === "night"} />
       <OverlayPackageScope
         theme={packageId}
-        customColors={DEFAULT_CUSTOM_COLOURS}
-        state={props.state ?? STATES[stateName]}
+        colours={galleryColoursOf(colours)}
+        state={props.state}
       >
-        <OverlayElement id={id} present props={props} />
+        <InfoTurnContext.Provider value={Number(turn) || 0}>
+          <OverlayElement id={id} present={gone !== "1"} props={props} />
+        </InfoTurnContext.Provider>
       </OverlayPackageScope>
     </div>
   );

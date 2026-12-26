@@ -53,7 +53,6 @@ export default async function OverlayPage({
     sponsor?: string;
     safe?: string;
     delay?: string;
-    fit?: string;
   }>;
 }) {
   const { matchId } = await params;
@@ -65,7 +64,6 @@ export default async function OverlayPage({
   };
   const delaySeconds = Number(query.delay ?? 0) || 0;
   const showSafeZone = query.safe === "true";
-  const fit = query.fit === "1";
 
   if (matchId === "test") {
     return (
@@ -77,7 +75,6 @@ export default async function OverlayPage({
           match={DEMO_MATCH_DETAILS}
           params={linkParams}
           showSafeZone={showSafeZone}
-          fit={fit}
         />
       </>
     );
@@ -96,7 +93,6 @@ export default async function OverlayPage({
         serverNow={serverNow}
         delaySeconds={delaySeconds}
         showSafeZone={showSafeZone}
-        fit={fit}
         notFound={notFound}
       />
     </>

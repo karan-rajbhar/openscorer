@@ -1,5 +1,5 @@
 // @vitest-environment node
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
 import { DEMO_MATCH_DETAILS, DEMO_MATCH_STATE } from "~/app/overlay/[matchId]/demo-data";
@@ -27,11 +27,18 @@ let asked = 0;
 const APP = "../../../mobile";
 const toasts: string[] = [];
 const Say = ({ title, note, what, children }: { title?: string; note?: string; what?: string; children?: string }) => <p>{title ?? what} {note} {children}</p>;
-const more: Record<string, unknown> = { toast: { error: (words: string) => void toasts.push(words) }, Empty: Say, CouldNotLoad: Say, Bone: () => <i data-testid="bone" /> };
+const Plain = parts.Press as ComponentType<Record<string, unknown>>;
+/** A finger that stays on it is the other button of a mouse here, and what is read out stands around it. */
+const Press = ({ onLongPress, accessibilityLabel, ...of }: { onLongPress?: () => void; accessibilityLabel?: string; children?: ReactNode }) => <span aria-label={accessibilityLabel} onContextMenu={onLongPress}><Plain {...of} /></span>;
+const SwitchRow = ({ testID, title, on, onToggle }: { testID: string; title: string; on: boolean; onToggle: () => void }) => <button type="button" data-testid={testID} aria-pressed={on} onClick={onToggle}>{title}</button>;
+const more: Record<string, unknown> = {
+  toast: { error: (words: string) => void toasts.push(words) }, Empty: Say, CouldNotLoad: Say, Bone: () => <i data-testid="bone" />, Press, SwitchRow, Chip: ({ label }: { label: string }) => <b>{label}</b>,
+  useTables: () => ({ data: undefined }), useSending: () => ({ there: { current: true } }),
+};
 const plain = new Proxy(parts, { get: (of, name) => more[name as string] ?? (of as Record<string | symbol, unknown>)[name] });
 for (const file of [
   ...["react-native", "expo-router", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`),
-  ...["bridge/haptics", "bridge/toast", "auction/bar-parts", "ui/button", "ui/go", "ui/list", "ui/press", "ui/screen", "ui/states", "ui/text", "ui/theme"].map((name) => `@/${name}`),
+  ...["bridge/haptics", "bridge/toast", "auction/bar-parts", "data/streams", "data/use-sending", "ui/button", "ui/chip", "ui/field", "ui/go", "ui/list", "ui/press", "ui/screen", "ui/sheet", "ui/states", "ui/text", "ui/theme"].map((name) => `@/${name}`),
   "~/lib/auth", "~/lib/hooks/useKeepConnectionWarm",
 ]) vi.doMock(file, () => plain);
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));
@@ -95,7 +102,12 @@ function remote() {
     now: () => key("on-picture").textContent,
     says: () => key("remote-says").textContent,
     key: (id: string) => ({ look: key(id).dataset.off ? "off" : "on", text: key(id).textContent }),
+    readOut: (id: string) => key(id).closest("[aria-label]")!.getAttribute("aria-label"),
     tap: (id: string) => act(async () => { fireEvent.pointerDown(key(id)); fireEvent.click(key(id)); }),
+    /** The finger stays on it. */
+    hold: (id: string) => act(async () => { fireEvent.pointerDown(key(id)); fireEvent.contextMenu(key(id)); }),
+    /** How long it is still there. */
+    left: () => page.queryByTestId("goes-in")?.textContent ?? null,
   };
 }
 
@@ -113,24 +125,24 @@ afterEach(() => { cleanup(); vi.useRealTimers(); });
 describe("the remote for a stream's graphics", () => {
   it("shows a tap at once, and what is on the picture once the server has it", async () => {
     const { now, says, key, tap } = remote();
-    expect([now(), key("take-off").look]).toEqual(["Only the score", "off"]);
+    expect([now(), key("take-off").look]).toEqual(["The score", "off"]);
     await tap("remote-scorecard");
     expect(key("remote-scorecard").text).toBe("ScorecardSending");
-    expect([now(), says()]).toEqual(["Only the score", "Sending: Scorecard"]);
+    expect([now(), says()]).toEqual(["The score", "Sending: Scorecard"]);
     // Until it is there nothing else goes out: the two could arrive the other way round.
     await tap("remote-scorecard");
-    await tap("remote-toss");
+    await tap("remote-bowler");
     expect(out.map((o) => o.command.type)).toEqual(["SHOW_CARD"]);
     expect(feels.at(-1)).toBe("refused");
     await arrives();
-    expect([now(), says()]).toEqual(["Scorecard", "Stays until you take it off"]);
+    expect([now(), says()]).toEqual(["Scorecard", "Goes by itself"]);
     expect(key("remote-scorecard").text).toBe("ScorecardTap to take it off");
     await pass(AIM_MS);
     await tap("take-off");
     expect(key("take-off").text).toBe("Take it offSending");
     await arrives();
     expect(out.map((o) => o.command.type)).toEqual(["SHOW_CARD", "HIDE_CARD"]);
-    expect(now()).toBe("Only the score");
+    expect(now()).toBe("The score");
   });
 
   it("has it on the picture as soon as the server says so, before the news of it is here", async () => {
@@ -140,14 +152,121 @@ describe("the remote for a stream's graphics", () => {
     expect(now()).toBe("Bowler");
   });
 
+  it("has all the others two taps away, and what is on the picture in sight there too", async () => {
+    const { page, now, key, tap } = remote();
+    expect(page.queryByTestId("desk-fall_of_wickets")).toBeNull();
+    await tap("group-scorecards");
+    expect(key("sheet-take-off")).toEqual({ look: "off", text: "Take it offThe score" });
+    await tap("desk-fall_of_wickets");
+    await arrives();
+    expect(now()).toBe("Fall of wickets");
+    expect(key("sheet-take-off")).toEqual({ look: "on", text: "Take it offFall of wickets, 20 s" });
+    expect(key("desk-fall_of_wickets").text).toBe("Fall of wicketsTap to take it off");
+    // Its group says so when the sheet is closed.
+    expect(key("group-scorecards").text).toContain("On");
+    expect(key("group-charts").text).not.toMatch(/On$/);
+    await pass(AIM_MS);
+    await tap("sheet-take-off");
+    await arrives();
+    expect(out.map((o) => o.command.type)).toEqual(["SET_BROADCAST_VIEW", "SET_BROADCAST_VIEW"]);
+    expect(now()).toBe("The score");
+  });
+
+  it("says once what the drawings on the keys mean, and to who hears the screen on each", async () => {
+    const { page, key, readOut, tap } = remote();
+    expect(key("kinds").text).toBe("Over the whole pictureA line by the scorePlays once");
+    await tap("group-match");
+    expect(page.container.textContent!.split("Over the whole picture")).toHaveLength(2);
+    expect([key("remote-scorecard").text, readOut("remote-scorecard")]).toEqual(["Scorecard", "Scorecard, Over the whole picture"]);
+    expect(readOut("remote-bowler")).toBe(`Bowler, A line by the score, ${DEMO_MATCH_STATE.current_bowler_name}`);
+    expect(readOut("desk-result")).toBe("Result, Over the whole picture, There is no result yet");
+    // What is no graphic has none.
+    expect(readOut("remote-clear-graphics")).toBe("Clear the graphics, The score bar stays");
+  });
+
+  it("keeps a sheet's keys apart from those that say the same", async () => {
+    const { now, says, tap } = remote();
+    await tap("group-players");
+    await tap("desk-career_bowler");
+    expect(says()).toBe("Sending: Bowler, career");
+    await arrives();
+    expect(now()).toBe("Bowler, career");
+  });
+
+  it("counts the seconds a card is still there, and frees its key as it goes", async () => {
+    const { now, says, left, key, tap } = remote();
+    await tap("remote-scorecard");
+    expect(left()).toBeNull();
+    await arrives();
+    expect([left(), says()]).toEqual(["20 s", "Goes by itself"]);
+    await pass(1_000);
+    expect(left()).toBe("19 s");
+    await pass(18_000);
+    expect([now(), left()]).toEqual(["Scorecard", "1 s"]);
+    await pass(1_000);
+    expect([now(), left()]).toEqual(["The score", null]);
+    expect(key("remote-scorecard").text).toBe("Scorecard");
+    expect(out).toHaveLength(1);
+  });
+
+  it("leaves one there that a finger stayed on, or all of them with the switch", async () => {
+    const { now, says, left, tap, hold } = remote();
+    await hold("remote-scorecard");
+    await arrives();
+    await pass(600_000);
+    expect([now(), says(), left()]).toEqual(["Scorecard", "Stays until you take it off", null]);
+    // Taken off with a tap, as any other.
+    await tap("remote-scorecard");
+    await arrives();
+    expect(now()).toBe("The score");
+    await tap("stay");
+    await tap("remote-bowler");
+    await arrives();
+    await pass(600_000);
+    expect([now(), says()]).toEqual(["Bowler", "Stays until you take it off"]);
+    // Grey ones are not held either.
+    await tap("group-match");
+    await hold("desk-result");
+    expect(out).toHaveLength(3);
+  });
+
+  it("shows a line over a card that somebody had left there", async () => {
+    const { now, tap } = remote();
+    await store({ type: "SHOW_CARD", card: "toss", id: "theirs", timestamp: 0 });
+    await tap("remote-bowler");
+    await arrives();
+    expect(now()).toBe("Bowler");
+    await pass(8_000);
+    expect(now()).toBe("The score");
+  });
+
+  it("runs a text along the bottom, and stops it", async () => {
+    const { page, key, tap } = remote();
+    await tap("group-words");
+    expect(page.queryByTestId("stop-text")).toBeNull();
+    fireEvent.input(page.getByTestId("running-text"), { target: { value: "  Tea stall behind the pavilion " } });
+    await tap("run-text");
+    await arrives();
+    expect(out[0]!.command).toMatchObject({ type: "TOGGLE_TICKER", visible: true, tickerText: "Tea stall behind the pavilion" });
+    // The same again is nothing to send.
+    expect((page.getByTestId("run-text") as HTMLButtonElement).disabled).toBe(true);
+    await tap("stop-text");
+    await arrives();
+    expect(out[1]!.command).toMatchObject({ type: "TOGGLE_TICKER", visible: false });
+    // Still there to run it again.
+    expect((page.getByTestId("running-text") as HTMLInputElement).value).toBe("Tea stall behind the pavilion");
+    expect(key("run-text").text).toBe("Run it on the stream");
+  });
+
   it("says that it did not get there, and never sends it later", async () => {
     const { now, key, tap } = remote();
-    await tap("remote-result");
+    await tap("group-match");
+    await tap("desk-result");
     expect(out).toHaveLength(0);
-    await tap("remote-toss");
+    await tap("desk-toss");
     await fails();
     expect(toasts).toEqual(["No connection. Check the internet, then try again."]);
-    expect([now(), key("remote-toss").text]).toEqual(["Only the score", "Toss"]);
+    expect([now(), key("desk-toss").text]).toEqual(["The score", "Toss"]);
     await hear({ down: true });
     await pass(120_000);
     await hear({ down: false });
@@ -157,13 +276,13 @@ describe("the remote for a stream's graphics", () => {
 
   it("does not say so of one that is on the picture, though its answer got lost", async () => {
     const { now, tap } = remote();
-    await tap("remote-toss");
+    await tap("remote-scorecard");
     await store(last().command);
     await fails();
-    expect(now()).toBe("Toss");
+    expect(now()).toBe("Scorecard");
     // Nor once somebody else has put up something after it.
-    await store({ type: "SHOW_CARD", card: "result", id: "theirs", timestamp: 0 });
-    expect(now()).toBe("Result");
+    await store({ type: "SHOW_CARD", card: "toss", id: "theirs", timestamp: 0 });
+    expect(now()).toBe("Toss");
     expect(toasts).toEqual([]);
   });
 
@@ -171,23 +290,27 @@ describe("the remote for a stream's graphics", () => {
     const { says, key, tap } = remote();
     await hear({ down: true });
     expect(says()).toBe("No signal. The keys come back by themselves");
-    for (const id of ["remote-scorecard", "remote-hold-score", "remote-clear-graphics"]) {
+    await tap("group-match");
+    feels.length = 0;
+    for (const id of ["remote-scorecard", "desk-toss", "remote-hold-score", "remote-clear-graphics"]) {
       expect(key(id).look, id).toBe("off");
       await tap(id);
     }
     expect(out).toHaveLength(0);
-    expect(feels).toEqual(["refused", "refused", "refused"]);
+    expect(feels).toEqual(["refused", "refused", "refused", "refused"]);
+    // The page behind the sheet says it, and so does the sheet.
+    expect(key("sheet-take-off")).toEqual({ look: "off", text: "Take it offNo signal. The keys come back by themselves" });
     await hear({ down: false });
     await tap("remote-scorecard");
     expect(out).toHaveLength(1);
   });
 
   it("does not call it now what was there before the phone went into a pocket", async () => {
-    const { now, says, key, tap } = remote();
-    await store({ type: "SHOW_CARD", card: "toss", timestamp: 0 });
+    const { now, says, left, key, tap } = remote();
+    await store({ type: "SHOW_CARD", card: "toss", durationMs: 20_000, timestamp: 0 });
     // Back in the hand: the server is being asked.
     await hear({ status: "paused" });
-    expect([says(), key("take-off").look, key("remote-toss").look]).toEqual(["Reconnecting", "off", "off"]);
+    expect([says(), left(), key("take-off").look, key("remote-bowler").look]).toEqual(["Reconnecting", null, "off", "off"]);
     await tap("take-off");
     expect(out).toHaveLength(0);
     await store({ type: "SHOW_CARD", card: "scorecard", timestamp: 0 });
@@ -204,7 +327,7 @@ describe("the remote for a stream's graphics", () => {
     await pass(7_900);
     expect([now(), key("remote-bowler").text]).toEqual(["Bowler", "BowlerTap to take it off"]);
     await pass(200);
-    expect([now(), key("remote-bowler").text]).toEqual(["Only the score", "Bowler"]);
+    expect([now(), key("remote-bowler").text]).toEqual(["The score", `Bowler${DEMO_MATCH_STATE.current_bowler_name}`]);
     // The next one has its own eight seconds.
     await pass(60_000);
     await tap("remote-batsman");
@@ -212,7 +335,7 @@ describe("the remote for a stream's graphics", () => {
     await pass(7_900);
     expect(now()).toBe("Batter on strike");
     await pass(200);
-    expect(now()).toBe("Only the score");
+    expect(now()).toBe("The score");
   });
 
   it("says for as long as it lasts that the score is held, whoever holds it", async () => {
@@ -222,29 +345,29 @@ describe("the remote for a stream's graphics", () => {
     expect([now(), key("take-off").text]).toEqual(["The stream holds the score", "Let it go on"]);
     await tap("take-off");
     await arrives();
-    expect([now(), key("remote-hold-score").text]).toEqual(["Only the score", "Hold the scoreWhile a mistake is put right"]);
+    expect([now(), key("remote-hold-score").text]).toEqual(["The score", "Hold the scoreWhile a mistake is put right"]);
   });
 
   it("takes two quick taps for one, where the key has changed in between", async () => {
     const { now, tap } = remote();
-    await tap("remote-toss");
+    await tap("remote-scorecard");
     await arrives();
     await pass(AIM_MS - 50);
-    await tap("remote-toss");
+    await tap("remote-scorecard");
     await tap("take-off");
     expect(out).toHaveLength(1);
-    expect(now()).toBe("Toss");
+    expect(now()).toBe("Scorecard");
   });
 
   it("tells whoever was taken off, at the next tap", async () => {
     const { now, says, key, tap } = remote();
     asks = { streamer: false };
-    await tap("remote-toss");
+    await tap("remote-scorecard");
     await fails("Only this match's scorers, organisers and streamers can change its overlay.");
     expect(asked).toBe(1);
-    expect([now(), says()]).toEqual(["Only the score", "You no longer run the graphics of this match"]);
-    for (const id of ["take-off", "remote-toss", "remote-hold-score", "remote-clear-graphics"]) expect(key(id).look, id).toBe("off");
-    await tap("remote-toss");
+    expect([now(), says()]).toEqual(["The score", "You no longer run the graphics of this match"]);
+    for (const id of ["take-off", "remote-scorecard", "remote-hold-score", "remote-clear-graphics"]) expect(key(id).look, id).toBe("off");
+    await tap("remote-scorecard");
     expect(out).toHaveLength(1);
   });
 
@@ -252,10 +375,10 @@ describe("the remote for a stream's graphics", () => {
     const { says, key } = remote();
     asks = { scorer: true };
     await hear({ rev: "b" });
-    expect([asked, key("remote-toss").look]).toEqual([1, "on"]);
+    expect([asked, key("remote-scorecard").look]).toEqual([1, "on"]);
     asks = { scorer: false, streamer: false };
     await hear({ rev: "c" });
-    expect([asked, says(), key("remote-toss").look]).toEqual([2, "You no longer run the graphics of this match", "off"]);
+    expect([asked, says(), key("remote-scorecard").look]).toEqual([2, "You no longer run the graphics of this match", "off"]);
   });
 
   it("is only for who may, and says so to the others", async () => {

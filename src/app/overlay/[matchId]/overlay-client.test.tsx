@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 
 const watches: Array<{
   table: string;
@@ -30,8 +30,10 @@ vi.mock("~/components/overlay/sound-effects", () => ({
   playFreeHitAlert: vi.fn(),
 }));
 
+import type { OverlayElementId } from "~/components/overlay/packages/types";
 import { playSixExplosion } from "~/components/overlay/sound-effects";
 import { buildLiveScorecard } from "~/lib/firebase/live-scorecard";
+import { withPlainLook } from "~/test/plain-look";
 import { OverlayClient } from "./overlay-client";
 import {
   DEMO_MATCH_DETAILS,
@@ -39,9 +41,16 @@ import {
   DEMO_RESULT_MATCH,
 } from "./demo-data";
 
-/** The score as the bar shows it ("138/5"). */
-const SCORE = `${DEMO_MATCH_STATE.total_runs}/${DEMO_MATCH_STATE.total_wickets}`;
+/** What is on the picture, and nothing else (`plain-look.tsx`). */
+const element = (id: OverlayElementId) =>
+  document.querySelector<HTMLElement>(`[data-element="${id}"]`);
+const DEMO_RUNS = DEMO_MATCH_STATE.total_runs!;
 const scoreOf = (runs: number) => `${runs}/${DEMO_MATCH_STATE.total_wickets}`;
+/** Time passes, and what has to leave then has left. */
+const wait = (ms: number) => {
+  act(() => vi.advanceTimersByTime(ms));
+  act(() => vi.advanceTimersByTime(0));
+};
 
 // A new id per test: the live_state listener outlives an unmount briefly.
 let n = 0;
@@ -64,6 +73,7 @@ function renderOverlay(
   );
 }
 
+withPlainLook();
 beforeEach(() => {
   n += 1;
   REAL_ID = `33333333-2222-4333-8444-${String(n).padStart(12, "0")}`;
@@ -86,16 +96,15 @@ describe("OverlayClient", () => {
     ]);
     for (const w of watches)
       expect(w.options?.pauseWhenHiddenMs ?? null).toBeNull();
-    // Only the ribbon's slide timer; no data polling.
-    expect(intervalSpy.mock.calls.every(([, ms]) => ms === 8000)).toBe(true);
+    expect(intervalSpy).not.toHaveBeenCalled();
   });
 
   it("draws once the producer state is in, with nothing to click on air", () => {
     renderOverlay();
     // Not before: no flash of the wrong look.
-    expect(screen.queryByText(SCORE)).toBeNull();
+    expect(element("scoreBug")).toBeNull();
     act(() => watchOf("overlay_state").next(null));
-    expect(screen.getByText(SCORE)).toBeInTheDocument();
+    expect(element("scoreBug")).toHaveTextContent(scoreOf(DEMO_RUNS));
     expect(screen.queryAllByRole("button")).toHaveLength(0);
     expect(screen.queryByText(/connected|offline/i)).toBeNull();
 
@@ -107,24 +116,27 @@ describe("OverlayClient", () => {
         version: 3,
       }),
     );
-    expect(screen.getByText(scoreOf(231))).toBeInTheDocument();
+    expect(element("scoreBug")).toHaveTextContent(scoreOf(231));
   });
 
-  it("is as large as its window where the link asks for that (?fit=1), as in a phone's streaming app", () => {
+  it("shows nothing of a match that is deleted while it is streamed", () => {
+    renderOverlay();
+    act(() => watchOf("overlay_state").next(null));
+    act(() => watchOf("live_state").next({ ...DEMO_MATCH_STATE, match_id: REAL_ID, total_runs: 190, version: 3 }));
+    expect(element("scoreBug")).toHaveTextContent(scoreOf(190));
+    act(() => watchOf("live_state").next(null));
+    wait(1000);
+    expect(document.querySelector("[data-element]")).toBeNull();
+  });
+
+  it("is as large as its window, as in a phone's streaming app", () => {
     vi.stubGlobal("innerWidth", 960);
     vi.stubGlobal("innerHeight", 540);
     try {
-      const canvasOf = () =>
-        screen.getByText(SCORE).closest<HTMLElement>("[data-auction-canvas]");
-      const asEver = renderOverlay();
+      renderOverlay();
       act(() => watchOf("overlay_state").next(null));
-      expect(canvasOf()).toBeNull();
-      asEver.unmount();
-
-      watches.length = 0;
-      renderOverlay({ fit: true });
-      act(() => watchOf("overlay_state").next(null));
-      expect(canvasOf()?.style.transform).toContain("scale(0.5)");
+      const canvas = element("scoreBug")!.closest<HTMLElement>("[data-auction-canvas]")!;
+      expect(canvas.style.transform).toContain("scale(0.5)");
     } finally {
       vi.unstubAllGlobals();
     }
@@ -132,35 +144,33 @@ describe("OverlayClient", () => {
 
   it("draws from the link alone if the producer state is slow", () => {
     renderOverlay();
-    act(() => vi.advanceTimersByTime(3000));
-    expect(screen.getByText(SCORE)).toBeInTheDocument();
+    wait(3000);
+    expect(element("scoreBug")).toHaveTextContent(scoreOf(DEMO_RUNS));
   });
 
   it("shows what the control room put on air, including after a reload", () => {
     renderOverlay();
-    act(() =>
-      watchOf("overlay_state").next({
-        version: 4,
-        at: NOW - 2000,
-        scene: { card: "toss", layout: "top" },
-        strap: {
-          id: "s1",
-          type: "custom",
-          title: "Play resumes at 3:30",
-          durationMs: 8000,
-          at: NOW - 2000,
-        },
-        cue: null,
-      }),
-    );
-    expect(
-      screen.getByText(`${DEMO_MATCH_STATE.team2_name} won the toss`),
-    ).toBeInTheDocument();
-    act(() => vi.advanceTimersByTime(0));
-    expect(screen.getByText("Play resumes at 3:30")).toBeInTheDocument();
+    const strap = {
+      id: "s1",
+      type: "custom",
+      title: "Play resumes at 3:30",
+      durationMs: 8000,
+      at: NOW - 2000,
+    };
+    const put = { version: 4, at: NOW - 2000, scene: {}, strap, cue: null };
+    act(() => watchOf("overlay_state").next(put));
+    wait(0);
+    expect(element("message")).toHaveTextContent("Play resumes at 3:30");
     // Its 8 seconds were up 6 seconds after loading.
-    act(() => vi.advanceTimersByTime(6100));
-    expect(screen.queryByText("Play resumes at 3:30")).toBeNull();
+    wait(5900);
+    expect(element("message")).not.toBeNull();
+    wait(200);
+    expect(element("message")).toBeNull();
+
+    act(() => watchOf("overlay_state").next({ ...put, version: 5, scene: { card: "toss" }, strap: null }));
+    wait(0);
+    expect(element("toss")).toBeInTheDocument();
+    expect(element("scoreBug")).toBeNull();
   });
 
   it("replays an event card on load only when it is a few seconds old", () => {
@@ -173,7 +183,9 @@ describe("OverlayClient", () => {
         cue: { id: "old", kind: "six", at: NOW - 60_000 },
       }),
     );
-    expect(screen.queryByRole("heading", { name: "Six" })).toBeNull();
+    wait(0);
+    expect(element("scoreBug")).toBeInTheDocument();
+    expect(element("sting")).toBeNull();
 
     act(() =>
       watchOf("overlay_state").next({
@@ -183,7 +195,7 @@ describe("OverlayClient", () => {
         cue: { id: "new", kind: "six", at: NOW },
       }),
     );
-    expect(screen.getByRole("heading", { name: "Six" })).toBeInTheDocument();
+    expect(element("sting")).toHaveTextContent("Six");
     // Sound is off unless the control room turns it on.
     expect(playSixExplosion).not.toHaveBeenCalled();
   });
@@ -216,8 +228,8 @@ describe("OverlayClient", () => {
         }),
       );
     ball(113, 4);
-    act(() => vi.advanceTimersByTime(0));
-    expect(screen.getByRole("heading", { name: "Four" })).toBeInTheDocument();
+    wait(1000);
+    expect(element("sting")).toHaveTextContent("Four");
 
     act(() =>
       watchOf("overlay_state").next({
@@ -226,10 +238,10 @@ describe("OverlayClient", () => {
         auto: { four: { on: false, seconds: 4 } },
       }),
     );
-    act(() => vi.advanceTimersByTime(5000));
+    wait(5000);
     ball(114, 4);
-    act(() => vi.advanceTimersByTime(0));
-    expect(screen.queryByRole("heading", { name: "Four" })).toBeNull();
+    wait(1000);
+    expect(element("sting")).toBeNull();
   });
 
   it("holds score changes for ?delay= seconds", () => {
@@ -242,9 +254,10 @@ describe("OverlayClient", () => {
         total_runs: 175,
       }),
     );
-    expect(screen.queryByText(scoreOf(175))).toBeNull();
-    act(() => vi.advanceTimersByTime(10_000));
-    expect(screen.getByText(scoreOf(175))).toBeInTheDocument();
+    wait(9_900);
+    expect(element("scoreBug")).toHaveTextContent(scoreOf(DEMO_RUNS));
+    wait(100);
+    expect(element("scoreBug")).toHaveTextContent(scoreOf(175));
   });
 
   it("holds scorecard changes for ?delay= seconds too", () => {
@@ -267,29 +280,33 @@ describe("OverlayClient", () => {
     const scorecard = () => watchOf("live_scorecard");
     act(() => scorecard().next(card(150, 1) as never));
     const score = (runs: number) => `${runs}/${first.total_wickets}`;
-    expect(screen.getByText(score(150))).toBeInTheDocument();
+    expect(element("scorecard")).toHaveTextContent(score(150));
 
     // A correction to the scorecard waits as long as the score does.
     act(() => scorecard().next(card(154, 2) as never));
-    expect(screen.queryByText(score(154))).toBeNull();
-    act(() => vi.advanceTimersByTime(10_000));
-    expect(screen.getByText(score(154))).toBeInTheDocument();
+    wait(9_900);
+    expect(element("scorecard")).toHaveTextContent(score(150));
+    wait(100);
+    expect(element("scorecard")).toHaveTextContent(score(154));
   });
 
   it("says when the link names no match, instead of a blank source", () => {
     renderOverlay({ initial: null, notFound: true });
     act(() => watchOf("overlay_state").next(null));
     expect(
-      screen.getByText(/does not match a OpenScorer match/),
+      screen.getByText(/does not match an OpenScorer match/),
     ).toBeInTheDocument();
   });
 
   it("reads the match again when it or a squad changes, never per ball", async () => {
-    const potm = () => screen.queryByText(/Player of the match/);
+    const potm = () => element("playerOfTheMatch");
     const fetchMock = vi.fn<(url: string) => Promise<Response>>(async () =>
       Response.json({ live: null, match: DEMO_RESULT_MATCH, serverNow: NOW }),
     );
-    vi.stubGlobal("fetch", fetchMock);
+    // The tournament's tables are another matter (`use-tables.test.tsx`).
+    vi.stubGlobal("fetch", async (url: string) =>
+      url.endsWith("/tables") ? Response.json({ snapshots: {} }) : fetchMock(url),
+    );
     try {
       renderOverlay();
       // The producer has the player of the match on air.
@@ -333,6 +350,35 @@ describe("OverlayClient", () => {
   it("opens no listener for the demo match", () => {
     render(<OverlayClient matchId="test" initial={DEMO_MATCH_STATE} />);
     expect(watches).toHaveLength(0);
-    expect(screen.getByText(SCORE)).toBeInTheDocument();
+    expect(element("scoreBug")).toHaveTextContent(scoreOf(DEMO_RUNS));
+  });
+
+  it("answers two keys: Escape takes off what goes by itself, G shows the guides", () => {
+    renderOverlay();
+    const line = {
+      version: 1,
+      at: NOW,
+      scene: {},
+      strap: { id: "s1", type: "custom", title: "Tea", durationMs: 8000, at: NOW },
+    };
+    act(() => watchOf("overlay_state").next(line));
+    wait(0);
+    expect(element("message")).toBeInTheDocument();
+    const cue = { id: "c1", kind: "six", at: NOW };
+    act(() => watchOf("overlay_state").next({ ...line, version: 2, cue }));
+    wait(0);
+    expect(element("sting")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    wait(0);
+    expect(element("sting")).toBeNull();
+    // Nor does the line come up that was waiting under it.
+    expect(element("message")).toBeNull();
+    expect(element("scoreBug")).toBeInTheDocument();
+
+    const guides = () => screen.queryByRole("img", { name: /Safe-zone/ });
+    fireEvent.keyDown(window, { key: "g" });
+    expect(guides()).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "g" });
+    expect(guides()).toBeNull();
   });
 });

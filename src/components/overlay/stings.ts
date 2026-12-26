@@ -6,6 +6,7 @@
  */
 
 import { formatHowOut, isWicketFall } from "~/lib/cricket";
+import { strikerNow } from "./auto-graphics";
 import {
   playFourFanfare,
   playFreeHitAlert,
@@ -13,11 +14,30 @@ import {
   playSixExplosion,
   playWicketTone,
 } from "./sound-effects";
+import type { StingKind } from "./packages/types";
 import type { ActiveEventSting, LiveMatchState } from "./types";
 
 export type StingType = ActiveEventSting["type"];
 
-const DURATION_MS: Record<StingType, number> = {
+const MILESTONE_KIND: Record<string, StingKind> = {
+  fifty: "fifty",
+  hundred: "hundred",
+  "double hundred": "hundred",
+  "150": "hundred",
+  "three wickets": "three_for",
+  "five wickets": "five_for",
+  "hat-trick": "hat_trick",
+};
+
+/** What a card celebrates, for looks that draw each kind its own way. */
+export function stingKindOf(sting: ActiveEventSting): StingKind {
+  if (sting.kind) return sting.kind;
+  if (sting.type !== "milestone") return sting.type;
+  return MILESTONE_KIND[sting.title.trim().toLowerCase()] ?? "milestone";
+}
+
+/** How long each stands. */
+export const STING_MS: Record<StingType, number> = {
   four: 3800,
   six: 4200,
   wicket: 4500,
@@ -51,7 +71,12 @@ export function stingFor(
   state: LiveMatchState | null,
   id: string,
 ): ActiveEventSting {
-  const base = { id, type, durationMs: DURATION_MS[type] };
+  const base = {
+    id,
+    type,
+    durationMs: STING_MS[type],
+    ...(type !== "wicket" && state?.striker_name && { about: strikerNow(state) }),
+  };
   switch (type) {
     case "four":
       return {
@@ -76,8 +101,16 @@ export function stingFor(
         })
           ? state.last_ball_dismissed_player
           : null;
+      const fell = out && state?.last_wicket?.name === out ? state.last_wicket : null;
       return {
         ...base,
+        ...(fell && {
+          about: {
+            ...fell,
+            wickets: null,
+            out: { dismissal_type: fell.dismissal_type, bowler_name: fell.bowler_name, fielder_name: state?.last_ball_fielder ?? null },
+          },
+        }),
         title: "Wicket",
         subtitle: out ? `${out} out` : undefined,
         detail: out && state ? dismissalLine(state) : undefined,

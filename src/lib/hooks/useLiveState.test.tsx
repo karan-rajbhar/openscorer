@@ -181,13 +181,23 @@ describe("useLiveState", () => {
     expect(watches[0]).toMatchObject({ table: "live_state", id: MATCH_ID });
 
     act(() =>
-      watches[0]!.next({ ...liveDoc(4), updated_at: "2026-10-22T10:00:00.000Z" }),
+      watches[0]!.next({
+        ...liveDoc(4),
+        updated_at: "2026-10-22T10:00:00.000Z",
+        last_change: { uid: "scorer", name: null, at: "2026-10-22T09:59:00.000Z" },
+      }),
     );
     expect(a.result.current.version).toBe(4);
     // When it last changed, for the "Updated 2 min ago" line.
     expect(a.result.current.updatedAt).toBe("2026-10-22T10:00:00.000Z");
     expect(b.result.current.state?.total_runs).toBe(40);
     expect(a.result.current.state).not.toHaveProperty("refs");
+    // What a stream's graphics go by: when it was written, and the last ball.
+    expect(a.result.current.state).toMatchObject({
+      updated_at: "2026-10-22T10:00:00.000Z",
+      last_change_at: "2026-10-22T09:59:00.000Z",
+    });
+    expect(a.result.current.state).not.toHaveProperty("last_change");
 
     a.unmount();
     b.unmount();

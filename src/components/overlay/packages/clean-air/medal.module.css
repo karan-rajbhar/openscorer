@@ -1,0 +1,24 @@
+.medal {
+  position: relative;
+  display: block;
+  flex-shrink: 0;
+}
+
+.crest {
+  position: absolute;
+  max-width: none;
+  object-fit: contain;
+}
+
+/* A square picture: its corners fall outside of the dish. */
+.crest[data-round] {
+  clip-path: circle(50%);
+}
+
+.code {
+  left: 17%;
+  width: 66%;
+  text-align: center;
+  font-weight: 820;
+  text-transform: uppercase;
+}

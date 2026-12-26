@@ -5,7 +5,8 @@
  * A token is `{id}.{secret}`: `id` names its `producer_tokens/{id}` doc
  * (server-only), which keeps the match id and a SHA-256 hash of `secret`,
  * never the secret itself. The full token is shown once, when created.
- * Checking one costs 1 read; the hashes are compared in constant time.
+ * Checking one costs the token and its match (2 reads); the hashes are
+ * compared in constant time.
  * A match has at most one token: creating a new one revokes the old.
  */
 
@@ -13,6 +14,7 @@ import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { isAccountBlocked } from "~/lib/firebase/account-status";
 import type { DataSource } from "~/lib/firebase/datasource";
+import { canProduceOverlay } from "~/lib/firebase/rpc/auth-helpers";
 import type { ProducerTokensRow } from "~/lib/firebase/types";
 
 export const PRODUCER_TOKENS = "producer_tokens";
@@ -43,7 +45,7 @@ async function tokensOf(
   ])) as unknown as ProducerTokensRow[];
 }
 
-/** Whether the match has a token (never the token or its hash). */
+/** Whether the match has a token that works (never the token or its hash). */
 export async function remoteTokenStatus(
   ds: DataSource,
   matchId: string,
@@ -51,7 +53,10 @@ export async function remoteTokenStatus(
   const [latest] = (await tokensOf(ds, matchId)).sort((a, b) =>
     String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")),
   );
-  return { active: Boolean(latest), created_at: latest?.created_at ?? null };
+  return {
+    active: await canProduceOverlay(ds, matchId, latest?.created_by),
+    created_at: latest?.created_at ?? null,
+  };
 }
 
 /** Revokes every token of the match. Returns how many it removed. */
@@ -90,8 +95,8 @@ export async function createRemoteToken(
 
 /**
  * The match a token controls, or null for a malformed, unknown or revoked
- * token, or one whose maker was blocked (1 read when well-formed, none
- * otherwise).
+ * token, or one whose maker was blocked or may no longer run the match's
+ * graphics (2 reads for a right one, none when malformed).
  */
 export async function verifyRemoteToken(
   ds: DataSource,
@@ -109,7 +114,8 @@ export async function verifyRemoteToken(
   const actual = Buffer.from(hashSecret(secret), "hex");
   if (expected.length !== actual.length) return null;
   if (!timingSafeEqual(expected, actual)) return null;
-  // The token needs no session, so a block must end it here.
+  // The token needs no session, so what ends its maker's rights ends it here.
+  if (!(await canProduceOverlay(ds, row.match_id, row.created_by))) return null;
   if (row.created_by && (await isAccountBlocked(row.created_by))) return null;
   return row.match_id;
 }

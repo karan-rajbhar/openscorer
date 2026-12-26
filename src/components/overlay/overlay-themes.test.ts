@@ -1,86 +1,85 @@
 import { describe, expect, it } from "vitest";
 import {
   contrastRatio,
-  LEGACY_OVERLAY_THEME_IDS,
-  OVERLAY_THEME_IDS,
+  DEFAULT_OVERLAY_THEME,
+  FORMER_THEMES,
   OVERLAY_THEMES,
-  overlayPalette,
   readableTextOn,
+  resolveAuctionTheme,
   resolveOverlayTheme,
-  type OverlayPalette,
+  STANDARD_PALETTE,
 } from "./overlay-themes";
-
-/** Every text-on-colour pair a palette draws. */
-const pairs = (p: OverlayPalette): Array<[string, string, string]> => [
-  ["bar", p.barText, p.bar],
-  ["panel", p.panelText, p.panel],
-  ["card", p.cardText, p.card],
-  ["card muted", p.cardMuted, p.card],
-  ["accent", p.accentText, p.accent],
-  ["team 1", p.team1Text, p.team1],
-  ["team 2", p.team2Text, p.team2],
-];
 
 const AA = 4.5;
 
-describe("overlay themes", () => {
-  it("lists the four plain themes first, every theme with a label and description", () => {
-    // Broadcast packages follow the plain ones (packages/manifest.ts).
-    expect(OVERLAY_THEMES.slice(0, OVERLAY_THEME_IDS.length).map((t) => t.id)).toEqual([
-      ...OVERLAY_THEME_IDS,
-    ]);
-    expect(new Set(OVERLAY_THEMES.map((t) => t.id)).size).toBe(OVERLAY_THEMES.length);
+describe("the looks", () => {
+  it("each have a label and a description, the one a stream starts with among them", () => {
+    const ids = OVERLAY_THEMES.map((t) => t.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toContain(DEFAULT_OVERLAY_THEME);
     for (const t of OVERLAY_THEMES) {
       expect(t.label).toMatch(/^[A-Z][a-z]/);
       expect(t.description.length).toBeGreaterThan(10);
     }
   });
 
-  it("maps every old theme id to Standard, unknown ids too", () => {
-    for (const id of LEGACY_OVERLAY_THEME_IDS) {
-      expect(resolveOverlayTheme(id)).toBe("standard");
-    }
-    expect(resolveOverlayTheme("Light")).toBe("light");
-    expect(resolveOverlayTheme("team")).toBe("team");
-    expect(resolveOverlayTheme("neon")).toBe("standard");
-    expect(resolveOverlayTheme(null)).toBe("standard");
+  // Every id there ever was: in links in OBS and in stored streams.
+  it.each([
+    ["franchise-night", ["franchise-night", "standard", "team", "custom", "test-classic", "starsports", "sonysports", "foxcricket", "skysports", "apex", "agni", "dharma", "thunder", "nakshatra", "broadcast", "dark", "emerald"]],
+    ["world-event", ["world-event", "light", "minimal"]],
+    ["summer-bash", ["summer-bash", "hundred-ball", "thehundred", "volt"]],
+  ])("%s stands in for those that are gone", (look, ids) => {
+    for (const id of ids) expect(resolveOverlayTheme(id), id).toBe(look);
   });
 
-  it.each(["standard", "light"])("keeps every %s text at AA contrast", (theme) => {
-    for (const [what, fg, bg] of pairs(overlayPalette(theme))) {
-      expect(contrastRatio(fg, bg), `${theme} ${what}`).toBeGreaterThanOrEqual(AA);
+  it("lead from a former one to one there is", () => {
+    const ids = OVERLAY_THEMES.map((t) => t.id);
+    for (const [former, look] of FORMER_THEMES) {
+      expect(ids, former).toContain(look);
+      expect(ids, former).not.toContain(former);
     }
   });
 
-  it("picks readable text for any custom or team colour", () => {
-    const colours = [
+  it("are found however the id is written, and never none", () => {
+    expect(resolveOverlayTheme(" World-Event ")).toBe("world-event");
+    expect(resolveOverlayTheme("Light")).toBe("world-event");
+    // The last two are words every object knows.
+    for (const none of [null, undefined, "", "neon", "constructor", "__proto__"]) {
+      expect(resolveOverlayTheme(none), String(none)).toBe(DEFAULT_OVERLAY_THEME);
+    }
+  });
+
+  it("are an auction's only where its link names one of today's", () => {
+    expect(resolveAuctionTheme("Summer-Bash")).toBe("summer-bash");
+    for (const other of [null, "", "standard", "light", "constructor"]) {
+      expect(resolveAuctionTheme(other), String(other)).toBe("standard");
+    }
+  });
+});
+
+describe("colours", () => {
+  it("keep every text of an auction's own look at AA contrast", () => {
+    const p = STANDARD_PALETTE;
+    for (const [what, fg, bg] of [
+      ["bar", p.barText, p.bar],
+      ["panel", p.panelText, p.panel],
+      ["card", p.cardText, p.card],
+      ["card muted", p.cardMuted, p.card],
+      ["accent", p.accentText, p.accent],
+      ["team 1", p.team1Text, p.team1],
+      ["team 2", p.team2Text, p.team2],
+    ] as const) {
+      expect(contrastRatio(fg, bg), what).toBeGreaterThanOrEqual(AA);
+    }
+  });
+
+  it("have a text that can be read on them, whatever is picked", () => {
+    for (const c of [
       "#ffffff", "#000000", "#777777", "#808080", "#ffcc00", "#00ff00",
       "#ff0000", "#0000ff", "#1e3a8a", "#f59e0b", "#ec4899", "#14b8a6",
       "#a3e635", "#7c3aed", "#94a3b8",
-    ];
-    for (const c of colours) {
+    ]) {
       expect(contrastRatio(readableTextOn(c), c), c).toBeGreaterThanOrEqual(AA);
-      const custom = overlayPalette("custom", { custom: { primary: c, accent: c } });
-      for (const [what, fg, bg] of pairs(custom)) {
-        expect(contrastRatio(fg, bg), `custom ${c} ${what}`).toBeGreaterThanOrEqual(AA);
-      }
-      const team = overlayPalette("team", { team1: { primary: c }, team2: { primary: c } });
-      for (const [what, fg, bg] of pairs(team)) {
-        expect(contrastRatio(fg, bg), `team ${c} ${what}`).toBeGreaterThanOrEqual(AA);
-      }
     }
-  });
-
-  it("falls back to Standard for a side without colours", () => {
-    const standard = overlayPalette("standard");
-    const team = overlayPalette("team", { team1: { primary: "#b91c1c" }, team2: null });
-    expect(team.team1).toBe("#b91c1c");
-    expect(team.team2).toBe(standard.team2);
-    expect(team.bar).toBe(standard.bar);
-  });
-
-  it("ignores malformed colours", () => {
-    const p = overlayPalette("custom", { custom: { primary: "navy", accent: "#12" } });
-    expect(p.bar).toBe(overlayPalette("standard").bar);
   });
 });

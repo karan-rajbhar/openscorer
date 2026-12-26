@@ -1,0 +1,311 @@
+/* The corner: 600 px wide, 196 px high, its foot 36 px over the edge. */
+
+.score {
+  position: fixed;
+  left: 64px;
+  bottom: 36px;
+  width: 600px;
+  height: 196px;
+  font-family: var(--pkg-font-display);
+  line-height: 1.25;
+  white-space: nowrap;
+  color: var(--air-text);
+}
+
+.whole,
+.bat,
+.bowl,
+.plate {
+  position: absolute;
+  inset: 0;
+}
+
+.plate {
+  bottom: auto;
+  height: 82px;
+}
+
+.medal {
+  position: absolute;
+  left: 2px;
+  top: -6px;
+}
+
+.code {
+  position: absolute;
+  left: 97px;
+  top: 23px;
+  width: 74px;
+  text-align: center;
+  font-weight: 760;
+  text-transform: uppercase;
+}
+
+.runs {
+  position: absolute;
+  left: 220px;
+  top: 0;
+  width: 164px;
+  height: 80px;
+  overflow: hidden;
+  font-weight: 700;
+  color: var(--air-ink-on);
+  text-shadow: var(--air-ink-throw);
+}
+
+.runs .whole {
+  padding-top: 6px;
+}
+
+.overs {
+  position: absolute;
+  left: 416px;
+  top: 4px;
+  display: flex;
+  align-items: baseline;
+  font-size: 20px;
+  font-weight: 560;
+  color: var(--air-ink-soft);
+}
+
+.overs b {
+  margin-right: 2px;
+  font-size: 27px;
+  font-weight: 700;
+  font-stretch: 106%;
+  color: var(--air-ink-on);
+}
+
+.word {
+  margin-left: 8px;
+  font-stretch: 92%;
+  text-transform: uppercase;
+}
+
+.under,
+.upper {
+  position: absolute;
+  left: 386px;
+  top: 42px;
+  width: 186px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: var(--air-ink-on);
+}
+
+.plate[data-whole] .under,
+.upper {
+  left: 60px;
+  width: 500px;
+}
+
+.upper {
+  top: 2px;
+}
+
+.all {
+  position: absolute;
+  inset: 0;
+  color: var(--air-ink-on);
+}
+
+.result {
+  flex: 1 1 0;
+  font-weight: 720;
+  word-spacing: 0.08em;
+}
+
+.strip {
+  position: absolute;
+  inset: 0;
+  transition: transform 0.24s cubic-bezier(0.3, 0, 0.1, 1);
+}
+
+.strip[data-second] {
+  transform: translateY(36px);
+}
+
+.rows {
+  position: absolute;
+  left: 14px;
+  top: 84px;
+  width: 536px;
+  height: 72px;
+  overflow: hidden;
+}
+
+.person {
+  position: absolute;
+  left: 74px;
+  width: 440px;
+  height: 36px;
+}
+
+.bowler {
+  position: absolute;
+  left: 60px;
+  top: 158px;
+  width: 270px;
+  height: 38px;
+}
+
+.over {
+  position: absolute;
+  left: 340px;
+  top: 158px;
+  width: 196px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+}
+
+.side {
+  position: absolute;
+  left: 34px;
+  width: 500px;
+  height: 55px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.side b {
+  font-size: 34px;
+  font-weight: 720;
+  font-stretch: 106%;
+}
+
+.sideName {
+  flex: 1 1 0;
+  font-weight: 700;
+  word-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ---- how it moves: as the bar does, from the medal to the right ---- */
+
+.medal {
+  animation: lands 0.3s cubic-bezier(0.2, 0.9, 0.3, 1) var(--late, 0s) backwards;
+}
+
+.plate,
+.bat,
+.bowl {
+  animation: unrolls 0.4s cubic-bezier(0.16, 0.9, 0.3, 1) calc(var(--late, 0s) + 0.12s) backwards;
+}
+
+.bat {
+  animation-delay: calc(var(--late, 0s) + 0.2s);
+}
+
+.bowl {
+  animation-delay: calc(var(--late, 0s) + 0.28s);
+}
+
+.again {
+  --late: 0.22s;
+}
+
+.shuts {
+  visibility: hidden;
+  animation: unrolls 0.26s cubic-bezier(0.6, 0, 0.9, 0.5) reverse backwards;
+}
+
+@keyframes lands {
+  from {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+@keyframes unrolls {
+  from {
+    visibility: visible;
+    clip-path: polygon(-40px -40px, 60px -40px, -10px 236px, -40px 236px);
+  }
+  to {
+    visibility: visible;
+    clip-path: polygon(-40px -40px, 710px -40px, 640px 236px, -40px 236px);
+  }
+}
+
+.comesIn {
+  animation: slides 0.36s cubic-bezier(0.16, 0.9, 0.3, 1) 0.18s backwards;
+}
+
+.goesOut {
+  visibility: hidden;
+  animation: slides 0.22s cubic-bezier(0.6, 0, 0.9, 0.5) reverse backwards;
+}
+
+@keyframes slides {
+  from {
+    visibility: visible;
+    transform: translateX(-540px);
+  }
+  to {
+    visibility: visible;
+  }
+}
+
+.wipesOn {
+  animation: wipes-on 0.32s cubic-bezier(0.4, 0, 0.2, 1) backwards;
+}
+
+.wipesOff {
+  visibility: hidden;
+  animation: wipes-off 0.32s cubic-bezier(0.4, 0, 0.2, 1) backwards;
+}
+
+.plate {
+  --wipe: 390px;
+}
+
+.plate[data-whole] {
+  --wipe: 40px;
+}
+
+@keyframes wipes-on {
+  from {
+    clip-path: polygon(0 0, var(--wipe) 0, calc(var(--wipe) - 30px) 100%, 0 100%);
+  }
+  to {
+    clip-path: polygon(0 0, 640px 0, 610px 100%, 0 100%);
+  }
+}
+
+@keyframes wipes-off {
+  from {
+    visibility: visible;
+    clip-path: polygon(var(--wipe) 0, 640px 0, 640px 100%, calc(var(--wipe) - 30px) 100%);
+  }
+  to {
+    visibility: visible;
+    clip-path: polygon(640px 0, 640px 0, 640px 100%, 610px 100%);
+  }
+}
+
+.rollsIn {
+  animation: rolls 0.34s cubic-bezier(0.16, 0.9, 0.3, 1) backwards;
+}
+
+.rollsOut {
+  visibility: hidden;
+}
+
+@keyframes rolls {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+.score[data-still] * {
+  animation: none;
+  transition: none;
+}

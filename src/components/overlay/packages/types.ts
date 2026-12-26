@@ -1,27 +1,26 @@
 /**
- * Broadcast packages: a complete look for the overlay (score bug, lower
- * thirds, stings, cards, charts...), chosen by the scene's theme id.
+ * A look: everything a match's stream can show (the score bar, lower thirds,
+ * event cards, full cards, charts), drawn in one hand and chosen by the
+ * scene's theme id.
  *
- * A package supplies components for any of the {@link OVERLAY_ELEMENTS};
- * the stage falls back to the Standard component for each one it leaves
- * out. It also supplies its palette (the `--ov-*` variables every
- * component reads, plus any of its own), its typography and its motion
- * (enter / exit / update per element). The four plain packages (Standard,
- * Light, Team colours, Custom) share the Standard components and differ in
- * palette only.
+ * A look has a component for every one of the {@link OVERLAY_ELEMENTS}, its
+ * palette (the `--ov-*` variables shared parts read, plus its own), its
+ * type and its motion (enter / exit / update for each element).
  *
- * Element components are pure: they draw what their props say, positioned
- * on the 1920x1080 canvas themselves (`fixed`; the stage's canvas). The
- * stage decides when an element is on air, keeps it mounted while its exit
- * plays and passes the latest live row.
+ * Element components are pure: they draw what their props say, placed on the
+ * 1920x1080 canvas by themselves (`fixed`; the stage's canvas). The stage
+ * decides what is on air, never lets two of them lie over each other, keeps
+ * one mounted while its exit plays and passes the latest live row.
+ *
+ * `shared/layout.ts` has the sizes every look keeps to.
  */
 
 import type { ComponentType, CSSProperties } from "react";
 import type { Innings, Match } from "~/lib/match-types";
-import type { CustomColours, OverlayPalette } from "../overlay-themes";
+import type { OverlayPalette, OwnColours } from "../overlay-themes";
 import type { PlayerProfile } from "../overlay-data";
-import type { PlayerSlot } from "../profile-card";
-import type { OverlayPhase } from "../score-bug";
+import type { LookParts } from "./parts";
+import type { OverlayPhase, PlayerSlot } from "./shared/facts";
 import type {
   ActiveEventSting,
   ActiveLowerThirdStrap,
@@ -34,7 +33,7 @@ import type {
   SponsorItem,
 } from "../types";
 
-/** Every element a package can draw, in the gallery's order. */
+/** Every element a look draws, in the gallery's order. */
 export const OVERLAY_ELEMENTS = [
   "scoreBug",
   "batterLowerThird",
@@ -64,7 +63,9 @@ export const OVERLAY_ELEMENTS = [
   "breakStrap",
   "message",
   "sponsors",
+  "sponsorWall",
   "ticker",
+  "comparison",
   "runsPerOver",
   "worm",
   "runRates",
@@ -79,13 +80,15 @@ export interface ElementBaseProps {
   state: LiveMatchState;
   /** The page's match, its innings kept current while a card shows them. */
   match: Match | null;
-  /** Standings, leaders, next match, tournament figures (control room). */
+  /** Points table, leaders, next match, tournament figures. */
   snapshots: OverlaySnapshots | null;
-  /** The scene's theme id (this package's, or a plain one). */
-  theme: string;
-  customColors: CustomColours | null;
-  /** Where the score bug sits (lower thirds keep clear of it). */
+  /** Where the score bar sits: lower thirds keep clear of it. */
   layout: LayoutMode;
+  /**
+   * The sponsor whose turn it is. The corner shows them (`sponsors`); a full
+   * card covers the corner, so it shows them itself, where it has room.
+   */
+  sponsor: SponsorItem | null;
 }
 
 /** Event cards, by what happened. */
@@ -114,8 +117,8 @@ type StrapOrCard = "strap" | "card";
 /** Each element's props. */
 export interface OverlayElementProps {
   scoreBug: ElementBaseProps & {
-    sponsor: string | null;
-    marginOffsetPx: number;
+    /** A producer's short line that takes its turn in the bar ("Brought to you by ..."). */
+    sponsorLine: string | null;
     phase: OverlayPhase;
   };
   /** Strap: the producer's lower third; figures: the suite's figures card. */
@@ -188,11 +191,14 @@ export interface OverlayElementProps {
   };
   /** The producer's notice: custom, message (single / double / baseline), commentary. */
   message: ElementBaseProps & { strap: ActiveLowerThirdStrap };
-  sponsors: ElementBaseProps & {
-    sponsors: SponsorItem[];
-    title: string | null;
-  };
+  /** The corner: the sponsor whose turn it is. Another turn is an update. */
+  sponsors: ElementBaseProps & { sponsor: SponsorItem };
+  /** All of them on a full card: "Our sponsors". */
+  sponsorWall: ElementBaseProps & { sponsors: SponsorItem[] };
+  /** The running text where no bar carries it: without a bar, and beside the corner. */
   ticker: ElementBaseProps & { text: string };
+  /** Both sides after as many balls as the second has faced; after the match their whole innings. */
+  comparison: ElementBaseProps;
   runsPerOver: ElementBaseProps;
   worm: ElementBaseProps;
   runRates: ElementBaseProps;
@@ -226,11 +232,11 @@ export interface ElementMotion {
   update?: MotionSpec;
 }
 
-/** What a package's palette and variables are computed from. */
+/** What a look's palette and variables are computed from. */
 export interface PaletteContext {
   state: LiveMatchState | null;
-  theme: string;
-  customColors: CustomColours | null;
+  /** The producer's own two colours in place of the look's; null: its own. */
+  colours: OwnColours | null;
 }
 
 /** A package's typography. Google Fonts only (`next/font/google`). */
@@ -250,21 +256,16 @@ export interface PackageFonts {
 export interface BroadcastPackage {
   /** The theme id that selects it (`packages/manifest.ts`). */
   id: string;
-  /**
-   * Plain packages follow the app's quiet rules (no decorative motion,
-   * sentence case); broadcast packages may use motion, gradients,
-   * condensed caps and bold type the way TV graphics do.
-   */
-  kind: "plain" | "broadcast";
-  /** The `--ov-*` palette the Standard components (and fallbacks) read. */
+  /** The `--ov-*` palette that shared parts read (the hold screen). */
   palette: (ctx: PaletteContext) => OverlayPalette;
   /** Extra CSS variables for the package's own components. */
   vars?: (ctx: PaletteContext) => Record<string, string>;
   fonts?: PackageFonts;
   /** Motion per element; none: the element appears and goes at once. */
   motion?: Partial<Record<OverlayElementId, ElementMotion>>;
-  /** The package's own components; missing ones fall back to Standard. */
-  elements: Partial<PackageElements>;
+  /** What the shared pieces are put together from (`parts.ts`). */
+  parts: LookParts;
+  elements: PackageElements;
 }
 
 /** The stage root's style for a package (palette, variables, fonts). */

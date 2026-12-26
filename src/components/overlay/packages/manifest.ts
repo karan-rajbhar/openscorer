@@ -1,84 +1,57 @@
 /**
- * The overlay's packages by theme id: names and descriptions only (pure,
- * so the server's overlay_state model can validate theme ids without
- * importing components). The components live in `registry.tsx`.
+ * The looks of the graphics by theme id: names and descriptions only (pure,
+ * so the server's overlay_state model can check ids without importing
+ * components). The components live in `registry.tsx`.
  *
- * Adding a package: an entry here and one in `registry.tsx`, with the
- * same id. Names describe the look ("Night stadium", "Bold stripes"):
- * no league, competition or broadcaster names, logos or marks.
+ * Few, and each as good as on television: every one of them draws all
+ * elements (`types.ts`), keeps the sizes of `shared/layout.ts` and passes the
+ * same extremes (`gallery-data.ts`).
+ *
+ * Adding a look: an entry here and one in `registry.tsx`, with the same id.
+ * An id stays for good: streams keep it, and phones with an older app know
+ * three of them (Gold, Electric and World Stage took over those of the looks
+ * before them). Names describe the look: no league, competition or
+ * broadcaster names, logos or marks.
  */
 
 export interface PackageManifestEntry {
   id: string;
   label: string;
   description: string;
-  /** Plain: the app's quiet look. Broadcast: TV-style motion and type. */
-  kind: "plain" | "broadcast";
 }
 
+/** The looks of a match's stream, in the order they are offered. */
 export const PACKAGE_MANIFEST: readonly PackageManifestEntry[] = [
   {
-    id: "standard",
-    label: "Standard",
-    description: "Navy bar, white figures. Reads over grass and dark footage.",
-    kind: "plain",
-  },
-  {
-    id: "light",
-    label: "Light",
-    description: "White bar, navy figures. For night or dark footage.",
-    kind: "plain",
-  },
-  {
-    id: "team",
-    label: "Team colours",
-    description: "Each side in its team colour, Standard where a team has none.",
-    kind: "plain",
-  },
-  {
-    id: "custom",
-    label: "Custom",
-    description: "Your primary and accent colours, text picked for contrast.",
-    kind: "plain",
-  },
-  {
     id: "franchise-night",
-    label: "Franchise night",
-    description:
-      "Glossy prime-time franchise-league look: dark glass lit in team colours, gold accents, big figures.",
-    kind: "broadcast",
-  },
-  {
-    id: "hundred-ball",
-    label: "Hundred-ball countdown",
-    description:
-      "Bold, minimal ball-countdown look for short formats: giant runs and balls left, the chase in one line.",
-    kind: "broadcast",
-  },
-  {
-    id: "world-event",
-    label: "World event",
-    description:
-      "Global tournament look with bold, clean data: white and deep indigo panels, each side in its team colour.",
-    kind: "broadcast",
-  },
-  {
-    id: "test-classic",
-    label: "Test classic",
-    description:
-      "Understated heritage look for long-form cricket: navy, ivory and gold leaf, an honours board for milestones.",
-    kind: "broadcast",
+    label: "Gold",
+    description: "Midnight blue edged with gold, lit in the teams' colours.",
   },
   {
     id: "summer-bash",
-    label: "Summer bash",
-    description:
-      "Loud, neon night-league look for T20: team colours lit up, big stings.",
-    kind: "broadcast",
+    label: "Electric",
+    description: "Glass and light, with the players' photos in the score bar.",
+  },
+  {
+    id: "world-event",
+    label: "World Stage",
+    description: "White, with petals in bright colours that open for the big moments.",
+  },
+  {
+    id: "clean-air",
+    label: "Clean Air",
+    description: "White plates and round crests. The clearest in bright sun.",
   },
 ];
 
-/** Whether `id` names a package. */
+/** What an auction's big screen is drawn in unless its link names a look: the app's navy. */
+export const AUCTION_LOOK: PackageManifestEntry = {
+  id: "standard",
+  label: "Standard",
+  description: "Navy with white figures.",
+};
+
+/** Whether `id` names a look of a match's stream. */
 export function isPackageId(id: string): boolean {
   return PACKAGE_MANIFEST.some((p) => p.id === id);
 }

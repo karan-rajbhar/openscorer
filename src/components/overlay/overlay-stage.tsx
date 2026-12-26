@@ -1,45 +1,48 @@
 "use client";
 
 /**
- * Everything the broadcast overlay draws on its 1920x1080 transparent
- * canvas: the score bug (or the graphics-suite view / presentation card
- * the producer put up), lower thirds, event cards, the corner watermark
- * and the ticker. Nothing here is a control: what is drawn goes on air.
+ * Everything a match's stream draws on its transparent 1920x1080 canvas,
+ * in the look the producer picked. Three places, and one graphic in each:
  *
- * Rendered by the OBS overlay page and, scaled down, by the control room's
+ * - the whole picture: a full card (scorecard, table, teams, chart ...);
+ *   everything else makes way for it;
+ * - the score bar, and the sponsor in the corner;
+ * - the lower third, clear of the bar.
+ *
+ * An event card (six, wicket ...) has the picture to itself but for the bar:
+ * what else is there makes way until it is over. A four is only a band over
+ * the bar, and the sponsor's corner stays.
+ *
+ * A running text has the picture's lower edge, and what stands there is
+ * lifted over it. What is on air at any moment is decided before it gets here
+ * (`use-overlay-state.ts`).
+ * Nothing here is a control: what is drawn goes on air.
+ *
+ * Rendered by the page OBS shows and, scaled down, by the control room's
  * preview (positions are `fixed`; inside the preview's transformed canvas
  * that means the canvas, not the window).
  */
 
+import type { ReactNode } from "react";
 import type { Match } from "~/lib/match-types";
-import { BroadcastSuiteOverlay } from "./broadcast-suite-overlay";
-import { EventStings } from "./event-stings";
 import {
-  HoldScreen,
-  LowerThirdStraps,
+  cardGraphic,
+  strapGraphic,
   strapHidesScoreBug,
-  useHeldState,
-} from "./lower-third-straps";
-import { OverlayElement } from "./packages/element";
+  viewGraphic,
+} from "./graphics";
+import { HoldScreen } from "./hold-screen";
+import { useScorecardInnings } from "./overlay-data";
+import { OnAir, OverlayElement } from "./packages/element";
 import { OverlayPackageScope } from "./packages/registry";
-import { PresentationCards } from "./presentation-cards";
-import { overlayPhaseOf } from "./score-bug";
+import { overlayPhaseOf } from "./packages/shared/facts";
+import { TICKER } from "./packages/shared/layout";
+import type { ElementBaseProps, StingKind } from "./packages/types";
+import { stingKindOf } from "./stings";
 import type { LiveMatchState } from "./types";
+import { useHeldState } from "./use-held-state";
 import type { OverlayLayers } from "./use-overlay-state";
-
-export {
-  inningsLabel,
-  overlayPhaseOf,
-  sidesOf,
-  type OverlayPhase,
-} from "./score-bug";
-
-/** `list` starting at item `from` (wrapping round). */
-function rotate<T>(list: T[], from: number): T[] {
-  if (list.length < 2) return list;
-  const at = ((from % list.length) + list.length) % list.length;
-  return [...list.slice(at), ...list.slice(0, at)];
-}
+import { useSponsorTurn } from "./use-sponsor-turn";
 
 export interface OverlayStageProps {
   /** Latest score; null while there is none to show. */
@@ -50,10 +53,23 @@ export interface OverlayStageProps {
   notFound?: boolean;
   /** 1920x1080 action / title safe guides (setting up only). */
   showSafeZone?: boolean;
-  onDismissSting: () => void;
-  onDismissStrap: () => void;
   /** A preview (control room, setup): honours prefers-reduced-motion. */
   preview?: boolean;
+}
+
+/** The event cards that leave the upper half of the picture free, in every look. */
+const BANDS: ReadonlySet<StingKind> = new Set(["four", "free_hit"]);
+
+/** What stands at the foot of the picture, lifted. A transformed box is where its fixed parts are placed. */
+function Lifted({ by, children }: { by: number; children: ReactNode }) {
+  return (
+    <div
+      className="fixed inset-0 transition-transform duration-500 ease-out motion-reduce:transition-none"
+      style={{ transform: `translateY(-${by}px)` }}
+    >
+      {children}
+    </div>
+  );
 }
 
 export function OverlayStage({
@@ -62,22 +78,21 @@ export function OverlayStage({
   layers,
   notFound = false,
   showSafeZone = false,
-  onDismissSting,
-  onDismissStrap,
   preview = false,
 }: OverlayStageProps) {
   const { scene } = layers;
   const hold = layers.hold ?? null;
   // While the score is corrected, graphics keep the score they had.
   const state = useHeldState(liveState, hold !== null);
-  const theme = { theme: scene.theme, customColors: scene.customColors };
+  const { innings } = useScorecardInnings(match);
+  const sponsor = useSponsorTurn(scene.sponsors, scene.sponsorIndex);
 
   if (!state) {
     return (
       <div className="pointer-events-none fixed inset-0 select-none bg-transparent font-sans">
         {notFound && (
-          <p className="absolute bottom-6 left-6 rounded-md bg-black/80 px-4 py-2 text-base text-white">
-            This overlay link does not match a OpenScorer match. Copy it again
+          <p className="absolute bottom-14 left-24 rounded-md bg-black/80 px-6 py-3 text-3xl text-white">
+            This overlay link does not match an OpenScorer match. Copy it again
             from the match page.
           </p>
         )}
@@ -85,107 +100,95 @@ export function OverlayStage({
     );
   }
 
-  // Black and clean holds show nothing but themselves.
-  if (hold === "black" || hold === "clean") {
-    return (
-      <div
-        data-hold={hold}
-        className="pointer-events-none fixed inset-0 select-none overflow-hidden bg-transparent"
-      >
-        <HoldScreen mode={hold} {...theme} />
-      </div>
-    );
-  }
-
-  const view = layers.view === undefined ? scene.view : layers.view;
-  // A graphics-suite view replaces the bug (and draws its own when it is a
-  // lower third); a single-line message stands in for it.
-  const suite = view !== null;
-  const bugShown =
-    scene.showBug && !suite && !strapHidesScoreBug(layers.strap);
-  // Lower thirds sit just above the score bug.
-  const strapLift = !bugShown
-    ? 0
-    : scene.layout === "compact"
-      ? 60 + scene.marginOffsetPx
-      : scene.layout === "top"
-        ? 0
-        : scene.marginOffsetPx;
-
-  const base = {
+  const phase = overlayPhaseOf(state);
+  const base: ElementBaseProps = {
     state,
     match,
     snapshots: layers.snapshots ?? null,
     layout: scene.layout,
-    ...theme,
+    sponsor,
   };
+  // "Black" and "clean" show nothing but themselves, a holding card nothing beside it.
+  const held = hold !== null;
+  const sting = held ? null : layers.sting;
+  const kind = sting && stingKindOf(sting);
+  const picked = held || sting
+    ? null
+    : (cardGraphic(layers.card, base, innings) ??
+      viewGraphic(layers.view, base, innings, scene.sponsors));
+  const full = picked?.size === "full" ? picked : null;
+  const third =
+    full || held || sting
+      ? null
+      : (strapGraphic(layers.strap, base) ??
+        (picked?.size === "third" ? picked : null));
+  const inBarsPlace = !!third && strapHidesScoreBug(layers.strap);
+  const barShown = scene.showBug && !held && !full && !inBarsPlace;
+
+  const running =
+    (!full && !held && scene.tickerVisible && scene.tickerText.trim()) || null;
+  // The producer's own lift, and room for the text that runs under it all. A
+  // bar at the top, and what stands in its place, has nothing under it.
+  const top = scene.layout === "top";
+  const lift = scene.marginOffsetPx + (running ? TICKER.lift : 0);
 
   return (
     <OverlayPackageScope
       theme={scene.theme}
-      customColors={scene.customColors}
+      colours={scene.colours}
       state={state}
       respectReducedMotion={preview}
     >
       <div
-        data-phase={overlayPhaseOf(state)}
-        className="pointer-events-none fixed inset-0 select-none overflow-hidden bg-transparent font-sans"
+        data-phase={phase}
+        data-hold={hold ?? undefined}
+        className="pointer-events-none fixed inset-0 select-none overflow-hidden bg-transparent"
       >
-        <EventStings
-          sting={layers.sting}
-          state={state}
-          onDismiss={onDismissSting}
-          {...theme}
-        />
+        <OnAir graphic={full} />
 
-        <PresentationCards
-          card={layers.card}
-          state={state}
-          match={match}
-          {...theme}
-        />
-
-        {/* Lifted clear of the score bug: a transformed box is where its
-            fixed-position strap is placed. */}
-        <div
-          className="pointer-events-none fixed inset-0"
-          style={{ transform: `translateY(-${strapLift}px)` }}
-        >
-          <LowerThirdStraps
-            strap={layers.strap}
-            state={state}
-            match={match}
-            layout={scene.layout}
-            onDismiss={onDismissStrap}
-            {...theme}
+        <Lifted by={top ? 0 : lift}>
+          <OverlayElement
+            id="scoreBug"
+            present={barShown}
+            motionKey={`${state.total_runs}/${state.total_wickets}`}
+            props={{ ...base, sponsorLine: scene.sponsor.trim() || null, phase }}
           />
-        </div>
+        </Lifted>
 
-        {/* Only with sponsors to show: the bug already names the event. */}
+        <Lifted by={top && inBarsPlace ? 0 : lift}>
+          <OnAir graphic={third} motionKey={layers.strap?.id ?? null} />
+        </Lifted>
+
         <OverlayElement
-          // "Next sponsor" starts the rotation over from the next one.
-          key={scene.sponsorIndex}
           id="sponsors"
-          present={scene.sponsors.length > 0}
-          props={{
-            ...base,
-            sponsors: rotate(scene.sponsors, scene.sponsorIndex),
-            title: state.tournament_name ?? state.title,
-          }}
+          present={!!sponsor && !full && !held && (!kind || BANDS.has(kind))}
+          motionKey={sponsor?.id}
+          props={sponsor ? { ...base, sponsor } : undefined}
         />
 
-        <OverlayElement
-          id="ticker"
-          present={scene.tickerVisible && !!scene.tickerText.trim()}
-          motionKey={scene.tickerText}
-          props={{ ...base, text: scene.tickerText }}
+        <Lifted by={scene.marginOffsetPx}>
+          <OverlayElement
+            id="ticker"
+            present={!!running}
+            motionKey={running}
+            props={running ? { ...base, text: running } : undefined}
+          />
+        </Lifted>
+
+        {/* One ball may bring two: the second comes in as the first did. */}
+        <OnAir
+          graphic={
+            sting && kind
+              ? { key: sting.id, element: "sting", size: "full", props: { ...base, sting, kind } }
+              : null
+          }
         />
 
-        {hold === "card" && <HoldScreen mode="card" {...theme} />}
+        <HoldScreen mode={hold} layout={scene.layout} />
 
         {showSafeZone && (
           <div
-            className="pointer-events-none fixed inset-0 z-50"
+            className="fixed inset-0 z-50"
             role="img"
             aria-label="Safe-zone guides: action safe 90 percent, title safe 80 percent"
           >
@@ -197,28 +200,6 @@ export function OverlayStage({
             </div>
           </div>
         )}
-
-        {scene.showBug && suite && (
-          <BroadcastSuiteOverlay
-            state={state}
-            match={match}
-            activeView={view}
-            snapshots={layers.snapshots}
-            sponsor={scene.sponsor}
-            {...theme}
-          />
-        )}
-        <OverlayElement
-          id="scoreBug"
-          present={bugShown && hold !== "card"}
-          motionKey={`${state.total_runs}/${state.total_wickets}`}
-          props={{
-            ...base,
-            sponsor: scene.sponsor,
-            marginOffsetPx: scene.marginOffsetPx,
-            phase: overlayPhaseOf(state),
-          }}
-        />
       </div>
     </OverlayPackageScope>
   );

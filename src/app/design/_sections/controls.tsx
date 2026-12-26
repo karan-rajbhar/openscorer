@@ -24,6 +24,16 @@ import {
   TabsList,
   TabsTrigger,
 } from "~/components/ds/tabs";
+import {
+  ColourPicker,
+  LookPicker,
+  PlacePicker,
+} from "~/components/overlay/look-pickers";
+import {
+  DEFAULT_OVERLAY_THEME,
+  type OwnColours,
+} from "~/components/overlay/overlay-themes";
+import type { SceneLayout } from "~/lib/overlay-state";
 import { Caption, DocSection, Specimen } from "../_components/doc";
 import { TEAMS } from "../_components/sample";
 
@@ -230,6 +240,33 @@ function Chips() {
   );
 }
 
+/** Sides with colours of their own, as on their pages. */
+const SIDES = [
+  { id: "riv", name: TEAMS.riverside.name, primary_color: "#14532d", secondary_color: "#facc15" },
+  { id: "hil", name: TEAMS.hilltop.name, primary_color: "#7f1d1d" },
+];
+
+function StreamLook() {
+  const [look, setLook] = useState(DEFAULT_OVERLAY_THEME);
+  const [colours, setColours] = useState<OwnColours | null>(null);
+  const [place, setPlace] = useState<SceneLayout>("bottom");
+  return (
+    <Specimen
+      id="stream-look"
+      title="How a stream looks"
+      usage="Chosen with pictures, not by names: each look drawn by the stream's own parts in the colours chosen, as many as there are. Buttons, as each tap changes the picture on air; two colours of one's own go out together, once both codes are whole."
+      bodyClassName="space-y-6"
+    >
+      <LookPicker value={look} colours={colours} onPick={setLook} />
+      <Caption>LookPicker · value · colours · small</Caption>
+      <ColourPicker value={colours} teams={SIDES} onPick={setColours} />
+      <Caption>ColourPicker · teams (their colours) · value: null, or two</Caption>
+      <PlacePicker value={place} onPick={setPlace} />
+      <Caption>PlacePicker · where the score bar sits</Caption>
+    </Specimen>
+  );
+}
+
 export function ControlsSection() {
   return (
     <DocSection
@@ -243,6 +280,7 @@ export function ControlsSection() {
         <TabsAndFilters />
         <Chips />
       </div>
+      <StreamLook />
     </DocSection>
   );
 }

@@ -162,7 +162,6 @@ const versionOf = (doc: unknown): number =>
 
 /** live_state's doc-only fields (not part of the scoreboard row). */
 const DOC_ONLY_FIELDS = [
-  "updated_at",
   "version",
   "refs",
   "overs_changed",
@@ -173,7 +172,10 @@ const DOC_ONLY_FIELDS = [
 ] as const;
 
 function rowOf(doc: Record<string, unknown>): LiveMatchState {
-  const row = { ...doc };
+  const row: Record<string, unknown> = {
+    ...doc,
+    last_change_at: lastChangeOf(doc.last_change)?.at ?? null,
+  };
   for (const k of DOC_ONLY_FIELDS) delete row[k];
   return row as unknown as LiveMatchState;
 }

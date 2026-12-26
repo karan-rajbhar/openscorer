@@ -41,7 +41,7 @@ import {
   type PlayerDetails,
 } from "~/lib/player-profile";
 import { parseHex } from "../overlay-themes";
-import { PACKAGE_MANIFEST } from "../packages/manifest";
+import { isPackageId } from "../packages/manifest";
 
 // ---- the link's settings ------------------------------------------------------
 
@@ -81,9 +81,9 @@ export function safeZoneOf(raw: string | null | undefined): boolean {
   return raw === "1" || raw === "true";
 }
 
-/** Plain packages stay quiet; broadcast ones may use caps and motion. */
+/** The app's own look stays quiet; those of a stream may use caps and motion. */
 export function packageKindOf(theme: string): "plain" | "broadcast" {
-  return PACKAGE_MANIFEST.find((p) => p.id === theme)?.kind ?? "plain";
+  return isPackageId(theme) ? "broadcast" : "plain";
 }
 
 // ---- which view ---------------------------------------------------------------

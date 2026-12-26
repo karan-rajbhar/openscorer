@@ -1,3 +1,4 @@
+import { DEFAULT_OVERLAY_THEME } from "~/components/overlay/overlay-themes";
 import { OverlayGallery } from "~/components/overlay/packages/gallery";
 
 type Params = Record<string, string | string[] | undefined>;
@@ -13,12 +14,15 @@ export default async function OverlayGalleryPage({
   const p = await searchParams;
   return (
     <OverlayGallery
-      packageId={one(p.package) ?? "standard"}
+      packageId={one(p.package) ?? DEFAULT_OVERLAY_THEME}
       element={one(p.element)}
       state={one(p.state)}
+      data={one(p.data)}
       variant={one(p.variant)}
       kind={one(p.kind)}
       layout={one(p.layout)}
+      colours={one(p.colours)}
+      turn={one(p.turn)}
       bg={one(p.bg)}
     />
   );

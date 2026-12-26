@@ -8,9 +8,9 @@
  */
 
 import { useMemo } from "react";
-import type { Innings, Match } from "~/lib/match-types";
-import { useInningsBallLog, useScorecardInnings } from "../../overlay-data";
-import { inningsTeamName } from "../../scorecard-cards";
+import type { BallEvent, Innings, Match } from "~/lib/match-types";
+import { useChartInnings, useInningsBallLog, useScorecardInnings } from "../../overlay-data";
+import { inningsTeamName } from "./facts";
 import type { LiveMatchState } from "../../types";
 import { overTable, wagonWheelShots, type OverPoint, type Shot } from "./charts";
 
@@ -19,6 +19,7 @@ export interface InningsSeries {
   /** The side that batted (1 / 2). */
   side: 1 | 2;
   name: string;
+  balls: BallEvent[];
   table: OverPoint[];
 }
 
@@ -30,8 +31,7 @@ export function useInningsSeries(
   state: LiveMatchState,
   match: Match | null | undefined,
 ): InningsSeries[] | null {
-  const { innings } = useScorecardInnings(match);
-  const main = useMemo(() => innings.filter((i) => i.innings_number <= 2), [innings]);
+  const { innings: main } = useChartInnings(match);
   const log = useInningsBallLog(state, main, true);
   return useMemo(() => {
     if (!log) return null;
@@ -44,7 +44,8 @@ export function useInningsSeries(
         : name === state.team2_name
           ? 2
           : 1;
-      return { innings: inn, side, name, table: overTable(log.get(inn.id) ?? [], inn) };
+      const balls = log.get(inn.id) ?? [];
+      return { innings: inn, side, name, balls, table: overTable(balls, inn) };
     });
   }, [main, log, match, state]);
 }

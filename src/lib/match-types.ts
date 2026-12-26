@@ -39,6 +39,9 @@ export interface Team {
   short_name?: string | null;
   description?: string | null;
   logo_url?: string | null;
+  /** "#rrggbb" or null. */
+  primary_color?: string | null;
+  secondary_color?: string | null;
   club_id?: string | null;
   captain_id?: string | null;
   vice_captain_id?: string | null;
@@ -177,6 +180,8 @@ export interface Innings {
   extras_bonuses?: number;
   /** The match's count of what was scored, while this innings is the current one. */
   last_ball_seq?: number | null;
+  /** The moment the innings before it ended (the first: the toss). */
+  created_at?: string | null;
   batting_performances?: BattingPerformance[];
   bowling_performances?: BowlingPerformance[];
   ball_by_ball?: BallEvent[];
@@ -216,6 +221,7 @@ export interface Match {
   current_over: number;
   current_ball: number;
   venue?: string | null;
+  created_at?: string | null;
   scheduled_at?: string | null;
   actual_start_time?: string | null;
   actual_end_time?: string | null;

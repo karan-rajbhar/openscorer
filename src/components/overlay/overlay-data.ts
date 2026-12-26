@@ -1,8 +1,10 @@
 "use client";
 
 /**
- * Data the overlay's cards read when the producer shows them, never per
- * ball: the overlay itself stays on the single `live_state` listener.
+ * Data the overlay's cards read when they are shown, never per ball: the
+ * overlay itself stays on the single `live_state` listener. What a card needs
+ * that comes by itself is read a little before (`soon`), so that it does not
+ * come in empty.
  *
  * - {@link useDocWhenShown}: one read of a document when a card appears;
  *   showing it again reuses that read unless the score moved since.
@@ -13,8 +15,8 @@
  *   innings and no overs), never per ball.
  * - {@link useStageMatch}: the page's match with every innings' scorecard
  *   from `live_scorecard/{matchId}`, followed (1 read, then 1 per change)
- *   only while a graphic showing scorecards is on air; the cards read
- *   their innings from it ({@link useScorecardInnings}).
+ *   only while a graphic showing scorecards is on air or comes next; the
+ *   cards read their innings from it ({@link useScorecardInnings}).
  * - {@link usePlayerProfile}: career figures and photo (2 reads per player
  *   per innings, cached).
  * - {@link useInningsBallLog}: the ball log for charts and the wagon wheel
@@ -146,6 +148,9 @@ export async function loadOverlayData(
   return (await res.json()) as OverlayData;
 }
 
+/** Wait before trying a failed load again: 2 s, doubling, at most 30 s. */
+export const retryDelay = (attempt: number) => Math.min(30_000, 2_000 * 2 ** attempt);
+
 /**
  * Whether the `live_state` versions after `from` up to `to` changed the
  * match document or a squad, not the score: `match_rev` moved, or every
@@ -165,7 +170,8 @@ function matchChanged(
 /**
  * The page's match, read again when the match document or a squad changes
  * (see {@link matchChanged}; one read of the route a short while after, so
- * a burst of changes costs one), never per ball.
+ * a burst of changes costs one), never per ball. A failed read is tried
+ * again: nothing else would bring what changed.
  */
 export function useFreshMatch(
   matchId: string,
@@ -186,24 +192,28 @@ export function useFreshMatch(
     const before = seen.current;
     const now = { version: live.version, rev: live.matchRev };
     seen.current = now;
-    if (!before || !matchChanged(matchId, before, now)) return;
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      timer.current = null;
-      request.current?.abort();
-      const controller = new AbortController();
-      request.current = controller;
-      loadOverlayData(matchId, controller.signal)
-        .then((data) => {
-          if (!controller.signal.aborted && data?.match) setMatch(data.match);
-        })
-        .catch((err: unknown) => {
-          if (!controller.signal.aborted) {
+    // A page whose match could not be read when it opened asks for it.
+    if (before ? !matchChanged(matchId, before, now) : initial) return;
+    const read = (attempt: number, wait: number) => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        timer.current = null;
+        request.current?.abort();
+        const controller = new AbortController();
+        request.current = controller;
+        loadOverlayData(matchId, controller.signal)
+          .then((data) => {
+            if (!controller.signal.aborted && data?.match) setMatch(data.match);
+          })
+          .catch((err: unknown) => {
+            if (controller.signal.aborted) return;
             console.error("[overlay] could not read the match again:", err);
-          }
-        });
-    }, LIVE_REFETCH_DELAY_MS);
-  }, [matchId, live.version, live.matchRev]);
+            read(attempt + 1, retryDelay(attempt));
+          });
+      }, wait);
+    };
+    read(0, LIVE_REFETCH_DELAY_MS);
+  }, [matchId, initial, live.version, live.matchRev]);
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);
@@ -228,6 +238,7 @@ const SCORECARD_VIEWS = new Set<string>([
   "29",
   "40",
   "41",
+  "48",
   "45",
 ]);
 const SCORECARD_CARDS = new Set<string>([
@@ -236,6 +247,9 @@ const SCORECARD_CARDS = new Set<string>([
   "over_summary",
   "partnership",
 ]);
+
+/** Charts that come by themselves (`show/turns.ts`), drawn from every ball. */
+const CHART_VIEWS = new Set<string>(["21", "22"]);
 
 /** Whether what is on air shows innings figures. */
 export function showsScorecard(
@@ -269,7 +283,8 @@ export function useDelayed<T>(value: T, delayMs: number): T {
 
 /**
  * The page's match with the live scorecard applied while a scorecard
- * graphic is on air (the overlay and the control room's preview alike).
+ * graphic is on air (the overlay and the control room's preview alike), or
+ * comes next (`soon`, from `useOverlayLayers`).
  * With `delayMs` (`?delay=`) each change of the scorecard is held that
  * long, like the score; the first one read shows at once, so it must be the
  * server's and not the one of the last graphic.
@@ -277,18 +292,31 @@ export function useDelayed<T>(value: T, delayMs: number): T {
 export function useStageMatch(
   matchId: string,
   match: Match | null,
-  onAir: { view: string | null | undefined; card: string | null | undefined },
+  { view, card, soon }: {
+    view?: string | null;
+    card?: string | null;
+    soon?: { view: string | null; card: string } | null;
+  },
   delayMs = 0,
 ): Match | null {
   const scorecard = useLiveScorecard(matchId, {
-    enabled: isLiveMatchId(matchId) && showsScorecard(onAir.view, onAir.card),
+    enabled:
+      isLiveMatchId(matchId) &&
+      (showsScorecard(view, card) || showsScorecard(soon?.view, soon?.card)),
     stored: false,
   });
   const doc = useDelayed(scorecard.doc, delayMs);
-  return useMemo(
+  const shown = useMemo(
     () => (match ? applyLiveScorecard(match, doc) : null),
     [match, doc],
   );
+  const { innings } = useChartInnings(shown);
+  useInningsBallLog(
+    { match_id: matchId },
+    innings,
+    !!doc && !!soon?.view && CHART_VIEWS.has(soon.view),
+  );
+  return shown;
 }
 
 /** Every innings of the match (as `useStageMatch` keeps it), in order. */
@@ -303,6 +331,19 @@ export function useScorecardInnings(
     [match],
   );
   return { innings };
+}
+
+/** The two innings a chart compares. */
+export function useChartInnings(
+  match: Match | null | undefined,
+): { innings: Innings[] } {
+  const { innings } = useScorecardInnings(match);
+  return {
+    innings: useMemo(
+      () => innings.filter((i) => i.innings_number <= 2),
+      [innings],
+    ),
+  };
 }
 
 export interface PlayerProfile {
@@ -374,7 +415,7 @@ const inningsFreshness = (i: Innings) =>
  * has moved since the last read. Null while loading.
  */
 export function useInningsBallLog(
-  state: LiveMatchState,
+  state: Pick<LiveMatchState, "match_id">,
   innings: Innings[],
   active: boolean,
 ): Map<string, BallEvent[]> | null {

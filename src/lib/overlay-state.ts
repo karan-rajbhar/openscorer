@@ -2,16 +2,18 @@
  * What the control room has put on a match's broadcast overlay, kept in one
  * document, `overlay_state/{matchId}`:
  *
- * - `scene`: what stays on air until changed: theme, score-bug layout,
- *   graphics-suite view or presentation card, ticker, sponsors, colours,
- *   sound;
+ * - `scene`: what stays on air until changed: the look and its colours,
+ *   where the score bar sits, a graphic or a card, ticker, sponsors, sound;
  * - `auto`: which graphics the overlay shows by itself (rule id ->
  *   `{ on, seconds }`);
  * - `strap`: the lower third on air, with when it went up (server ms);
  * - `cue`: the latest one-off event card (`{ id, kind, at }`);
  * - `cleared`: when a layer was last taken off (Clear, Take off, Back to
  *   score bug), so the overlay also takes off the graphic it put up there
- *   by itself;
+ *   by itself, and `rest`, when that was twice in a row: then nothing comes
+ *   by itself until the match goes on;
+ * - `snapshots`: the tournament's table, leaders and players' figures as a
+ *   control room sent them, until the overlay has read them itself;
  * - `version`, `last_command_id`, `at`: every command bumps the version and
  *   names the control room's id for it (its confirmation that the command
  *   went on air), `at` being the server time of that write.
@@ -28,7 +30,7 @@
 import type {
   ActiveLowerThirdStrap,
   BroadcastViewId,
-  CustomThemeColors,
+  LeaderboardSnapshot,
   LowerThirdStrapType,
   OverlaySnapshots,
   PresentationCardType,
@@ -41,38 +43,49 @@ import {
   DEFAULT_AUTO_RULES as GRAPHICS_AUTO_RULES,
   resolveAutoRules,
 } from "~/components/overlay/auto-graphics";
-import { resolveOverlayTheme } from "~/components/overlay/overlay-themes";
+import {
+  DEFAULT_OVERLAY_THEME,
+  resolveOverlayTheme,
+  type OwnColours,
+} from "~/components/overlay/overlay-themes";
 
 export const OVERLAY_STATE_COLLECTION = "overlay_state";
 
 export type SceneLayout = "bottom" | "top" | "compact";
 
 export interface OverlayScene {
-  /** Graphics-suite view on air; null: the score bug. */
+  /** The graphic the producer put up (never beside a `card`); null: none. */
   view: BroadcastViewId | null;
-  /** Where the score bug sits. */
+  /** Where the score bar sits. */
   layout: SceneLayout;
-  /** Theme id (`~/components/overlay/overlay-themes`). */
+  /** The look (`~/components/overlay/overlay-themes`). */
   theme: string;
-  /** Score bug (and the suite views that replace it) shown at all. */
+  /** Two colours in place of the look's own; null: its own. */
+  colours: OwnColours | null;
+  /** The score bar shown at all. */
   showBug: boolean;
   /** Event-card sounds from the overlay (off: most streams have commentary). */
   sound: boolean;
   /** 0..1 */
   volume: number;
-  /** Lifts the bottom score bug (px of the 1920x1080 frame). */
+  /** Lifts the bar at the foot (px of the 1920x1080 picture). */
   marginOffsetPx: number;
   tickerVisible: boolean;
   tickerText: string;
-  /** Short sponsor line on the score bug. */
+  /** A short sponsor line on the score bar. */
   sponsor: string;
-  /** Sponsors rotating under the corner watermark. */
+  /** Sponsors, in turns in the corner and all together on their card. */
   sponsors: SponsorItem[];
   /** Moves on with each "next sponsor" (Stream Deck): who is shown first. */
   sponsorIndex: number;
-  customColors: CustomThemeColors;
-  /** Presentation card on air until taken off. */
+  /** The card the producer put up (never beside a `view`). */
   card: PresentationCardType;
+  /**
+   * When that card or view goes by itself (server time, ms); null: it stays
+   * until it is taken off. Read it through {@link pictureEndsAt}: it is left
+   * as it was when nothing is up any more.
+   */
+  until: number | null;
   /** The OBS scene replays play in ("": save the clip only). */
   replayScene: string;
   /** Holding while the score is corrected (`HoldScreen`); null: on air. */
@@ -84,7 +97,8 @@ export type HoldMode = "black" | "clean" | "card";
 export const DEFAULT_SCENE: OverlayScene = {
   view: null,
   layout: "bottom",
-  theme: "standard",
+  theme: DEFAULT_OVERLAY_THEME,
+  colours: null,
   showBug: true,
   sound: false,
   volume: 0.8,
@@ -94,8 +108,8 @@ export const DEFAULT_SCENE: OverlayScene = {
   sponsor: "",
   sponsors: [],
   sponsorIndex: 0,
-  customColors: { primary: "#242267", accent: "#a8abfa" },
   card: "none",
+  until: null,
   replayScene: "Replay",
   hold: null,
 };
@@ -153,8 +167,11 @@ export type StoredStrap = ActiveLowerThirdStrap & { at: number };
 export const CLEARABLE_LAYERS = ["view", "card", "strap", "sting"] as const;
 export type ClearableLayer = (typeof CLEARABLE_LAYERS)[number];
 
-/** Server time (ms) each layer was last taken off. */
-export type OverlayCleared = Partial<Record<ClearableLayer, number>>;
+/**
+ * Server time (ms) each layer was last taken off, and of a second take-off
+ * in a row (`rest`): what comes by itself rests until the match goes on.
+ */
+export type OverlayCleared = Partial<Record<ClearableLayer | "rest", number>>;
 
 export interface OverlayStateDoc {
   match_id: string;
@@ -177,6 +194,8 @@ export interface OverlayStatePatch {
   strap?: StoredStrap | null;
   cue?: OverlayCue | null;
   auto?: AutoRules;
+  /** `auto` has only what changes (see {@link rulesAfter}). */
+  only?: true;
   snapshots?: OverlaySnapshots | null;
   /** Layers taken off (merged one by one). */
   cleared?: OverlayCleared;
@@ -218,10 +237,13 @@ const VIEW_IDS: readonly BroadcastViewId[] = [
   "39",
   "40",
   "41",
+  "48",
   "42",
   "43",
   "44",
   "45",
+  "46",
+  "47",
 ];
 
 const CARDS: readonly PresentationCardType[] = [
@@ -339,9 +361,12 @@ export function sponsorsFromLines(
   return out;
 }
 
-function colorsOf(v: unknown): CustomThemeColors | undefined {
-  const c = v as CustomThemeColors | undefined;
-  return c && HEX.test(c.primary) && HEX.test(c.accent)
+const isHex = (v: unknown): v is string =>
+  typeof v === "string" && HEX.test(v);
+
+function coloursOf(v: unknown): OwnColours | undefined {
+  const c = v as OwnColours | null | undefined;
+  return isHex(c?.primary) && isHex(c?.accent)
     ? { primary: c.primary, accent: c.accent }
     : undefined;
 }
@@ -409,6 +434,30 @@ function seriesOf(v: unknown): Record<string, SeriesFigures> | undefined {
   return out;
 }
 
+function leaderboardOf(v: unknown): LeaderboardSnapshot | undefined {
+  const lb = v as Record<string, unknown> | null | undefined;
+  if (!lb || !Array.isArray(lb.rows)) return undefined;
+  return {
+    title: text(lb.title, 80) || "Leaders",
+    metric: text(lb.metric, 20) || "",
+    rows: lb.rows.slice(0, MAX_LEADERS).flatMap((raw) => {
+      const row = raw as Record<string, unknown>;
+      const name = text(row?.name, 80);
+      const value = num(row?.value) ?? text(row?.value, 16);
+      if (!name || value === undefined) return [];
+      return [
+        {
+          name,
+          team: text(row.team, 80) ?? null,
+          value,
+          detail: text(row.detail, 80) ?? null,
+          playerId: text(row.playerId, 128) ?? null,
+        },
+      ];
+    }),
+  };
+}
+
 /** Snapshots from the control room, validated and capped; null clears. */
 export function snapshotsOf(v: unknown): OverlaySnapshots | null | undefined {
   if (v === null) return null;
@@ -440,29 +489,10 @@ export function snapshotsOf(v: unknown): OverlaySnapshots | null | undefined {
       }),
     };
   }
-  const lb = r.leaderboard as Record<string, unknown> | null | undefined;
-  if (lb && Array.isArray(lb.rows)) {
-    out.leaderboard = {
-      title: text(lb.title, 80) || "Leaders",
-      metric: text(lb.metric, 20) || "",
-      rows: lb.rows.slice(0, MAX_LEADERS).flatMap((raw) => {
-        const row = raw as Record<string, unknown>;
-        const name = text(row?.name, 80);
-        const value =
-          num(row?.value) ?? text(row?.value, 16);
-        if (!name || value === undefined) return [];
-        return [
-          {
-            name,
-            team: text(row.team, 80) ?? null,
-            value,
-            detail: text(row.detail, 80) ?? null,
-            playerId: text(row.playerId, 128) ?? null,
-          },
-        ];
-      }),
-    };
-  }
+  const leaderboard = leaderboardOf(r.leaderboard);
+  if (leaderboard) out.leaderboard = leaderboard;
+  const mostWickets = leaderboardOf(r.mostWickets);
+  if (mostWickets) out.mostWickets = mostWickets;
   const fx = r.nextFixture as Record<string, unknown> | null | undefined;
   const team1 = text(fx?.team1, 80);
   const team2 = text(fx?.team2, 80);
@@ -487,9 +517,24 @@ export function snapshotsOf(v: unknown): OverlaySnapshots | null | undefined {
   return out;
 }
 
-/** The scene fields a command sets, validated; null when it sets none. */
+/** How long the producer's card or view may be asked to stay. */
+const LONGEST_PICTURE_MS = 30 * 60 * 1000;
+
+/** `durationMs` of a card or view as the time it goes; absent: it stays. */
+const untilOf = (cmd: OverlayCommandInput, now: number): number | null =>
+  typeof cmd.durationMs === "number" &&
+  Number.isFinite(cmd.durationMs) &&
+  cmd.durationMs > 0
+    ? now + clamp(Math.round(cmd.durationMs), 1000, LONGEST_PICTURE_MS)
+    : null;
+
+/**
+ * The scene fields a command sets, validated (`now`: server time in ms);
+ * null when it sets none.
+ */
 export function scenePatchOf(
   cmd: OverlayCommandInput,
+  now: number,
 ): Partial<OverlayScene> | null {
   switch (cmd.type) {
     case "SET_THEME":
@@ -519,9 +564,14 @@ export function scenePatchOf(
       const t = text(cmd.tickerText);
       return t === undefined ? null : { tickerText: t.trim() };
     }
+    case "SET_COLOURS": {
+      if (cmd.colours === null) return { colours: null };
+      const colours = coloursOf(cmd.colours);
+      return colours ? { colours } : null;
+    }
     case "SET_CUSTOM_COLORS": {
-      const customColors = colorsOf(cmd.customColors);
-      return customColors ? { customColors } : null;
+      const colours = coloursOf(cmd.customColors);
+      return colours ? { colours } : null;
     }
     case "SET_MARGIN_OFFSET":
       return typeof cmd.marginOffsetPx === "number" &&
@@ -542,12 +592,16 @@ export function scenePatchOf(
     case "SET_BROADCAST_VIEW":
       if (cmd.broadcastView === null) return { view: null };
       return isOneOf(VIEW_IDS, cmd.broadcastView)
-        ? { view: cmd.broadcastView, card: "none" }
+        ? { view: cmd.broadcastView, card: "none", until: untilOf(cmd, now) }
         : null;
     case "SHOW_CARD":
-      return isOneOf(CARDS, cmd.card) ? { card: cmd.card } : null;
+      return isOneOf(CARDS, cmd.card)
+        ? { card: cmd.card, view: null, until: untilOf(cmd, now) }
+        : null;
     case "HIDE_CARD":
       return { card: "none" };
+    case "SHOW_STRAP":
+      return cmd.alone ? { card: "none", view: null } : null;
     case "SET_REPLAY_SCENE": {
       const scene = text(cmd.replayScene, 80);
       return scene === undefined ? null : { replayScene: scene.trim() };
@@ -571,7 +625,7 @@ export function overlayPatchOf(
   now: number,
 ): OverlayStatePatch | null {
   const patch: OverlayStatePatch = {};
-  const scene = scenePatchOf(cmd);
+  const scene = scenePatchOf(cmd, now);
   if (scene) patch.scene = scene;
   switch (cmd.type) {
     case "TRIGGER_STING":
@@ -597,11 +651,13 @@ export function overlayPatchOf(
       break;
     case "SET_BROADCAST_VIEW":
       if (patch.scene?.view === null) patch.cleared = { view: now };
+      else if (cmd.alone && patch.scene) patch.strap = null;
       break;
     case "SET_AUTO": {
       const auto = autoRulesOf(cmd.auto);
       if (!auto) return null;
       patch.auto = auto;
+      if (cmd.only === true) patch.only = true;
       break;
     }
     case "NEXT_SPONSOR":
@@ -623,6 +679,36 @@ export function overlayPatchOf(
   }
   return Object.keys(patch).length ? patch : null;
 }
+
+/** Two take-offs within this time are about whatever comes by itself, */
+const REST_MS = 60_000;
+/** but within this it is one: pressed twice, or by two people at once. */
+const ONE_PRESS_MS = 3_000;
+
+/**
+ * The stamps a take-off leaves in the state it finds (`before`): the second
+ * in a row, with nothing of the producer's own there, stamps `rest` too.
+ */
+export function takenOff(
+  before: OverlayStateDoc | null,
+  cleared: OverlayCleared,
+  now: number,
+): OverlayCleared {
+  const scene = sceneAt(sceneOf({}, before?.scene), now);
+  // A card and a view have the same place.
+  const picture = "card" in cleared || "view" in cleared;
+  const strap = "strap" in cleared;
+  const own =
+    (picture && (scene.card !== "none" || !!scene.view)) ||
+    (strap && !!strapOnAir(before, now));
+  const { card = 0, view = 0, strap: line = 0 } = before?.cleared ?? {};
+  const since = now - Math.max(picture ? Math.max(card, view) : 0, strap ? line : 0);
+  return !own && since >= ONE_PRESS_MS && since < REST_MS ? { ...cleared, rest: now } : cleared;
+}
+
+/** The rules a command leaves: one that is changed joins the others as they are by then, whoever set those. */
+export const rulesAfter = (before: OverlayStateDoc | null, { auto, only }: OverlayStatePatch): AutoRules | undefined =>
+  only ? { ...autoRulesIn(before), ...auto } : auto;
 
 /**
  * The state after a command, as the server stores it (the demo match's
@@ -657,10 +743,10 @@ export function applyOverlayPatch(
     },
     ...(patch.strap !== undefined ? { strap: patch.strap } : {}),
     ...(patch.cue !== undefined ? { cue: patch.cue } : {}),
-    ...(patch.auto !== undefined ? { auto: patch.auto } : {}),
+    ...(patch.auto !== undefined ? { auto: rulesAfter(doc, patch) } : {}),
     ...(patch.snapshots !== undefined ? { snapshots: patch.snapshots } : {}),
     ...(patch.cleared
-      ? { cleared: { ...base.cleared, ...patch.cleared } }
+      ? { cleared: { ...base.cleared, ...takenOff(doc, patch.cleared, now) } }
       : {}),
   };
 }
@@ -702,7 +788,7 @@ export function parseOverlayState(raw: unknown): OverlayStateDoc | null {
 
 function clearedOf(r: Record<string, unknown>): OverlayCleared {
   const out: OverlayCleared = {};
-  for (const layer of CLEARABLE_LAYERS) {
+  for (const layer of [...CLEARABLE_LAYERS, "rest"] as const) {
     const at = num(r[layer]);
     if (at !== undefined) out[layer] = at;
   }
@@ -732,9 +818,17 @@ function parseScene(raw: unknown): Partial<OverlayScene> {
   if (typeof r.sponsorIndex === "number" && Number.isFinite(r.sponsorIndex)) {
     out.sponsorIndex = Math.max(0, Math.floor(r.sponsorIndex));
   }
-  const colors = colorsOf(r.customColors);
-  if (colors) out.customColors = colors;
+  // The former "Custom" look was its two colours: they go on.
+  const colours =
+    r.colours === null
+      ? null
+      : (coloursOf(r.colours) ??
+        (r.theme === "custom" ? coloursOf(r.customColors) : undefined));
+  if (colours !== undefined) out.colours = colours;
   if (isOneOf(CARDS, r.card)) out.card = r.card;
+  // One at a time, whatever was stored before that was so.
+  if (out.card && out.card !== "none") out.view = null;
+  if (typeof r.until === "number" && Number.isFinite(r.until)) out.until = r.until;
   const replayScene = text(r.replayScene, 80);
   if (replayScene !== undefined) out.replayScene = replayScene;
   if (r.hold === null || isOneOf(HOLDS, r.hold)) out.hold = r.hold;
@@ -758,8 +852,6 @@ export function sceneOf(
 ): OverlayScene {
   const scene: OverlayScene = { ...DEFAULT_SCENE };
   if (isOneOf(LAYOUTS, params.layout)) scene.layout = params.layout;
-  // The old graphics-suite link: its scorebar instead of the score bug.
-  if (params.layout === "broadcast") scene.view = "1";
   if (params.theme) scene.theme = resolveOverlayTheme(params.theme);
   const sponsor = text(params.sponsor, 80)?.trim();
   if (sponsor) scene.sponsor = sponsor;
@@ -792,6 +884,23 @@ export function automaticRules(current: AutoRules = DEFAULT_AUTO_RULES): AutoRul
         : { ...(current[id] ?? DEFAULT_AUTO_RULES[id]!), on: true },
     ]),
   );
+}
+
+/**
+ * When the producer's card or view goes by itself, in server time; null: it
+ * stays until taken off, or there is none.
+ */
+export const pictureEndsAt = (
+  scene: Pick<OverlayScene, "card" | "view" | "until">,
+): number | null =>
+  scene.card !== "none" || scene.view ? scene.until : null;
+
+/** The scene at server time `now`: a card or view whose time is up is off. */
+export function sceneAt(scene: OverlayScene, now: number): OverlayScene {
+  const ends = pictureEndsAt(scene);
+  return ends !== null && now >= ends
+    ? { ...scene, card: "none", view: null }
+    : scene;
 }
 
 /** How long an event card may be replayed after it was sent. */

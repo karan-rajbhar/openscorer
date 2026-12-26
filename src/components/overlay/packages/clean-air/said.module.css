@@ -1,0 +1,239 @@
+/* ---- who bats, who bowls ---- */
+
+.person {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  padding-bottom: 1px;
+}
+
+.name {
+  flex: 1 1 0;
+  font-weight: 560;
+  letter-spacing: 0.3px;
+  word-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--air-text-2);
+}
+
+.runs {
+  margin-left: 12px;
+  font-weight: 640;
+  font-stretch: 106%;
+  color: var(--air-text-2);
+}
+
+.balls {
+  flex-shrink: 0;
+  margin-left: 0.5em;
+  text-align: right;
+  font-size: 0.83em;
+  font-weight: 540;
+  color: var(--air-text-3);
+}
+
+.now {
+  color: var(--on);
+}
+
+/* Half way of the strip, not before it moves. */
+.name,
+.runs,
+.balls {
+  transition: color 0s linear 0.08s;
+}
+
+.now .name,
+.now .runs {
+  font-weight: 700;
+  color: var(--on);
+}
+
+.now .balls {
+  color: var(--soft);
+}
+
+.bat {
+  position: absolute;
+  left: -36px;
+  width: 30px;
+  height: 30px;
+}
+
+.quiet {
+  font-size: 22px;
+  font-weight: 540;
+  text-transform: uppercase;
+  color: var(--air-text-3);
+}
+
+/* ---- the over ---- */
+
+.label {
+  font-size: 21px;
+  font-weight: 560;
+  font-stretch: 94%;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--air-text-3);
+}
+
+.tray {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.ball,
+.dent {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 99px;
+}
+
+.ball {
+  padding-bottom: 1px;
+  color: #fff;
+  font-weight: 700;
+  font-stretch: 96%;
+  line-height: 1;
+  background: linear-gradient(var(--air-chip-1), var(--air-chip-2));
+  box-shadow: 0 2px 3px rgba(10, 18, 48, 0.4), inset 0 1.4px 0 rgba(255, 255, 255, 0.42);
+  animation: drops 0.26s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+
+.ball[data-long] {
+  font-stretch: 75%;
+  letter-spacing: -0.02em;
+}
+
+.ball[data-kind="four"] {
+  background: linear-gradient(var(--air-four-1), var(--air-four-3));
+}
+
+.ball[data-kind="six"] {
+  background: linear-gradient(var(--air-six-1), var(--air-six-3));
+}
+
+.ball[data-kind="wicket"] {
+  background: linear-gradient(var(--air-wicket-1), var(--air-wicket-3));
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.dent {
+  background: linear-gradient(#a9b6cf, #d3dbe9 40%, #f3f6fb);
+  box-shadow: inset 0 0 0 1.2px #8794b0, 0 1px 0 #fff;
+}
+
+.fresh {
+  animation: begins 0.3s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+}
+
+@keyframes drops {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(1.5);
+  }
+}
+
+@keyframes begins {
+  from {
+    opacity: 0;
+    transform: translateX(30px);
+  }
+}
+
+/* ---- the line under the score ---- */
+
+.need,
+.sentence {
+  flex: 1 1 0;
+}
+
+.need {
+  padding-bottom: 1px;
+  font-weight: 700;
+  word-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.need b {
+  font-size: 1.3em;
+  font-weight: 800;
+}
+
+.gone b {
+  font-size: 1.16em;
+  font-weight: 860;
+  letter-spacing: 0.03em;
+}
+
+.sentence {
+  padding: 0 12px 3px;
+  white-space: normal;
+  font-size: 19.5px;
+  line-height: 0.98;
+  font-weight: 560;
+}
+
+.sentence[data-strong] {
+  font-size: 28px;
+  font-weight: 720;
+  text-transform: uppercase;
+}
+
+.factLabel {
+  font-size: 20px;
+  font-weight: 580;
+  font-stretch: 80%;
+  text-transform: uppercase;
+  color: var(--air-ink-soft);
+}
+
+.factValue {
+  font-weight: 720;
+}
+
+.before {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.12;
+  font-weight: 640;
+}
+
+.where {
+  width: 480px;
+  line-height: 1.25;
+  font-weight: 560;
+  color: var(--air-ink-soft);
+}
+
+.where:first-child {
+  font-weight: 700;
+  color: var(--air-ink-on);
+}
+
+.versus {
+  padding-bottom: 8px;
+  font-size: 64px;
+  line-height: 1;
+  font-weight: 700;
+}

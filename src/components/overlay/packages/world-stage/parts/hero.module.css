@@ -1,0 +1,43 @@
+/* One person, large. Colours are --ws-* of theme.ts, places those of the 1920x1080 picture. */
+.hero { position: fixed; left: 0; top: 0; width: 1920px; height: 1080px; text-transform: uppercase; }
+.step { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+.on { position: absolute; left: 600px; width: 1176px; display: flex; align-items: center; }
+.head .on { padding: 0 64px 0 94px; column-gap: 36px; color: var(--ws-onLacquer); }
+.who { flex: 1 1 0; min-width: 0; }
+.of { flex: none; display: grid; justify-items: end; row-gap: 6px; max-width: 400px; text-align: right; }
+.beside { margin-right: 146px; max-width: 340px; }
+.team { max-width: 100%; font-weight: 680; line-height: 32px; letter-spacing: 0.03em; }
+.event { max-width: 100%; font-weight: 560; line-height: 30px; letter-spacing: 0.02em; color: var(--ws-onLacquer2); }
+
+.strip .on { padding: 0 96px 0 94px; column-gap: 40px; color: var(--ws-onVivid); }
+.about { flex: none; display: grid; row-gap: 8px; max-width: 500px; }
+.sub { font-weight: 700; line-height: 52px; letter-spacing: 0.04em; }
+.figure { flex: 1 1 0; min-width: 0; display: flex; align-items: baseline; justify-content: flex-end; column-gap: 18px; }
+.number { flex: 1 1 0; font-weight: 820; line-height: 150px; text-align: right; }
+.figure small { flex: none; font-size: 44px; font-weight: 640; text-transform: none; white-space: nowrap; }
+
+.facts { margin: 0 0 0 68px; width: 996px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); color: var(--ws-ink); }
+.facts > div { min-width: 0; display: grid; justify-items: center; row-gap: 6px; padding: 0 10px; }
+.facts > div + div { box-shadow: -1px 0 #fff, -2px 0 rgba(11, 20, 70, 0.22); }
+.facts dt { font-size: 23px; font-weight: 600; line-height: 28px; letter-spacing: 0.03em; color: var(--ws-ink3); white-space: nowrap; }
+.facts dd { min-width: 0; max-width: 100%; margin: 0; display: flex; align-items: baseline; column-gap: 9px; }
+.value { font-weight: 780; line-height: 60px; }
+.facts small { flex: none; font-size: 24px; font-weight: 560; color: var(--ws-ink2); text-transform: none; white-space: nowrap; }
+.sponsor { position: absolute; right: 64px; top: 36px; animation: show 0.3s ease-out 0.4s backwards; }
+
+/* ---- how it comes ---- */
+.blooms { animation: bloom 0.6s cubic-bezier(0.12, 1, 0.3, 1) 0.1s backwards; }
+.mark { animation: slide 0.4s cubic-bezier(0.16, 1, 0.3, 1) 0.16s backwards; }
+.lands { animation: land 0.4s cubic-bezier(0.2, 1.1, 0.4, 1) 0.16s backwards; }
+.head { animation: out 0.36s cubic-bezier(0.3, 0.9, 0.3, 1) 0.26s backwards; }
+.strip { animation: out 0.36s cubic-bezier(0.3, 0.9, 0.3, 1) 0.36s backwards; }
+.rest { animation: out 0.36s cubic-bezier(0.3, 0.9, 0.3, 1) 0.46s backwards; }
+.seal { animation: land 0.3s cubic-bezier(0.2, 1.2, 0.4, 1) 0.5s backwards; }
+.number { animation: up 0.3s cubic-bezier(0.16, 1, 0.3, 1) 0.54s backwards; }
+
+@keyframes show { from { opacity: 0; } }
+@keyframes bloom { 0% { transform: rotate(-24deg) scale(0.3); opacity: 0; } 25% { opacity: 1; } 100% { transform: none; } }
+@keyframes slide { from { transform: translateX(-160px); opacity: 0; } }
+@keyframes land { 0% { transform: scale(0.4); opacity: 0; } 50% { opacity: 1; } 100% { transform: none; } }
+@keyframes out { from { clip-path: inset(0 1370px 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes up { from { transform: translateY(70px); opacity: 0; } }

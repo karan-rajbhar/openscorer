@@ -10,6 +10,7 @@ import {
   runsPerOver,
   SECTORS,
   sectorTotals,
+  stageOf,
   wagonWheelShots,
   wormSeries,
   wormWickets,
@@ -52,6 +53,15 @@ describe("over series", () => {
       [3, 13],
     ]);
     expect(wormWickets(worm)).toEqual([{ over: 2, runs: 11, wickets: 1, wicketsSoFar: 1 }]);
+  });
+
+  it("says what a side had after so many legal balls", () => {
+    const wide = { bowler_id: "b", runs_scored: 0, extras: 1, extra_type: "wide" };
+    const log = [ball(0, 4, { bowler_id: "b" }), ball(0, 0, wide), ball(0, 6, { bowler_id: "b" }), ball(0, 0, { bowler_id: "b", is_wicket: true, dismissal_type: "bowled" }), ball(0, 2, { bowler_id: "b" })];
+    expect(stageOf(log, { team_id: "t" }, 2)).toEqual({ runs: 11, wickets: 0, balls: 2, fours: 1, sixes: 1, extras: 1 });
+    expect(stageOf(log, { team_id: "t" }, 3)).toMatchObject({ runs: 11, wickets: 1 });
+    // It was all out before: what it made in the end.
+    expect(stageOf(log, { team_id: "t" }, 90)).toMatchObject({ runs: 13, balls: 4 });
   });
 
   it("matches the innings' totals on the demo match", () => {

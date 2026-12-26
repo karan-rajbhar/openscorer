@@ -20,7 +20,7 @@ const APP = "../../../mobile";
 for (const file of [
   ...["react-native", "expo-router", "lucide-react-native/dist/esm/lucide-react-native.mjs"].map((name) => `${APP}/node_modules/${name}`),
   ...["bridge/env", "data/streams", "invite/invited", "matches/match-words", "ui/button", "ui/detail", "ui/go", "ui/list", "ui/sheet", "ui/states", "ui/text"].map((name) => `@/${name}`),
-  ...["give-link", "how-to", "match-grounds", "on-air", "on-stream", "remote", "settings", "streamers", "use-desk", "use-runs"].map((name) => `@/streams/${name}`),
+  ...["by-itself", "give-link", "how-to", "look", "match-grounds", "match-sponsors", "more", "on-air", "on-stream", "remote", "settings", "streamers", "use-desk", "use-runs"].map((name) => `@/streams/${name}`),
   "~/lib/auth",
 ]) vi.doMock(file, () => new Proxy(parts, { get: (of, name) => (name === "useLocalSearchParams" ? () => ({ id: MATCH }) : (of as Record<string | symbol, unknown>)[name]) }));
 vi.doMock(`${APP}/node_modules/react`, () => vi.importActual("react"));

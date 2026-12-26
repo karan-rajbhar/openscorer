@@ -61,6 +61,13 @@ describe.each([true, false])("live_state.events (incremental: %s)", (inc) => {
     expect(types()).toEqual([]);
   });
 
+  it("tells of the batter's innings with it, this ball included", async () => {
+    const { live, ball } = setup(inc);
+    await ball({ ...A1, runs: 4 });
+    await ball({ ...A1, runs: 6 });
+    expect(byType(live().events, "six")).toMatchObject({ runs: 10, balls: 2, fours: 1, sixes: 1 });
+  });
+
   it("does not call byes or a wide's runs a boundary", async () => {
     const { types, ball } = setup(inc);
     await ball({ ...A1, extras: 4, extraType: "bye" });
@@ -94,6 +101,12 @@ describe.each([true, false])("live_state.events (incremental: %s)", (inc) => {
     await undoLastBall(side.ctx, "M");
     expect(live().events).toEqual([]);
     expect(live().last_wicket).toBeNull();
+  });
+
+  it("credits no bowler with a run out", async () => {
+    const { live, ball } = setup(inc);
+    await ball({ ...A1, runs: 1, wicket: "run_out" });
+    expect(live().last_wicket).toMatchObject({ dismissal_type: "run_out", bowler_name: null });
   });
 
   it("publishes nothing for an edit", async () => {
@@ -207,12 +220,32 @@ describe("live_state.events on the delivery path", () => {
       runs: 4,
       wickets: 0,
       player_id: "b1",
+      // The row names no bowler until the next one is picked, and forgets the over's balls.
+      bowling: { wickets: 0, runs: 4, balls: 6 },
+      over: "0 0 0 0 0 4",
     });
     expect(byType(live().events, "innings_end")).toMatchObject({
       number: 1,
       runs: 4,
       wickets: 0,
       balls: 6,
+    });
+  });
+
+  it("tells who was out and how with the last ball of an innings, when the row is at the next one", async () => {
+    const { live, types, ball } = setup(true, { overs_per_innings: 1 });
+    await ball({ ...A1, runs: 6 });
+    for (let i = 0; i < 4; i += 1) await ball({ ...A1, runs: 0 });
+    await ball({ ...A1, runs: 0, wicket: "caught", fielder: "b2" });
+    expect(types()).toEqual(["wicket", "over_end", "innings_end"]);
+    expect(live()).toMatchObject({ innings_number: 2, last_wicket: null });
+    expect(byType(live().events, "wicket")).toMatchObject({
+      name: "Player A1",
+      runs: 6,
+      balls: 6,
+      fours: 0,
+      sixes: 1,
+      out: { dismissal_type: "caught", bowler_name: "Player B1", fielder_name: "Player B2" },
     });
   });
 

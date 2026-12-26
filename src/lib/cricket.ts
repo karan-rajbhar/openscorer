@@ -797,10 +797,10 @@ export const formatFowOvers = (
   overs: number | null | undefined,
   ballsPerOver: number = 6,
 ): string => {
-  const text = formatDecimalOvers(overs);
-  const [whole, ball] = text.split(".").map(Number);
-  if (ball === 0 && (whole ?? 0) > 0) return `${(whole ?? 0) - 1}.${ballsPerOver}`;
-  return text;
+  const safe = Math.max(0, overs || 0);
+  const whole = Math.floor(safe);
+  const ball = Math.round((safe - whole) * 10);
+  return ball === 0 && whole > 0 ? `${whole - 1}.${ballsPerOver}` : `${whole}.${ball}`;
 };
 
 export interface PlayerImpactScore {

@@ -8,7 +8,7 @@ import {
   useFreshMatch,
   useStageMatch,
 } from "~/components/overlay/overlay-data";
-import { ballsPerOverOf } from "~/components/overlay/overlay-kit";
+import { ballsPerOverOf } from "~/components/overlay/packages/shared/facts";
 import { OverlayStage } from "~/components/overlay/overlay-stage";
 import type { LiveMatchState } from "~/components/overlay/types";
 import {
@@ -43,21 +43,23 @@ interface OverlayClientProps {
   delaySeconds?: number;
   /** Safe-zone guides (`?safe=true`); G toggles them. */
   showSafeZone?: boolean;
-  /** As large as its window, not 1920x1080 (`?fit=1`): a phone's streaming app gives it less. */
-  fit?: boolean;
   /** The link names no match. */
   notFound?: boolean;
 }
 
 /**
- * The OBS browser source: a transparent 1920x1080 page with the match's
- * score and what the control room puts on air. It follows two documents,
+ * The OBS browser source: a transparent page with the match's score and what
+ * the control room puts on air, drawn for 1920x1080 and as large as its
+ * window: a phone's streaming app gives it less, and so does an OBS source
+ * left at the size OBS starts with. It follows two documents,
  * 1 read each per change: `live_state/{matchId}` (every ball) and
  * `overlay_state/{matchId}` (every producer command), plus the live
- * scorecard only while a scorecard is on screen, and reads the match again
- * when it or a squad changes (`useFreshMatch`). Nothing on it is a
- * control: setting up and producing happen on the match page and in the
- * control room.
+ * scorecard only while a scorecard is on screen or comes next, and reads the
+ * match again when it or a squad changes (`useFreshMatch`), and a
+ * tournament's tables when it opens and when an innings ends (`useTables`).
+ * It runs by itself: nobody has to press anything during the match. Nothing
+ * on it is a control: setting up and producing happen on the match page and
+ * in the control room.
  */
 export function OverlayClient({
   matchId,
@@ -67,7 +69,6 @@ export function OverlayClient({
   serverNow,
   delaySeconds = 0,
   showSafeZone: initialSafeZone = false,
-  fit = false,
   notFound = false,
 }: OverlayClientProps) {
   const isRealMatch = UUID_REGEX.test(matchId);
@@ -79,7 +80,8 @@ export function OverlayClient({
   });
   const delayMs = Math.min(Math.max(delaySeconds, 0), MAX_DELAY_SECONDS) * 1000;
   const state = useDelayed<LiveMatchState | null>(
-    live.state ?? initial,
+    // Without a row any more the match was deleted: its old score goes too.
+    live.loaded ? live.state : initial,
     delayMs,
   );
 
@@ -99,7 +101,9 @@ export function OverlayClient({
     loaded: !isRealMatch || producer.loaded,
     params,
     state,
+    match: freshMatch,
     serverNow,
+    delayMs,
     ballsPerOver: ballsPerOverOf(freshMatch),
     onReplay: (item: ReplayRequest) =>
       void bridge.replay({ seconds: item.durationMs / 1000 }),
@@ -114,42 +118,35 @@ export function OverlayClient({
   }, []);
   const ready = !isRealMatch || producer.loaded || waited;
 
-  // Scorecards follow the live scorecard while one is on air, held for
-  // `?delay=` like the score.
-  const currentMatch = useStageMatch(
-    matchId,
-    freshMatch,
-    { view: layers.view, card: layers.card },
-    delayMs,
-  );
+  // Scorecards follow the live scorecard while one is on air or comes next,
+  // held for `?delay=` like the score.
+  const currentMatch = useStageMatch(matchId, freshMatch, layers, delayMs);
 
-  // Interact (OBS) or keyboard: Escape takes one-off graphics off here, G
+  // Interact (OBS) or keyboard: Escape takes off here what goes by itself, G
   // shows the safe-zone guides for lining the source up.
   const [showSafeZone, setShowSafeZone] = useState(initialSafeZone);
-  const { dismissSting, dismissStrap } = layers;
+  const { dismiss } = layers;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        dismissSting();
-        dismissStrap();
+        dismiss();
       } else if (e.key === "g" || e.key === "G") {
         setShowSafeZone((v) => !v);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [dismissSting, dismissStrap]);
+  }, [dismiss]);
 
-  const stage = (
-    <OverlayStage
-      state={ready ? state : null}
-      match={currentMatch}
-      layers={layers}
-      notFound={notFound && !state}
-      showSafeZone={showSafeZone}
-      onDismissSting={dismissSting}
-      onDismissStrap={dismissStrap}
-    />
+  return (
+    <FitStage>
+      <OverlayStage
+        state={ready ? state : null}
+        match={currentMatch}
+        layers={layers}
+        notFound={notFound && !state}
+        showSafeZone={showSafeZone}
+      />
+    </FitStage>
   );
-  return fit ? <FitStage>{stage}</FitStage> : stage;
 }

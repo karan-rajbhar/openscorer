@@ -1,0 +1,29 @@
+/* Two sides facing each other. --k: how large all of it is. */
+.versus { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 208px minmax(0, 1fr); margin: -28px -42px 0; }
+.suns { bottom: auto; height: calc(320px * var(--k)); }
+.half { position: relative; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: calc(246px * var(--k)) calc(122px * var(--k)); justify-items: center; }
+.scored > .half { grid-template-rows: calc(246px * var(--k)) calc(134px * var(--k)) calc(94px * var(--k)); }
+.crest { position: relative; width: 0; height: 0; }
+.name { width: 100%; padding: 0 44px; text-align: center; text-transform: uppercase; }
+.made { position: relative; width: 100%; padding: 0 40px; display: flex; align-items: baseline; justify-content: center; column-gap: calc(20px * var(--k)); line-height: calc(94px * var(--k)); color: var(--ws-onLacquer); }
+.strong { color: var(--ws-onVivid); }
+.band { left: -14px; right: -110px; }
+.versus > .half:last-child .band { left: -110px; right: -14px; }
+.value { flex: 0 1 auto; font-weight: 800; }
+.note { flex: 0 1 auto; font-weight: 600; letter-spacing: 0.01em; }
+.plate { position: relative; z-index: 1; margin: calc(136px * var(--k)) 0 -12px; display: grid; justify-items: center; align-content: center; color: var(--ws-onLacquer); }
+.middle { font-size: calc(158px * var(--k)); font-weight: 760; margin-top: calc(-44px * var(--k)); }
+
+.plate { animation: drop 0.36s cubic-bezier(0.16, 1, 0.3, 1) 0.2s backwards; }
+.suns { animation: rise 0.4s cubic-bezier(0.3, 0.9, 0.3, 1) 0.26s backwards; }
+.lands { animation: land 0.36s cubic-bezier(0.2, 1.2, 0.4, 1) 0.32s backwards; }
+.name { animation: show 0.3s ease-out 0.44s backwards; }
+.made { animation: open 0.34s cubic-bezier(0.3, 0.9, 0.3, 1) 0.5s backwards; }
+.versus > .half:last-child .made { animation-name: unopen; }
+
+@keyframes show { from { opacity: 0; } }
+@keyframes drop { from { transform: translateY(-140px); opacity: 0; } }
+@keyframes rise { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes land { from { transform: scale(0.3); opacity: 0; } }
+@keyframes open { from { clip-path: inset(-20px 0 -20px 100%); } to { clip-path: inset(-20px -110px -20px -20px); } }
+@keyframes unopen { from { clip-path: inset(-20px 100% -20px 0); } to { clip-path: inset(-20px -20px -20px -110px); } }

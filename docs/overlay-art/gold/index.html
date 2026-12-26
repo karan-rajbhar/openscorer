@@ -1,0 +1,116 @@
+<!doctype html>
+<!--
+  The cast words of the look Gold, and the light of its event cards. They are pictures in public/overlay/gold/:
+  open this page at 1920x1080 with ?scene=six (four, wicket, fifty, hundred, three-for, five-for, hat-trick, free-hit,
+  light, comet), take what has the class "art" on a transparent ground, cut off the empty edge and save it as a WebP
+  (quality 84). Every word stands on the point 960,640; gold/word.tsx says where its picture lies around that point.
+-->
+<html lang="en">
+<meta charset="utf-8">
+<title>Gold: cast words</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&display=block">
+<style>
+  body { margin: 0; background: #0a1030; }
+  svg { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+  text { font-family: Archivo, sans-serif; font-weight: 900; }
+</style>
+<body>
+<script>
+// How far the cut leans for every pixel of its height.
+const LEAN = 1 / Math.tan((65 * Math.PI) / 180);
+const METAL = {
+  gold: {
+    face: [[0, '#fffdf0'], [0.06, '#ffedb0'], [0.14, '#f9c44e'], [0.22, '#c87c18'], [0.28, '#74390a'], [0.32, '#dd9a30'], [0.39, '#fff0ba'], [0.45, '#ffffff'], [0.51, '#ffd668'], [0.59, '#d1861c'], [0.65, '#673306'], [0.7, '#c47c1e'], [0.77, '#ffe08a'], [0.83, '#fffae0'], [0.89, '#f2b43f'], [1, '#9a5a12']],
+    body: [[255, 220, 130], [178, 108, 26], [58, 28, 6]], light: '#fff4cf', edge: '#fff8dc',
+  },
+  steel: {
+    face: [[0, '#ffffff'], [0.06, '#eef3ff'], [0.14, '#c3cfe8'], [0.22, '#7d8db3'], [0.28, '#2c3760'], [0.32, '#93a2c6'], [0.39, '#f3f6ff'], [0.45, '#ffffff'], [0.51, '#d3dcf0'], [0.59, '#8493b8'], [0.65, '#27325a'], [0.7, '#7e8db2'], [0.77, '#e3e9f8'], [0.83, '#ffffff'], [0.89, '#b7c3de'], [1, '#56648c']],
+    body: [[214, 224, 246], [84, 98, 140], [14, 18, 44]], light: '#ffffff', edge: '#ffffff',
+  },
+};
+const defs = [];
+const svg = (inner) => document.body.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 1920 1080"><defs>${defs.join('')}</defs>${inner}</svg>`);
+const stops = (list) => list.map(([at, colour, alpha = 1]) => `<stop offset="${at}" stop-color="${colour}" stop-opacity="${alpha}"/>`).join('');
+
+/** One line of letters: a deep body pulled out along the cut, a face of liquid reflections, a bevel lit from above, a hair of light on its edge. */
+function cast(word, { size, width, x = 960, y = 640, depth = size * 0.082, metal = 'gold', seed = 7, track = -0.02, shine = [] }) {
+  const m = METAL[metal], id = `w${defs.length}`;
+  const letters = (more) => `<text x="${x}" y="${y}" text-anchor="middle" style="font-size:${size}px;font-stretch:${width}%;letter-spacing:${track}em" ${more}>${word}</text>`;
+  defs.push(`
+    <linearGradient id="${id}g" x1="0" x2="0" y1="0" y2="1">${stops(m.face)}</linearGradient>
+    <filter id="${id}l" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency="${1.8 / size} ${4.25 / size}" numOctaves="2" seed="${seed}" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="${size * 0.46}" xChannelSelector="R" yChannelSelector="G"/><feGaussianBlur stdDeviation="${size / 236}"/></filter>
+    <filter id="${id}s" x="-.1" y="-.1" width="1.2" height="1.2"><feGaussianBlur in="SourceAlpha" stdDeviation="${size / 95}"/><feComponentTransfer result="b"><feFuncA type="linear" slope="1.3" intercept="-.12"/></feComponentTransfer><feDiffuseLighting in="b" surfaceScale="${size / 60}" diffuseConstant="1.16" lighting-color="#fff" result="d"><feDistantLight azimuth="255" elevation="54"/></feDiffuseLighting><feGaussianBlur in="d" stdDeviation="${size / 218}" result="e"/><feComposite in="e" in2="SourceAlpha" operator="in"/></filter>
+    <filter id="${id}b" x="-.1" y="-.1" width="1.2" height="1.2"><feGaussianBlur in="SourceAlpha" stdDeviation="${size / 64}"/><feComponentTransfer result="b"><feFuncA type="linear" slope="1.3" intercept="-.12"/></feComponentTransfer><feSpecularLighting in="b" surfaceScale="${size / 48}" specularConstant="1.55" specularExponent="24" lighting-color="${m.light}" result="s"><feDistantLight azimuth="250" elevation="42"/></feSpecularLighting><feGaussianBlur in="s" stdDeviation="${size / 404}" result="e"/><feComposite in="e" in2="SourceAlpha" operator="in"/></filter>
+    <linearGradient id="${id}w">${stops([[0, '#fff', 0], [0.24, '#fff', 0.16], [0.42, '#fff', 0.62], [0.5, '#fff', 0.98], [0.56, '#fff', 0.7], [0.68, '#fff', 0.2], [1, '#fff', 0]])}</linearGradient>
+    <clipPath id="${id}f">${letters('')}</clipPath>`);
+  let body = '';
+  for (let i = Math.round(depth); i > 0; i--) {
+    const t = i / depth, [a, b, u] = t < 0.1 ? [m.body[0], m.body[1], t / 0.1] : [m.body[1], m.body[2], (t - 0.1) / 0.9];
+    body += `<g transform="translate(${-i * LEAN} ${i})">${letters(`fill="rgb(${a.map((v, j) => Math.round(v + (b[j] - v) * u))})"`)}</g>`;
+  }
+  // Where a light sweeps over it: from the middle of the word, in letter heights; how wide.
+  const sweep = shine.map(([at, w]) => `<rect x="${x + (at - w / 2) * size}" y="${y - size * 0.9}" width="${w * size}" height="${size * 1.2}" fill="url(#${id}w)" transform="translate(${x} ${y}) skewX(-16) translate(${-x} ${-y})"/>`).join('');
+  return `<g transform="translate(${x} ${y}) skewX(-9) translate(${-x} ${-y})">
+    <g style="filter:drop-shadow(${-size * 0.021}px ${size * 0.05}px ${size * 0.04}px rgba(0,2,14,.8))">${body}</g>
+    <g clip-path="url(#${id}f)"><rect x="${x - size * 4}" y="${y - size * 0.8}" width="${size * 8}" height="${size * 0.94}" fill="url(#${id}g)" filter="url(#${id}l)"/></g>
+    <g style="mix-blend-mode:multiply" opacity=".9">${letters(`filter="url(#${id}s)"`)}</g>
+    ${letters(`filter="url(#${id}b)"`)}${letters(`fill="none" stroke="${m.edge}" stroke-opacity=".9" stroke-width="${size / 236}"`)}
+    <g clip-path="url(#${id}f)">${sweep}</g></g>`;
+}
+const art = (...lines) => svg(`<g class="art">${lines.join('')}</g>`);
+/** Two words one above the other, the upper one further right, as the cut runs. */
+const pair = (one, two, by) => art(cast(one[0], { ...one[1], x: 960 + by * LEAN * 0.34, y: 640 - by }), cast(two[0], two[1]));
+
+const SCENES = {
+  six: () => art(cast('SIX', { size: 700, width: 106, shine: [[0.02, 0.36], [0.94, 0.06]] })),
+  hundred: () => art(cast('HUNDRED', { size: 372, width: 72, track: -0.01, seed: 11, shine: [[-0.52, 0.34], [0.95, 0.07], [1.12, 0.2]] })),
+  'hat-trick': () => art(cast('HAT-TRICK', { size: 352, width: 66, track: -0.006, seed: 5, shine: [[-0.9, 0.3], [0.9, 0.24]] })),
+  'five-for': () => pair(['FIVE', { size: 356, width: 100, seed: 3, shine: [[-0.3, 0.3]] }], ['WICKETS', { size: 356, width: 66, track: -0.006, seed: 17, shine: [[0.6, 0.3]] }], 278),
+  four: () => art(cast('FOUR', { size: 288, width: 104, seed: 4, shine: [[-0.42, 0.3], [0.88, 0.2]] })),
+  fifty: () => art(cast('FIFTY', { size: 288, width: 100, seed: 9, shine: [[-0.2, 0.3], [0.8, 0.2]] })),
+  'free-hit': () => art(cast('FREE HIT', { size: 252, width: 74, track: -0.006, seed: 13, shine: [[-0.7, 0.26], [0.95, 0.2]] })),
+  'three-for': () => pair(['THREE', { size: 150, width: 96, seed: 3, track: -0.01, shine: [[-0.3, 0.3]] }], ['WICKETS', { size: 150, width: 82, seed: 17, track: -0.004, shine: [[0.6, 0.3]] }], 121),
+  // Its two halves are two pictures: the blade falls between them.
+  wicket: () => {
+    const half = new URLSearchParams(location.search).get('half');
+    const word = cast('WICKET', { size: 500, width: 62, metal: 'steel', seed: 21, track: -0.004, depth: 46, shine: [[-0.92, 0.2], [0.7, 0.26]] });
+    const cut = (y) => 970 - (y - 468) * LEAN;
+    defs.push(`<clipPath id="half"><path d="${half === 'right' ? `M${cut(0)} 0H1920V1080H${cut(1080)}Z` : `M0 0H${cut(0)}L${cut(1080)} 1080H0Z`}"/></clipPath>`);
+    svg(`<g class="art" ${half ? 'clip-path="url(#half)"' : ''}>${word}</g>`);
+  },
+  // Floodlight, all of it leaning with the cut: white, so that it lies on every ground.
+  light: () => {
+    const [y0, y1] = [-30, 930];
+    const beams = [[1190, 46, 210, 0.62], [1560, 40, 190, 0.5], [900, 30, 150, 0.4], [1880, 44, 220, 0.46], [630, 26, 130, 0.3]].map(([x, w, spread, o], i) => {
+      const h = y1 - y0;
+      defs.push(`<linearGradient id="b${i}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${y0}" y2="${y1}">${stops([[0, '#eef3ff', o], [0.3, '#c6d3ff', o * 0.42], [0.7, '#b4c4ff', o * 0.13], [1, '#b4c4ff', 0]])}</linearGradient>`);
+      return `<path d="M${x} ${y0}H${x + w}L${x + w - h * LEAN + spread} ${y1}H${x - h * LEAN - spread}Z" fill="url(#b${i})"/>`;
+    });
+    defs.push('<filter id="soft"><feGaussianBlur stdDeviation="10"/></filter>');
+    svg(`<g class="art" filter="url(#soft)">${beams.join('')}</g>`);
+  },
+  // The trail of the ball that goes for six.
+  comet: () => {
+    const [A, B, C, D] = [[760, 838], [1180, 800], [1500, 520], [1712, 128]];
+    const at = (t) => [0, 1].map((i) => (1 - t) ** 3 * A[i] + 3 * (1 - t) ** 2 * t * B[i] + 3 * (1 - t) * t * t * C[i] + t ** 3 * D[i]);
+    const trail = (w, from) => {
+      const [one, other] = [[], []];
+      for (let i = 0; i <= 40; i++) {
+        const t = from + ((1 - from) * i) / 40, [x, y] = at(t), [x2, y2] = at(Math.min(1, t + 0.01)), [x1, y1] = at(Math.max(0, t - 0.01)), n = Math.hypot(x2 - x1, y2 - y1), h = w * (i / 40) ** 1.5;
+        one.push(`${x - ((y2 - y1) / n) * h} ${y + ((x2 - x1) / n) * h}`);
+        other.unshift(`${x + ((y2 - y1) / n) * h} ${y - ((x2 - x1) / n) * h}`);
+      }
+      return `M${one.concat(other).join('L')}Z`;
+    };
+    const burn = (i, w, from, soft, colour, o, end = colour) => {
+      defs.push(`<linearGradient id="c${i}" gradientUnits="userSpaceOnUse" x1="860" y1="820" x2="1712" y2="128">${stops([[0, colour, 0], [0.55, colour, o * 0.45], [1, end, o]])}</linearGradient><filter id="s${i}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${soft}"/></filter>`);
+      return `<path d="${trail(w, from)}" fill="url(#c${i})" filter="url(#s${i})"/>`;
+    };
+    defs.push(`<radialGradient id="glow">${stops([[0.2, '#ffd98a', 0.85], [0.45, '#ff9d2e', 0.34], [0.7, '#e0761a', 0.1], [1, '#c05a10', 0]])}</radialGradient>`);
+    svg(`<g class="art">${burn(0, 58, 0.1, 16, '#ff8a12', 0.75)}${burn(1, 36, 0.16, 5, '#ffb02e', 0.8)}<circle cx="1728" cy="104" r="130" fill="url(#glow)"/>${burn(2, 23, 0.3, 3.4, '#ffd772', 0.95, '#ffe9ab')}${burn(3, 10, 0.42, 2.4, '#ffffff', 1)}</g>`);
+  },
+};
+SCENES[new URLSearchParams(location.search).get('scene') ?? 'six']();
+</script>
+</body>
+</html>

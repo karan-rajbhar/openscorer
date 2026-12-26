@@ -1,0 +1,300 @@
+/* A lower third: at most 182 px high, a crest 26 px over it. */
+
+.third {
+  position: fixed;
+  font-family: var(--pkg-font-display);
+  line-height: 1.25;
+  white-space: nowrap;
+  color: var(--air-ink-on);
+}
+
+.third[data-still] * {
+  animation: none !important;
+}
+
+.plate {
+  position: absolute;
+  inset: 0;
+}
+
+.photo {
+  position: absolute;
+  inset: 0;
+}
+
+.photo img {
+  position: absolute;
+  left: 0;
+  max-width: none;
+  object-fit: cover;
+}
+
+.medal {
+  position: absolute;
+}
+
+/* ---- on ink ---- */
+
+.words {
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  text-shadow: 0 2px 6px rgba(3, 8, 24, 0.5);
+}
+
+.words[data-light] {
+  text-shadow: none;
+}
+
+.eyebrow {
+  font-weight: 640;
+  letter-spacing: 0.4px;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.title {
+  margin-top: 1px;
+  line-height: 1.1;
+  font-weight: 760;
+  word-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.title b {
+  font-size: 1.16em;
+  line-height: 0;
+  font-weight: 800;
+}
+
+.made {
+  position: absolute;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+
+.value {
+  font-size: 76px;
+  line-height: 1;
+  font-weight: 720;
+  font-stretch: 110%;
+  text-shadow: var(--air-ink-throw);
+}
+
+.aside {
+  font-size: 25px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--air-ink-soft);
+}
+
+.aside b {
+  display: block;
+  font-size: 32px;
+  line-height: 1.1;
+  font-weight: 740;
+  color: var(--air-ink-on);
+}
+
+.aside[data-words] {
+  font-size: 22px;
+  font-stretch: 92%;
+}
+
+.aside[data-words] b {
+  font-size: 29px;
+  font-stretch: 100%;
+}
+
+/* ---- on pearl ---- */
+
+.under {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  color: var(--air-text);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  width: max-content;
+}
+
+.under[data-need] {
+  color: var(--air-call-on);
+}
+
+.under[data-need] .note {
+  font-size: 34px;
+  font-weight: 740;
+  word-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.note b {
+  font-size: 1.24em;
+  line-height: 0;
+  font-weight: 800;
+}
+
+.note {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 0;
+  white-space: normal;
+  word-spacing: 0.06em;
+  font-size: 28px;
+  line-height: 1.22;
+  font-weight: 620;
+}
+
+.balls {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.balls[data-card] {
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 24px 0 22px;
+}
+
+.share {
+  position: relative;
+}
+
+.share[data-card] {
+  margin-top: 22px;
+}
+
+.part {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 22px 2px;
+  font-size: 27px;
+  font-weight: 640;
+  text-transform: uppercase;
+}
+
+.part[data-last] {
+  left: auto;
+  right: 0;
+}
+
+.part b {
+  font-size: 34px;
+  font-weight: 780;
+}
+
+.share[data-card] .part {
+  font-size: 34px;
+}
+
+.share[data-card] .part b {
+  font-size: 46px;
+}
+
+/* ---- one line ---- */
+
+.badge {
+  position: absolute;
+  left: 40px;
+  top: 0;
+  height: 86px;
+  display: flex;
+  align-items: center;
+  font-size: 32px;
+  font-weight: 760;
+  text-transform: uppercase;
+}
+
+.said {
+  position: absolute;
+  top: 0;
+  height: 86px;
+  display: flex;
+  align-items: center;
+  font-weight: 680;
+  word-spacing: 0.06em;
+}
+
+.said > span:first-child {
+  flex: 1 1 0;
+}
+
+/* ---- how it comes ---- */
+
+.plate {
+  animation: opens 0.4s cubic-bezier(0.3, 0.7, 0.2, 1) 0.04s backwards;
+}
+
+.medal {
+  animation: lands 0.3s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+
+.words,
+.badge {
+  animation: rises 0.26s cubic-bezier(0.2, 0.8, 0.3, 1) 0.2s backwards;
+}
+
+.made,
+.said {
+  animation: rises 0.26s cubic-bezier(0.2, 0.8, 0.3, 1) 0.32s backwards;
+}
+
+.under {
+  animation: rises 0.26s cubic-bezier(0.2, 0.8, 0.3, 1) 0.4s backwards;
+}
+
+.balls li {
+  animation: drops 0.22s cubic-bezier(0.2, 0.9, 0.3, 1) calc(0.4s + var(--no) * 0.02s) backwards;
+}
+
+@keyframes opens {
+  from {
+    clip-path: polygon(-40px -40px, 20px -40px, -60px calc(100% + 40px), -40px calc(100% + 40px));
+  }
+  to {
+    clip-path: polygon(-40px -40px, calc(100% + 120px) -40px, calc(100% + 40px) calc(100% + 40px), -40px calc(100% + 40px));
+  }
+}
+
+@keyframes lands {
+  from {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+@keyframes rises {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+@keyframes drops {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(1.4);
+  }
+}

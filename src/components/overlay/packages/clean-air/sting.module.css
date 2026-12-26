@@ -1,0 +1,309 @@
+/* An event: a wave over the picture that ends where the score begins. `--floor`: there; `--lift`: how far all of it makes room for the score. */
+
+.sting {
+  --floor: 944px;
+  --lift: 0px;
+  position: fixed;
+  inset: 0;
+  font-family: var(--pkg-font-display);
+}
+
+.sting[data-place="top"] {
+  --floor: 1080px;
+  --lift: 92px;
+}
+
+.sting[data-place="compact"] {
+  --floor: 846px;
+  --lift: -92px;
+}
+
+.dusk {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--floor);
+  background: linear-gradient(rgba(5, 10, 32, 0.56) 78%, transparent);
+}
+
+.sting[data-way="down"] .dusk {
+  background: linear-gradient(rgba(5, 10, 32, 0.72) 78%, transparent);
+}
+
+.sting[data-place="top"] .dusk {
+  top: 150px;
+  height: 930px;
+  background: linear-gradient(transparent, rgba(5, 10, 32, 0.6) 14%);
+}
+
+.sting[data-way="along"] .dusk {
+  top: calc(var(--floor) - 380px);
+  height: 380px;
+  background: linear-gradient(transparent, rgba(5, 10, 32, 0.5) 60%, transparent);
+}
+
+.scene {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--floor);
+  overflow: hidden;
+}
+
+.all {
+  position: absolute;
+  top: var(--lift);
+  left: 0;
+  width: 1920px;
+  height: 1080px;
+}
+
+.whole,
+.glow,
+.rear,
+.front,
+.word,
+.who,
+.trail,
+.ball {
+  position: absolute;
+  inset: 0;
+}
+
+.burst {
+  position: absolute;
+  width: 600px;
+  height: 600px;
+}
+
+.crest {
+  position: absolute;
+  top: 250px;
+}
+
+.ring {
+  position: absolute;
+  left: 64px;
+  top: 716px;
+}
+
+.said {
+  position: absolute;
+  left: 128px;
+  bottom: 156px;
+}
+
+.name {
+  font-weight: 740;
+  word-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.figure {
+  font-size: 58px;
+  font-weight: 760;
+  font-stretch: 108%;
+}
+
+.note {
+  padding-top: 0.5em;
+  font-size: 31px;
+  font-weight: 600;
+  font-stretch: 96%;
+  text-transform: uppercase;
+  color: var(--soft);
+}
+
+.count {
+  font-size: 27px;
+  font-weight: 620;
+  font-stretch: 96%;
+  text-transform: uppercase;
+}
+
+.count b {
+  font-size: 38px;
+  font-weight: 760;
+}
+
+.how {
+  font-weight: 640;
+}
+
+.sting[data-way="down"] .how {
+  font-weight: 680;
+  text-transform: uppercase;
+}
+
+.how .small {
+  font-weight: 500;
+  text-transform: none;
+  color: var(--soft);
+}
+
+/* ---- how it comes: the ball, the silk after it, the word out of the silk, then who and how many ---- */
+
+.dusk,
+.glow {
+  animation: dawns 320ms ease-out backwards;
+}
+
+.ball {
+  animation: goes-across 620ms cubic-bezier(0.3, 0.55, 0.45, 1) backwards;
+}
+
+.arc {
+  animation: goes-up 620ms cubic-bezier(0.2, 0.85, 0.45, 1.16) backwards;
+}
+
+.trail {
+  animation: trails 520ms cubic-bezier(0.3, 0.55, 0.45, 1) 160ms backwards;
+}
+
+.rear {
+  transform-origin: 0 0;
+  animation: swells 680ms cubic-bezier(0.16, 1, 0.3, 1) 100ms backwards;
+}
+
+/* It rises first: what is behind it comes out from there. */
+.front {
+  transform-origin: 0 0;
+  animation: swells 640ms cubic-bezier(0.16, 1, 0.3, 1) 30ms backwards;
+}
+
+.word {
+  animation: rises 480ms cubic-bezier(0.2, 1, 0.4, 1) 260ms backwards;
+}
+
+.who {
+  animation: rises 540ms cubic-bezier(0.16, 1, 0.3, 1) 200ms backwards;
+}
+
+.burst {
+  animation: bursts 340ms cubic-bezier(0.2, 0.8, 0.3, 1) 480ms backwards;
+}
+
+.said {
+  animation: wipes 340ms cubic-bezier(0.3, 0, 0.2, 1) 440ms backwards;
+}
+
+.figure,
+.note,
+.count,
+.how {
+  animation: settles 240ms ease-out 640ms backwards;
+}
+
+/* A wicket comes from the other side. */
+.sting[data-way="down"] .rear,
+.sting[data-way="down"] .front {
+  transform-origin: 100% 0;
+  animation-name: swells-back;
+}
+
+/* A four runs along the ground. */
+.sting[data-way="along"] .ball {
+  animation-name: runs;
+}
+
+.sting[data-way="along"] .rear,
+.sting[data-way="along"] .front {
+  animation: unrolls 620ms cubic-bezier(0.3, 0.55, 0.45, 1) backwards;
+}
+
+.ring {
+  animation: lands 380ms cubic-bezier(0.2, 1.3, 0.4, 1) 120ms backwards;
+}
+
+@keyframes dawns {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes goes-across {
+  from {
+    transform: translateX(-1560px);
+  }
+}
+
+@keyframes goes-up {
+  from {
+    transform: translateY(900px) scale(0.4);
+  }
+}
+
+@keyframes runs {
+  from {
+    transform: translateX(-1960px);
+  }
+}
+
+@keyframes trails {
+  from {
+    clip-path: polygon(0 0, 0 0, 0 100%, 0 100%);
+  }
+  to {
+    clip-path: polygon(0 0, 1920px 0, 1920px 100%, 0 100%);
+  }
+}
+
+@keyframes unrolls {
+  from {
+    clip-path: polygon(0 0, 0 0, -80px 100%, -80px 100%);
+  }
+  to {
+    clip-path: polygon(0 0, 2000px 0, 1920px 100%, -80px 100%);
+  }
+}
+
+@keyframes swells {
+  from {
+    transform: translateY(840px) skewY(14deg);
+  }
+}
+
+@keyframes swells-back {
+  from {
+    transform: translateY(840px) skewY(-14deg);
+  }
+}
+
+@keyframes rises {
+  from {
+    transform: translateY(640px);
+  }
+}
+
+@keyframes bursts {
+  from {
+    opacity: 0;
+    transform: scale(0.15);
+  }
+}
+
+@keyframes lands {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes wipes {
+  from {
+    clip-path: polygon(-4% -60px, -4% -60px, -10% 160%, -10% 160%);
+  }
+  to {
+    clip-path: polygon(-4% -60px, 112% -60px, 106% 160%, -10% 160%);
+  }
+}
+
+@keyframes settles {
+  from {
+    opacity: 0;
+    transform: translateX(-26px);
+  }
+}
+
+.sting[data-still] *,
+.sting[data-still] {
+  animation: none;
+}

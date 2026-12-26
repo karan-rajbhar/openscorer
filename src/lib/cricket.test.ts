@@ -1887,6 +1887,8 @@ describe("formatFowOvers", () => {
     // 7 overs completed at the fall: the 7th over's last ball.
     expect(formatFowOvers(7)).toBe("6.6");
     expect(formatFowOvers(7, 8)).toBe("6.8");
+    // The seventh ball of an over of eight.
+    expect(formatFowOvers(3.7, 8)).toBe("3.7");
     expect(formatFowOvers(0)).toBe("0.0");
     expect(formatFowOvers(null)).toBe("0.0");
   });

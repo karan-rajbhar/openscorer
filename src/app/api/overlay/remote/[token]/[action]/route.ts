@@ -11,9 +11,10 @@ import { tokenIdOf, verifyRemoteToken } from "~/lib/overlay/remote-token";
  * sends one of a fixed set of producer commands (`remote-actions.ts`) to
  * the token's match overlay.
  *
- * - The token is the credential (no session, no CORS headers): 1 read to
- *   check it, hashes compared in constant time (`remote-token.ts`), then
- *   1 write to the match's `overlay_state` (`sendProducerCommand`).
+ * - The token is the credential (no session, no CORS headers): the token
+ *   and its match are read to check it, hashes compared in constant time
+ *   (`remote-token.ts`), then 1 write to the match's `overlay_state`
+ *   (`sendProducerCommand`).
  * - At most 5 requests per second per token (per server instance), counted
  *   before the read, so a stuck button costs nothing.
  * - Nothing here logs the token or the request URL.

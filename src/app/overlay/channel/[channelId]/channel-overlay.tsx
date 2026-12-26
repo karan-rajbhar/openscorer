@@ -5,15 +5,13 @@ import { getFirebaseDb } from "~/lib/firebase/client";
 import { watchDoc } from "~/lib/firebase/realtime";
 import {
   loadOverlayData,
+  retryDelay,
   type OverlayData,
 } from "~/components/overlay/overlay-data";
 import { OverlayClient } from "../../[matchId]/overlay-client";
 
 /** Mirrors `STREAM_CHANNELS` in `~/lib/overlay/channels` (server). */
 const STREAM_CHANNELS = "stream_channels";
-
-/** Wait before trying a failed load again: 2 s, doubling, at most 30 s. */
-const retryDelay = (attempt: number) => Math.min(30_000, 2_000 * 2 ** attempt);
 
 /** The channel's match; `epoch` moves on every change (incl. off air). */
 interface OnAir {
@@ -75,7 +73,6 @@ export function ChannelOverlay({
   sponsor,
   safeZone = false,
   delaySeconds = 0,
-  fit = false,
 }: {
   channelId: string;
   layout?: string;
@@ -84,8 +81,6 @@ export function ChannelOverlay({
   safeZone?: boolean;
   /** `?delay=`: seconds to hold each score change. */
   delaySeconds?: number;
-  /** `?fit=1`: as large as its window. */
-  fit?: boolean;
 }) {
   const [onAir, setOnAir] = useState<OnAir>({ matchId: null, epoch: 0 });
 
@@ -129,7 +124,6 @@ export function ChannelOverlay({
       serverNow={shown.serverNow}
       delaySeconds={delaySeconds}
       showSafeZone={safeZone}
-      fit={fit}
     />
   );
 }

@@ -1,0 +1,323 @@
+/* A card over the picture. All of it stands on 1920 x 1080 px; a line of 1.25 em has its capitals in the middle. */
+
+.stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  font-family: var(--pkg-font-display);
+  line-height: 1.25;
+  white-space: nowrap;
+  color: var(--air-text);
+}
+
+.stage[data-still] * {
+  animation: none !important;
+}
+
+/* ---- the ground ---- */
+
+.dusk,
+.night {
+  position: absolute;
+  inset: 0;
+}
+
+.dusk {
+  background: rgba(5, 10, 32, 0.84);
+}
+
+/* The silk at sixty percent: it is the ground, not the card. */
+.night {
+  background: radial-gradient(1100px 620px at 50% 50%, rgba(5, 10, 32, 0.5), rgba(5, 10, 32, 0.34));
+}
+
+/* ---- the card ---- */
+
+.card,
+.head,
+.body,
+.foot,
+.sheet {
+  position: absolute;
+}
+
+.head,
+.body,
+.foot {
+  left: 0;
+}
+
+.head {
+  top: 0;
+}
+
+.sheet {
+  inset: 0;
+}
+
+.content {
+  position: relative;
+}
+
+/* The words of a chart. */
+.content svg {
+  font-weight: 600;
+  font-stretch: 94%;
+}
+
+.words {
+  position: absolute;
+  top: 0;
+  height: 110px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  text-shadow: 0 2px 7px rgba(3, 8, 24, 0.5);
+}
+
+.words[data-light] {
+  text-shadow: none;
+}
+
+.eyebrow {
+  font-weight: 640;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.title {
+  margin-top: -2px;
+  line-height: 1.12;
+  font-weight: 760;
+  word-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.about {
+  position: absolute;
+  top: 0;
+  height: 108px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 4px;
+  color: var(--air-ink-on);
+}
+
+.which {
+  font-weight: 660;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.more {
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--air-ink-soft);
+}
+
+.sentence {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  text-wrap: balance;
+  text-align: right;
+  font-size: 25px;
+  line-height: 1.24;
+  font-weight: 620;
+  font-stretch: 92%;
+}
+
+.above {
+  font-weight: 720;
+  word-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.above b,
+.end b {
+  font-size: 1.28em;
+  font-weight: 800;
+}
+
+/* With what is needed under it each has its own half of the head. */
+.about[data-halves] {
+  height: 112px;
+  gap: 0;
+}
+
+.about[data-halves] > * {
+  height: 56px;
+  padding-top: 11px;
+}
+
+.place {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.under {
+  position: absolute;
+  left: 0;
+}
+
+.medal {
+  position: absolute;
+}
+
+/* ---- the foot ---- */
+
+.facts {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+}
+
+.told {
+  display: flex;
+  align-items: center;
+  gap: 40px;
+  min-width: 0;
+}
+
+.total {
+  position: absolute;
+  top: 0;
+  height: 100px;
+  display: flex;
+  align-items: center;
+  color: var(--air-ink-on);
+}
+
+.code {
+  padding: 0 2px;
+  font-size: 32px;
+  font-weight: 780;
+  text-transform: uppercase;
+}
+
+.made {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+
+.value {
+  font-size: 76px;
+  line-height: 1;
+  font-weight: 720;
+  font-stretch: 112%;
+  text-shadow: var(--air-ink-throw);
+}
+
+.note {
+  margin-left: 18px;
+  font-size: 27px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--air-ink-soft);
+}
+
+.end {
+  font-weight: 720;
+  word-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* ---- how it comes: the ground, the medal, the pieces along the S, the figures ---- */
+
+.dusk,
+.night {
+  animation: shows 0.22s linear backwards;
+}
+
+.hem {
+  animation: blows 0.5s cubic-bezier(0.16, 0.9, 0.3, 1) backwards;
+}
+
+.hemBack {
+  animation: blows-back 0.5s cubic-bezier(0.16, 0.9, 0.3, 1) backwards;
+}
+
+.medal {
+  animation: lands 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) 0.06s backwards;
+}
+
+.head {
+  animation: wipes 0.42s cubic-bezier(0.3, 0.7, 0.2, 1) 0.12s backwards;
+}
+
+.body {
+  animation: wipes 0.44s cubic-bezier(0.3, 0.7, 0.2, 1) 0.18s backwards;
+}
+
+.foot {
+  animation: wipes 0.42s cubic-bezier(0.3, 0.7, 0.2, 1) 0.26s backwards;
+}
+
+.value,
+.note,
+.end {
+  animation: rises 0.28s cubic-bezier(0.2, 0.8, 0.3, 1) 0.58s backwards;
+}
+
+.under {
+  animation: shows 0.24s linear 0.5s backwards;
+}
+
+@keyframes shows {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes blows {
+  from {
+    opacity: 0;
+    transform: translate(-420px, -120px);
+  }
+}
+
+@keyframes blows-back {
+  from {
+    opacity: 0;
+    transform: translate(420px, 120px);
+  }
+}
+
+@keyframes lands {
+  from {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+@keyframes wipes {
+  from {
+    clip-path: polygon(-40px -40px, 0 -40px, -80px calc(100% + 40px), -40px calc(100% + 40px));
+  }
+  to {
+    clip-path: polygon(-40px -40px, calc(100% + 140px) -40px, calc(100% + 60px) calc(100% + 40px), -40px calc(100% + 40px));
+  }
+}
+
+@keyframes rises {
+  from {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+}

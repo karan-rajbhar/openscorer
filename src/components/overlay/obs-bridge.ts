@@ -215,5 +215,5 @@ export const OBS_REPLAY_SETUP_STEPS: readonly string[] = [
   "Make a scene called Replay. Add a Media Source pointing at that replay file, and tick \"Restart playback when source becomes active\" and \"Close file when inactive\". Add the OpenScorer overlay to this scene too (Paste Reference) if you want the score on replays.",
   "Open the OpenScorer browser source's properties. Set Page permissions to \"Advanced access to OBS\" (needed to switch to the Replay scene; \"Basic access\" only saves clips), and leave \"Shutdown source when not visible\" off.",
   "Before the first ball, click Start Replay Buffer in OBS's Controls dock.",
-  "In the OpenScorer control room, turn on the replay rules you want (wickets, sixes, fours) and enter the scene name Replay. Each one saves a clip, shows it for the rule's seconds and cuts back.",
+  "In OpenScorer, under Graphics by themselves, turn on the replays you want (wickets, sixes, fours). Each one saves a clip, shows it for some seconds and goes back to the camera.",
 ];

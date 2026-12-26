@@ -1,31 +1,40 @@
 import { describe, expect, it } from "vitest";
-import { asSent, AT_THE_GROUND, byThemselves, leftOn, looksFor, lookOf, noticeOn, showNotice, sponsorsRow, switchThem, TEST_SAYS, TEST_SECONDS, testLine } from "../../../mobile/src/streams/on-air";
-import type { Sponsor } from "~/lib/firebase/types";
+import { AT_THE_GROUND, leftOn, lookOf, noticeOn, showNotice } from "../../../mobile/src/streams/on-air";
+import { DEFAULT_OVERLAY_THEME, OVERLAY_THEMES } from "~/components/overlay/overlay-themes";
+import { asSent } from "~/lib/overlay/as-sent";
+import { testLine } from "~/lib/overlay/desk";
 import { applyOverlayPatch, overlayPatchOf, strapOnAir, type OverlayStateDoc } from "~/lib/overlay-state";
 
 const after = (doc: OverlayStateDoc | null, command: Parameters<typeof overlayPatchOf>[0], now = 1_000) => applyOverlayPatch(doc, overlayPatchOf(command, now)!, "x", now);
 
 describe("what is on its way to the picture", () => {
-  const command = { type: "SET_THEME", theme: "light" } as const;
+  const [theirs, mine] = [DEFAULT_OVERLAY_THEME, OVERLAY_THEMES.find((t) => t.id !== DEFAULT_OVERLAY_THEME)!.id];
+  const tap = { command: { type: "SET_THEME", theme: mine }, at: 1_000, seen: 0 } as const;
 
   it("shows at once, until it is refused", () => {
-    expect(lookOf(asSent(null, null))).toBe("standard");
-    expect(lookOf(asSent(null, { status: "sending", command }))).toBe("light");
-    expect(lookOf(asSent(null, { status: "sent", command }))).toBe("light");
-    expect(lookOf(asSent(null, { status: "failed", command }))).toBe("standard");
+    expect(lookOf(asSent(null, null))).toBe(DEFAULT_OVERLAY_THEME);
+    expect(lookOf(asSent(null, { ...tap, status: "sending" }))).toBe(mine);
+    expect(lookOf(asSent(null, { ...tap, status: "sent" }))).toBe(mine);
+    expect(lookOf(asSent(null, { ...tap, status: "failed" }))).toBe(DEFAULT_OVERLAY_THEME);
   });
 
   it("gives way to what is there, which somebody else may have changed since", () => {
-    const doc = after(null, { type: "SET_THEME", theme: "team" });
-    expect(lookOf(asSent(doc, { status: "on_air", command }))).toBe("team");
+    const doc = after(null, { type: "SET_THEME", theme: theirs });
+    expect(lookOf(asSent(doc, { ...tap, status: "on_air" }))).toBe(theirs);
     // Stored, and somebody else was right behind it: what came after the tap counts.
-    expect(lookOf(asSent(doc, { status: "sent", command }, 0))).toBe("team");
-    expect(lookOf(asSent(doc, { status: "sent", command }, doc.version))).toBe("light");
-    expect(lookOf(asSent(doc, { status: "sending", command }, 0))).toBe("light");
+    expect(lookOf(asSent(doc, { ...tap, status: "sent" }))).toBe(theirs);
+    expect(lookOf(asSent(doc, { ...tap, status: "sent", seen: doc.version }))).toBe(mine);
+    expect(lookOf(asSent(doc, { ...tap, status: "sending" }))).toBe(mine);
   });
 
-  it("goes by the time of the tap, a line that is there for some seconds", () => {
-    const sent = asSent(null, { status: "sent", command: testLine() }, 0, 500_000);
+  it("has those with it that wait for their turn", () => {
+    const waiting = [{ command: { type: "SET_LAYOUT", layout: "top" }, at: 1_000 }] as const;
+    expect(asSent(null, { ...tap, status: "sending" }, { waiting })?.scene).toMatchObject({ theme: mine, layout: "top" });
+    expect(asSent(null, { ...tap, status: "failed" }, { waiting })?.scene).toEqual({ layout: "top" });
+  });
+
+  it("goes by the time of the tap on the server's clock, a line that is there for some seconds", () => {
+    const sent = asSent(null, { status: "sent", command: testLine(), at: 100_000, seen: 0 }, { ahead: 400_000 });
     expect(strapOnAir(sent, 501_000)).toMatchObject({ badge: "Test" });
     expect(strapOnAir(sent, 560_000)).toBeNull();
   });
@@ -67,70 +76,8 @@ describe("what the stream says during the match", () => {
   });
 });
 
-it("the looks are all there but one whose colours only the website asks for", () => {
-  expect(looksFor("standard").map((l) => l.id)).not.toContain("custom");
-  expect(looksFor("standard").length).toBeGreaterThan(5);
-  // Unless it is the one in use.
-  expect(looksFor("custom").map((l) => l.id)).toContain("custom");
-});
-
-describe("graphics by themselves", () => {
-  it("are on where nobody chose", () => {
-    expect(byThemselves(null)).toBe("all");
-  });
-
-  it("go off and on again, all of them", () => {
-    const off = after(null, switchThem(null, false));
-    expect(byThemselves(off)).toBe("none");
-    expect(byThemselves(after(off, switchThem(off, true)))).toBe("all");
-  });
-
-  it("may be on in part, as somebody chose on the website", () => {
-    const off = after(null, switchThem(null, false));
-    const some = after(off, { type: "SET_AUTO", auto: { ...off.auto, sting_six: { on: true, seconds: 4 } } });
-    expect(byThemselves(some)).toBe("some");
-  });
-});
-
-it("a test stays for a minute, long enough to open the other app", () => {
-  const doc = after(null, testLine(), 5_000);
-  expect(TEST_SECONDS).toBe(60);
-  expect(strapOnAir(doc, 5_000 + 59_000)).toMatchObject({ badge: "Test", title: TEST_SAYS });
-  expect(strapOnAir(doc, 5_000 + 60_000)).toBeNull();
-});
-
-describe("the sponsors of a match's stream", () => {
-  const one = (id: string, slots: Sponsor["slots"] = ["corner"]): Sponsor => ({ id, name: `Sponsor ${id}`, logo_url: `https://s/${id}.webp`, slots });
-  const theirs = [one("a"), one("b", []), one("c")];
-  const items = [{ id: "a", name: "Sponsor a", logoUrl: "https://s/a.webp" }, { id: "c", name: "Sponsor c", logoUrl: "https://s/c.webp" }];
-
-  it("are not spoken of where there are none", () => {
-    expect(sponsorsRow([], [])).toBeNull();
-    expect(sponsorsRow([], [one("b", [])])).toBeNull();
-  });
-
-  it("are put there with a tap, those that show in the corner", () => {
-    expect(sponsorsRow([], theirs)).toEqual({ note: "Not on the picture yet. Tap to put them there.", put: items });
-  });
-
-  it("need nothing more once they are there", () => {
-    // As they come back from the match.
-    const on = after(null, { type: "SET_SPONSORS", sponsors: items }).scene.sponsors!;
-    expect(sponsorsRow(on, theirs)).toEqual({ note: "2 logos take turns in the corner", put: null });
-    expect(sponsorsRow(on.slice(0, 1), theirs.slice(0, 1))).toEqual({ note: "1 logo in the corner", put: null });
-  });
-
-  it("are brought up to date with a tap when the list has changed", () => {
-    const stale = "Not as they are now. Tap to bring them up to date.";
-    expect(sponsorsRow(items, [theirs[2]!, theirs[0]!])).toEqual({ note: stale, put: [items[1], items[0]] });
-    expect(sponsorsRow(items, [])).toEqual({ note: stale, put: [] });
-    expect(sponsorsRow(items, [{ ...theirs[0]!, name: "Bay Print" }, theirs[2]!])?.put?.[0]?.name).toBe("Bay Print");
-  });
-
-  it("are no more than a stream takes", () => {
-    const many = Array.from({ length: 14 }, (_, i) => one(`s${i}`));
-    const put = sponsorsRow([], many)!.put!;
-    expect(put).toHaveLength(12);
-    expect(sponsorsRow(after(null, { type: "SET_SPONSORS", sponsors: put }).scene.sponsors!, many)!.put).toBeNull();
-  });
+it("a stream stored with a look that is gone is in one there is", () => {
+  // As it is stored, untouched since. The page finds its name among the looks there are.
+  const stored = { ...after(null, { type: "HIDE_STRAP" }), scene: { theme: "hundred-ball" } };
+  expect(OVERLAY_THEMES.map((t) => t.id)).toContain(lookOf(stored));
 });

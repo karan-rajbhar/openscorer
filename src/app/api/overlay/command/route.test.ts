@@ -12,16 +12,20 @@ vi.mock("~/lib/firebase/server", () => ({
 
 /** Writes to `overlay_state/{id}`: (collection, id, data, options). */
 const set = vi.fn();
+/** What is stored there. */
+const get = vi.fn();
 vi.mock("~/lib/firebase/admin", () => ({
   getAdminFirestore: () => ({
     collection: (name: string) => ({
       doc: (id: string) => ({
+        get: async () => ({ data: () => get(name, id) }),
         set: (data: unknown, options: unknown) => set(name, id, data, options),
       }),
     }),
   }),
 }));
 
+import { DEFAULT_AUTO_RULES } from "~/lib/overlay-state";
 import { POST } from "./route";
 
 const HOST = "openscorer.example.com";
@@ -91,18 +95,48 @@ describe("POST /api/overlay/command", () => {
     expect(options.mergeFields).not.toContain("cleared");
   });
 
+  it("marks the second take-off in a row, so the show rests", async () => {
+    const at = Date.now() - 20_000;
+    get.mockReturnValue({ scene: {}, cleared: { view: at, card: at, strap: at, sting: at } });
+    await POST(request(command));
+    const [, , data, options] = set.mock.calls[0]!;
+    expect(data.cleared.rest).toBe(data.at);
+    expect(options.mergeFields).toContain("cleared.rest");
+    // Not when it was the producer's own card that went.
+    get.mockReturnValue({ scene: { card: "scorecard" }, cleared: { card: at } });
+    await POST(request(command));
+    expect(set.mock.calls[1]![2].cleared).not.toHaveProperty("rest");
+    // Another command reads nothing.
+    get.mockClear();
+    await POST(request({ matchId: "match-1", payload: { type: "SHOW_CARD", card: "result" } }));
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it("stores one changed rule with the others as they are by then", async () => {
+    get.mockReturnValue({ auto: { toss: { on: false, seconds: 15 }, over_end: { on: true, seconds: 12 } } });
+    const auto = async (payload: object) => {
+      set.mockClear();
+      expect((await POST(request({ matchId: "match-1", payload: { type: "SET_AUTO", ...payload } }))).status).toBe(200);
+      return set.mock.calls[0]![2].auto;
+    };
+    const six = { sting_six: { on: false, seconds: 5 } };
+    expect(await auto({ auto: six, only: true })).toEqual({ ...DEFAULT_AUTO_RULES, ...six, toss: { on: false, seconds: 15 }, over_end: { on: true, seconds: 12 } });
+    // An app from before sends all it knows, and those are the rules.
+    expect(await auto({ auto: six })).toEqual(six);
+  });
+
   it("changes only what the command sets, and names it for the control room", async () => {
     const res = await POST(
       request({
         matchId: "match-1",
-        payload: { type: "SET_THEME", theme: "standard", id: "c1" },
+        payload: { type: "SET_THEME", theme: "world-event", id: "c1" },
       }),
     );
     expect(res.status).toBe(200);
     const [, , data, options] = set.mock.calls[0]!;
     expect(data).toMatchObject({
       last_command_id: "c1",
-      scene: { theme: "standard" },
+      scene: { theme: "world-event" },
     });
     // The layout, colours... stay as they were.
     expect(options.mergeFields).toContain("scene.theme");

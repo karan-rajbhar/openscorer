@@ -1,30 +1,20 @@
 /**
- * Overlay themes: a small, deliberate set built from the app's design
- * tokens (`globals.css`), replacing the old broadcaster-styled palettes.
+ * The looks of the graphics by id, and the colours behind them.
  *
- * - Standard (default): a flat bar in the app's navy primary, white text.
- *   Reads over bright daytime grass and over dark footage alike.
- * - Light: a white bar with navy text, for night or dark footage.
- * - Team colours: each side's badge and card header in its team colour,
- *   Standard where a team has none.
- * - Custom: the producer's primary and accent colours.
+ * A match's stream has the looks of `packages/manifest.ts`; whatever
+ * else a saved link or a stored setting names is drawn in the nearest of
+ * them. An auction's big screen keeps the app's own navy (`Standard`).
  *
- * Text on any chosen colour is picked for contrast (WCAG AA, 4.5:1). No
- * gradients, glows, blur or texture; colour signals state (four, six,
- * wicket, extra, live) through the app's delivery tokens, and each theme
- * has at most one accent. Every overlay graphic reads its colours from the
- * `--ov-*` variables {@link overlayThemeVars} sets.
+ * Text on any chosen colour is picked for contrast (WCAG AA, 4.5:1). What is
+ * shared between looks (the hold screen, the auction) reads its colours from
+ * the `--ov-*` variables {@link overlayThemeVars} sets.
  *
- * The figures are fixed hex copies of the light-mode tokens, so the
- * overlay looks the same in OBS and in a dark-mode control room preview.
+ * The figures are fixed hex copies of the light-mode tokens, so a graphic
+ * looks the same in OBS and in a dark-mode preview.
  */
 
 import type { CSSProperties } from "react";
-import { isPackageId, PACKAGE_MANIFEST } from "./packages/manifest";
-
-/** The plain themes (palettes of the Standard components). */
-export const OVERLAY_THEME_IDS = ["standard", "light", "team", "custom"] as const;
-export type OverlayThemeId = (typeof OVERLAY_THEME_IDS)[number];
+import { AUCTION_LOOK, isPackageId, PACKAGE_MANIFEST } from "./packages/manifest";
 
 export interface OverlayThemeOption {
   id: string;
@@ -32,10 +22,7 @@ export interface OverlayThemeOption {
   description: string;
 }
 
-/**
- * The themes a producer can pick, in display order: every package
- * (`packages/manifest.ts`), the plain ones first.
- */
+/** The looks a producer can pick, in the order they are offered. */
 export const OVERLAY_THEMES: readonly OverlayThemeOption[] =
   PACKAGE_MANIFEST.map(({ id, label, description }) => ({
     id,
@@ -43,41 +30,35 @@ export const OVERLAY_THEMES: readonly OverlayThemeOption[] =
     description,
   }));
 
+/** The look a new stream starts with. */
+export const DEFAULT_OVERLAY_THEME = "franchise-night";
+
 /**
- * Ids of the themes this set replaced. Saved OBS URLs and stored settings
- * may still name them; every one was a dark bar, so all map to Standard.
+ * Looks there were once: links in OBS and stored settings still name them,
+ * and each is drawn in the look nearest to it. Any other id: the default.
  */
-export const LEGACY_OVERLAY_THEME_IDS = [
-  "starsports",
-  "sonysports",
-  "foxcricket",
-  "skysports",
-  "thehundred",
-  "apex",
-  "volt",
-  "agni",
-  "dharma",
-  "thunder",
-  "nakshatra",
-  "broadcast",
-  "dark",
-  "emerald",
-  "minimal",
-] as const;
-
-const LEGACY_THEME_MAP: Record<string, OverlayThemeId> = Object.fromEntries(
-  LEGACY_OVERLAY_THEME_IDS.map((id) => [id, "standard" as const]),
-);
+export const FORMER_THEMES: ReadonlyMap<string, string> = new Map([
+  ["light", "world-event"],
+  ["minimal", "world-event"],
+  ["hundred-ball", "summer-bash"],
+  ["thehundred", "summer-bash"],
+  ["volt", "summer-bash"],
+]);
 
 /**
- * A theme id from a URL, a command or storage (current, legacy or
- * unknown) as a package id.
+ * A look's id from a URL, a command or storage (today's, a former one or
+ * unknown), for a match's stream.
  */
 export function resolveOverlayTheme(id: string | null | undefined): string {
-  if (!id) return "standard";
-  const key = id.trim().toLowerCase();
+  const key = id?.trim().toLowerCase() ?? "";
   if (isPackageId(key)) return key;
-  return LEGACY_THEME_MAP[key] ?? "standard";
+  return FORMER_THEMES.get(key) ?? DEFAULT_OVERLAY_THEME;
+}
+
+/** The same for an auction's big screen, which starts in the app's own navy. */
+export function resolveAuctionTheme(id: string | null | undefined): string {
+  const key = id?.trim().toLowerCase() ?? "";
+  return isPackageId(key) ? key : AUCTION_LOOK.id;
 }
 
 // ---- colour maths ---------------------------------------------------------
@@ -180,16 +161,14 @@ export interface TeamColours {
   secondary?: string | null;
 }
 
-export interface CustomColours {
+/**
+ * A producer's own two colours for a look, in place of its own: `primary`
+ * is the ground of its panels, `accent` what stands out on them.
+ */
+export interface OwnColours {
   primary: string;
   accent: string;
 }
-
-/** The overlay's default custom colours (the control room's starting values). */
-export const DEFAULT_CUSTOM_COLOURS: CustomColours = {
-  primary: TOKENS.navy,
-  accent: TOKENS.lavender,
-};
 
 export interface OverlayPalette {
   /** The score bar and card headers. */
@@ -224,7 +203,8 @@ const CARD = {
   cardLine: TOKENS.line,
 };
 
-const STANDARD: OverlayPalette = {
+/** The app's navy: an auction's big screen. */
+export const STANDARD_PALETTE: OverlayPalette = {
   bar: TOKENS.navy,
   barText: WHITE,
   barMuted: withAlpha(WHITE, 0.74),
@@ -241,91 +221,6 @@ const STANDARD: OverlayPalette = {
   team2: TOKENS.navyDeep,
   team2Text: WHITE,
 };
-
-const LIGHT: OverlayPalette = {
-  bar: WHITE,
-  barText: TOKENS.ink,
-  barMuted: TOKENS.inkMuted,
-  panel: TOKENS.lavenderSoft,
-  panelText: TOKENS.ink,
-  panelMuted: TOKENS.inkMuted,
-  ...CARD,
-  accent: TOKENS.navy,
-  accentText: WHITE,
-  line: TOKENS.line,
-  shadow: "0 2px 10px rgba(8, 9, 30, 0.22)",
-  team1: TOKENS.lavenderSoft,
-  team1Text: TOKENS.ink,
-  team2: TOKENS.lavenderSoft,
-  team2Text: TOKENS.ink,
-};
-
-function customPalette(colours: CustomColours): OverlayPalette {
-  const bar = parseHex(colours.primary) ? colours.primary : TOKENS.navy;
-  const accent = parseHex(colours.accent) ? colours.accent : TOKENS.lavender;
-  const barText = readableTextOn(bar);
-  // The second tone goes darker on a light bar's text side, lighter on a dark one.
-  const panel = shade(bar, barText === WHITE ? -0.25 : -0.08);
-  const panelText = readableTextOn(panel);
-  return {
-    bar,
-    barText,
-    barMuted: withAlpha(barText, 0.74),
-    panel,
-    panelText,
-    panelMuted: withAlpha(panelText, 0.74),
-    ...CARD,
-    accent,
-    accentText: readableTextOn(accent),
-    line: withAlpha(barText, 0.16),
-    shadow: STANDARD.shadow,
-    team1: panel,
-    team1Text: panelText,
-    team2: panel,
-    team2Text: panelText,
-  };
-}
-
-function teamPalette(team1?: TeamColours, team2?: TeamColours): OverlayPalette {
-  const side = (c: TeamColours | undefined) => {
-    const bg = parseHex(c?.primary) ? c!.primary! : null;
-    return bg
-      ? { bg, text: readableTextOn(bg) }
-      : { bg: STANDARD.team1, text: STANDARD.team1Text };
-  };
-  const t1 = side(team1);
-  const t2 = side(team2);
-  return {
-    ...STANDARD,
-    team1: t1.bg,
-    team1Text: t1.text,
-    team2: t2.bg,
-    team2Text: t2.text,
-  };
-}
-
-export interface PaletteOptions {
-  custom?: CustomColours | null;
-  team1?: TeamColours | null;
-  team2?: TeamColours | null;
-}
-
-/** The colours of a theme (any id, legacy ones included). */
-export function overlayPalette(
-  theme: string | null | undefined,
-  options: PaletteOptions = {},
-): OverlayPalette {
-  switch (resolveOverlayTheme(theme)) {
-    case "light":
-      return LIGHT;
-    case "custom":
-      return customPalette(options.custom ?? DEFAULT_CUSTOM_COLOURS);
-    case "team":
-      return teamPalette(options.team1 ?? undefined, options.team2 ?? undefined);
-    default:
-      return STANDARD;
-  }
-}
 
 /**
  * The light-mode delivery and chart tokens, pinned on overlay graphics so
@@ -378,6 +273,3 @@ export function overlayThemeVars(palette: OverlayPalette): CSSProperties {
   };
   return vars as CSSProperties;
 }
-
-/** The theme a new overlay starts with. */
-export const DEFAULT_OVERLAY_THEME: OverlayThemeId = "standard";

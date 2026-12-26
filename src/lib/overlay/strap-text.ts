@@ -21,6 +21,13 @@ export function oversText(
   return `${Math.floor(b / ballsPerOver)}.${b % ballsPerOver}`;
 }
 
+/** "18.4 overs", "20 overs", "1 over", from the number as it is written. */
+export const oversSaid = (overs: string | number): string => `${overs} ${String(overs) === "1" ? "over" : "overs"}`;
+
+/** The same from a ball count. */
+export const oversWords = (balls: number | null | undefined, ballsPerOver = 6): string =>
+  oversSaid(oversText(balls, ballsPerOver).replace(/\.0$/, ""));
+
 /** Strike rate to one decimal, or null before a ball is faced. */
 export function strikeRateText(
   runs: number | null | undefined,
@@ -49,6 +56,9 @@ export interface StrapText {
 
 const join = (...parts: (string | null | undefined | false)[]) =>
   parts.filter(Boolean).join(" · ");
+/** "1 ball", "28 balls". */
+export const ballsText = (n: number | null | undefined) =>
+  `${n ?? 0} ${n === 1 ? "ball" : "balls"}`;
 
 /** Each strap type's text from the live score; null when it has no data. */
 const STRAP_DEFAULTS: Partial<
@@ -62,7 +72,7 @@ const STRAP_DEFAULTS: Partial<
       ? {
           badge: "Batting",
           title: s.striker_name,
-          subtitle: `${s.striker_runs ?? 0} off ${s.striker_balls ?? 0} balls`,
+          subtitle: `${s.striker_runs ?? 0} off ${ballsText(s.striker_balls)}`,
           detail: join(
             s.striker_fours !== undefined &&
               s.striker_fours !== null &&
@@ -80,7 +90,7 @@ const STRAP_DEFAULTS: Partial<
       ? {
           badge: "Bowling",
           title: s.current_bowler_name,
-          subtitle: `${s.bowler_wickets ?? 0}-${s.bowler_runs ?? 0} off ${oversText(s.bowler_balls, bpo)} overs`,
+          subtitle: `${s.bowler_wickets ?? 0}-${s.bowler_runs ?? 0} off ${oversWords(s.bowler_balls, bpo)}`,
           detail: join(
             s.bowler_maidens !== undefined &&
               s.bowler_maidens !== null &&
@@ -94,7 +104,7 @@ const STRAP_DEFAULTS: Partial<
     s.partnership_runs !== null && s.striker_name && s.non_striker_name
       ? {
           badge: "Partnership",
-          title: `${s.partnership_runs} off ${s.partnership_balls ?? 0} balls`,
+          title: `${s.partnership_runs} off ${ballsText(s.partnership_balls)}`,
           subtitle: `${s.striker_name} and ${s.non_striker_name}`,
           detail: "",
         }
@@ -103,7 +113,8 @@ const STRAP_DEFAULTS: Partial<
     s.target_runs !== null && s.runs_needed !== null
       ? {
           badge: "Chase",
-          title: `Need ${s.runs_needed} from ${s.balls_remaining ?? 0} balls`,
+          // No overs limit (a Test's last innings): only the runs.
+          title: `Need ${s.runs_needed} ${s.balls_remaining === null ? "to win" : `from ${ballsText(s.balls_remaining)}`}`,
           subtitle: `Target ${s.target_runs}`,
           detail: join(
             s.required_run_rate !== null &&
@@ -128,11 +139,11 @@ const STRAP_DEFAULTS: Partial<
     return {
       badge: "Last wicket",
       title: w.name,
-      subtitle: `${w.runs} off ${w.balls} balls`,
+      subtitle: `${w.runs} off ${ballsText(w.balls)}`,
       detail: join(
         w.dismissal_type && formatDismissalType(w.dismissal_type),
         w.bowler_name && `b ${w.bowler_name}`,
-        `${w.score}/${w.wicket_number}`,
+        `${w.score}-${w.wicket_number}`,
       ),
     };
   },
@@ -150,7 +161,7 @@ const STRAP_DEFAULTS: Partial<
     return {
       badge: "Win predictor",
       title: `${s.batting_team_short_name ?? s.batting_team_name ?? "Batting"} ${est.battingPct}% · ${s.bowling_team_short_name ?? s.bowling_team_name ?? "Bowling"} ${est.bowlingPct}%`,
-      subtitle: `Need ${est.runsNeeded} from ${est.ballsLeft} balls`,
+      subtitle: `Need ${est.runsNeeded} from ${ballsText(est.ballsLeft)}`,
       detail: "Estimate",
     };
   },
@@ -168,7 +179,7 @@ const STRAP_DEFAULTS: Partial<
     title: "Drinks break",
     subtitle:
       s.total_runs !== null
-        ? `${s.batting_team_short_name ?? s.batting_team_name ?? ""} ${s.total_runs}/${s.total_wickets ?? 0}`.trim()
+        ? `${s.batting_team_short_name ?? s.batting_team_name ?? ""} ${s.total_runs}-${s.total_wickets ?? 0}`.trim()
         : "",
     detail: "",
   }),

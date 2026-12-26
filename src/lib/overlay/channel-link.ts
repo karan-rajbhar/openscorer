@@ -8,18 +8,25 @@ export interface StreamChannel {
   match_id: string | null;
 }
 
-/**
- * The picture is made for 1920 x 1080. OBS starts with less, and a phone has
- * less: without this a part of it would be cut off there.
- */
-const FIT = "?fit=1";
-
 /** A match's overlay link, for a streaming app. */
 export function overlayPath(matchId: string): string {
-  return `/overlay/${matchId}${FIT}`;
+  return `/overlay/${matchId}`;
 }
 
 /** The channel's fixed overlay link (an OBS browser source). */
 export function channelPath(channelId: string): string {
-  return `/overlay/channel/${channelId}${FIT}`;
+  return `/overlay/channel/${channelId}`;
+}
+
+/**
+ * A link for who needs more: `late`, seconds the score waits for a camera
+ * whose picture comes later than the ball; `edges`, lines where some
+ * televisions cut the picture off, while it is set up.
+ */
+export function linkWith(
+  link: string,
+  { late = 0, edges = false }: { late?: number; edges?: boolean },
+): string {
+  const more = [late > 0 && `delay=${late}`, edges && "safe=true"].filter(Boolean);
+  return more.length ? `${link}?${more.join("&")}` : link;
 }

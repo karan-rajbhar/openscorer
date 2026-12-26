@@ -1,0 +1,193 @@
+.opener {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  font-family: var(--pkg-font-display);
+  line-height: 1.25;
+}
+
+.lens,
+.curtain,
+.side,
+.belt,
+.top {
+  position: absolute;
+  inset: 0;
+}
+
+.medal {
+  position: absolute;
+  top: 200px;
+  left: 234px;
+}
+
+.side[data-side="2"] .medal {
+  left: 1294px;
+}
+
+.medal[data-small] {
+  top: 396px;
+  left: 118px;
+}
+
+.side[data-side="2"] .medal[data-small] {
+  left: 1626px;
+}
+
+.name {
+  position: absolute;
+  left: 110px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 640px;
+}
+
+.name > * {
+  flex: none;
+}
+
+.side[data-side="2"] .name {
+  left: 1170px;
+}
+
+.who {
+  position: absolute;
+  bottom: 506px;
+  left: 300px;
+  padding: 3px 22px 5px;
+  font-weight: 680;
+  text-transform: uppercase;
+  color: var(--air-ink-on);
+  background: var(--air-ink-2);
+}
+
+.side[data-side="2"] .who {
+  right: 300px;
+  left: auto;
+}
+
+.versus {
+  position: absolute;
+  left: 864px;
+  top: 392px;
+  width: 192px;
+  height: 192px;
+  font-size: 124px;
+  font-weight: 720;
+  line-height: 168px;
+  text-align: center;
+  color: var(--air-ink-on);
+}
+
+.versus > span {
+  position: relative;
+}
+
+.middle {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.line {
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.time {
+  font-size: 68px;
+  font-weight: 780;
+  font-stretch: 100%;
+}
+
+.toss {
+  font-weight: 620;
+}
+
+/* ---- the silks come from their sides, then who, then where and when ---- */
+
+.lens {
+  animation: dawns 220ms ease-out backwards;
+}
+
+.curtain {
+  animation: from-left 640ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.curtain[data-side="2"] {
+  animation-name: from-right;
+}
+
+.belt {
+  animation: from-left 480ms cubic-bezier(0.16, 1, 0.3, 1) 220ms backwards;
+}
+
+.side[data-side="2"] .belt {
+  animation-name: from-right;
+}
+
+.top,
+.medal,
+.versus {
+  animation: lands 400ms cubic-bezier(0.2, 1.25, 0.4, 1) 260ms backwards;
+}
+
+.versus {
+  animation-delay: 380ms;
+}
+
+.name {
+  animation: rises 280ms ease-out 420ms backwards;
+}
+
+.middle {
+  animation: opens 360ms cubic-bezier(0.3, 0, 0.2, 1) 420ms backwards;
+}
+
+@keyframes dawns {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes from-left {
+  from {
+    transform: translateX(-1500px);
+  }
+}
+
+@keyframes from-right {
+  from {
+    transform: translateX(1500px);
+  }
+}
+
+@keyframes lands {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+
+@keyframes rises {
+  from {
+    opacity: 0;
+    transform: translateY(36px);
+  }
+}
+
+@keyframes opens {
+  from {
+    clip-path: polygon(52% -40px, 52% -40px, 48% 140%, 48% 140%);
+  }
+  to {
+    clip-path: polygon(0 -40px, 104% -40px, 100% 140%, -4% 140%);
+  }
+}
+
+.opener[data-still] * {
+  animation: none;
+}

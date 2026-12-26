@@ -1553,6 +1553,8 @@ async function recordBallIncremental(
     new Set([
       ...liveStateUserIds(liveParts),
       ...scoringStateUserIds(liveParts),
+      // The wicket's event names them, and the row may be at the next innings.
+      ...(ball.fielder_id ? [ball.fielder_id] : []),
     ]),
   );
   const [names, lastOverBowlerId] = await Promise.all([
