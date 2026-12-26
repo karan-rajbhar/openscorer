@@ -69,7 +69,7 @@ import {
   ensureOwnProfile,
   updateOwnUsername,
 } from "./profiles";
-import { assertHasSay, playersOfOthers } from "./whose-player";
+import { assertHasSay, named, playersOfOthers } from "./whose-player";
 import {
   awardPenaltyRuns,
   correctOverBowler,
@@ -276,7 +276,7 @@ export async function callRpc(
         p_to_id: str(args, "p_to_id"),
       });
     case "player_leftover":
-      return playerLeftover(ctx.ds, str(args, "p_user_id"), optStr(args, "p_match_id"));
+      return playerLeftover(ctx.ds, str(args, "p_user_id"), optStr(args, "p_match_id"), ctx.uid);
     case "remove_leftover_player":
       return removeLeftoverPlayer(ctx.ds, ctx.uid, {
         matchId: str(args, "p_match_id"),
@@ -535,9 +535,7 @@ export async function callRpc(
       // over, each with the team they are from.
       if (!ctx.uid) return {};
       const others = await playersOfOthers(ctx.ds, strs(args, "p_user_ids"), { people: [ctx.uid] });
-      return Object.fromEntries(
-        [...others].map(([id, [from]]) => [id, { id: from!.id, name: String(from!.name ?? "") }]),
-      );
+      return Object.fromEntries([...others].map(([id, [from]]) => [id, named(from!)]));
     }
     case "add_team_players":
       return addTeamPlayers(

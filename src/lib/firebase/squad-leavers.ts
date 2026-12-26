@@ -10,6 +10,9 @@ import type { DataSource, Doc } from "./datasource";
 
 export const SQUAD_LEAVERS = "squad_leavers";
 
+/** Whoever is in no squad they played for before this may have left it unnoted. */
+export const LEAVERS_NOTED_SINCE = "2026-12-26T00:00:00.000Z";
+
 export interface SquadLeaver {
   team_id: string;
   user_id: string;

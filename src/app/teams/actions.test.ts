@@ -369,7 +369,7 @@ describe("createPlayersQuick (a squad from a pasted list of names)", () => {
     expect(data?.added.map((p) => p.full_name)).toEqual(["Imran Qureshi", "Sandeep Patil"]);
     expect(data?.held.map((h) => h.name)).toEqual(["Ravi Kumar"]);
     // The club's members are found first.
-    expect(searchPlayers).toHaveBeenCalledWith("Imran Qureshi", { clubId: "c1" });
+    expect(searchPlayers).toHaveBeenCalledWith("Imran Qureshi", { clubId: "c1", withTeams: false });
     // By the number of names, once.
     expect(allowance.mock.calls).toEqual([["player", 3]]);
     // The team's document holds its squad: the page shows them.

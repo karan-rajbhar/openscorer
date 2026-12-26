@@ -17,7 +17,8 @@ import { removePlayerFromTeam, setPlayerClaimEmail, updatePlayerRole } from "~/a
 import { useAuth } from "~/lib/auth";
 import { correctName } from "~/lib/correct-name";
 import { formatPlayerRole } from "~/lib/cricket";
-import { GUEST_NOTE } from "~/lib/squad-claims";
+import { sidePath } from "~/lib/claims/words";
+import { guestNote } from "~/lib/squad-claims";
 import { NameForm } from "./name-form";
 import { claimText, SQUAD_ROLES } from "./team";
 import type { ViewProps } from "./team-sheet";
@@ -42,7 +43,7 @@ export function PlayerMenu({ d: { team }, viewer, player, onView, onClose }: OfP
       {/* A tap on the role they have takes it back. */}
       <Choices label="Role" items={SQUAD_ROLES} value={now} onChange={(role) => { if (!busy && (role || "player") !== now) void make(role || "player"); }} />
       <List>
-        {from ? <Row testID="from-team" icon={UsersRound} title={`From ${from.name}`} note={GUEST_NOTE} noteLines={3} onPress={() => { onClose(); go(`/teams/${from.id}`); }} /> : null}
+        {from ? <Row testID="from-team" icon={UsersRound} title={`From ${from.name}`} note={guestNote(from)} noteLines={3} onPress={() => { onClose(); go(sidePath(from)); }} /> : null}
         {claim ? <Row testID="send-link" icon={Send} title={note ? "Send it" : "Send their link"} note={note ?? `Whoever opens it and signs in is ${name}`} noteLines={5} disabled={sending} end={sending ? <ActivityIndicator color={colors.brand} /> : undefined} onPress={() => void send(team.id).then((sent) => sent && onClose())} /> : null}
         {claim ? <Row testID="claim" icon={Mail} title={claim.state === "invited" ? "Change or take back the invitation" : "Invite them by email"} note={claim.state === "invited" ? claim.maskedEmail : "If you know the Google email they sign in with"} onPress={() => onView({ at: "claim", player })} /> : null}
         {claim ? <Row testID="correct-name" icon={Pencil} title="Correct the name" note="If it was misspelt" onPress={() => onView({ at: "name", player })} /> : null}

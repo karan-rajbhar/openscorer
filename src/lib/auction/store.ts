@@ -914,13 +914,17 @@ export async function createPoolPlayer(
   // Asked before the profile is made: a full pool leaves nobody behind.
   const pool = poolOf(await ds.getById(AUCTION_POOL, id));
   assertRoomFor(pool, 1);
+  const made = newPlayerIdOf(id, requestId);
   const created = await createPlaceholderProfile(
     derivedFieldsDataSource(ds),
     name,
     {},
-    newPlayerIdOf(id, requestId),
+    made,
   );
-  return addPoolPlayers(ds, by, id, [created.userId], { trusted: true });
+  // Sent again, they can be somebody else by now, whom this auction never made.
+  return addPoolPlayers(ds, by, id, [created.userId], {
+    trusted: created.userId === made,
+  });
 }
 
 /**
@@ -1119,6 +1123,8 @@ export async function mergePoolPlayer(
         ? sold.category_id
         : (own?.category_id ?? made?.category_id ?? null),
       base_price: own?.base_price ?? made?.base_price ?? null,
+      // Two the auction made can be one, and that one somebody known after all.
+      ...(own?.added_new && { added_new: true }),
     };
     putPool(
       t,
@@ -1779,10 +1785,17 @@ export async function syncSquads(
 
   const dds = derivedFieldsDataSource(ds);
   const holder = new Map(results.sales.map((s) => [s.player_id, s.team_id]));
-  const profiles = await ds.getByIds("users", [...holder.keys()]);
+  const [profiles, pool] = await Promise.all([
+    ds.getByIds("users", [...holder.keys()]),
+    ds.getById(AUCTION_POOL, id),
+  ]);
   const known = new Set(profiles.filter(isHere).map((user) => user.id));
-  const unsigned = new Set(
-    profiles.filter((user) => user.is_placeholder === true).map((user) => user.id),
+  // Whom the auction made is of the team that has them now, and nobody's guest.
+  const made = new Set(poolOf(pool)?.players.filter((p) => p.added_new).map((p) => p.id));
+  const mayBeGuests = new Set(
+    profiles
+      .filter((user) => user.is_placeholder === true && !made.has(user.id))
+      .map((user) => user.id),
   );
   const traded = new Set(
     results.trades.flatMap((trade) => [
@@ -1823,7 +1836,7 @@ export async function syncSquads(
         ds,
         by,
         team.id,
-        joining.map((sale) => sale.player_id).filter((player) => unsigned.has(player)),
+        joining.map((sale) => sale.player_id).filter((player) => mayBeGuests.has(player)),
       );
       await dds.insert(
         "team_players",
@@ -2243,7 +2256,7 @@ export async function approveRegistration(
       registration.id,
     );
     result = await addPoolPlayers(ds, by, id, [created.userId], {
-      trusted: true,
+      trusted: created.userId === registration.id,
       sentIn: registrationId,
     });
   }

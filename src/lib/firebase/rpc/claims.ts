@@ -65,7 +65,15 @@ import {
   withoutAccount,
 } from "./merge-player";
 import type { ScoringContext } from "./scoring";
-import { runsTeam, squadTeamsOf, teamsPlayedFor, teamsWithSay } from "./whose-player";
+import {
+  named,
+  runBy,
+  runsTeam,
+  squadTeamsOf,
+  teamsPlayedFor,
+  teamsWithSay,
+  withSayOf,
+} from "./whose-player";
 
 export type ClaimContext = ScoringContext & {
   isBlocked?: (uid: string) => Promise<boolean>;
@@ -108,13 +116,6 @@ const claimAt = async (ds: DataSource, id: string) =>
 // ---------------------------------------------------------------------------
 // Teams, and who runs them
 // ---------------------------------------------------------------------------
-
-const named = (team: Doc): NamedTeam => ({ id: team.id, name: String(team.name ?? "") });
-
-async function runBy(ds: DataSource, teams: Doc[], uid: string): Promise<Doc[]> {
-  const does = await Promise.all(teams.map((team) => runsTeam(ds, team, uid)));
-  return teams.filter((_, i) => does[i]);
-}
 
 /** A team that has yet to say yes, and who can say it. */
 export interface Waiting {
@@ -798,7 +799,7 @@ export async function claimsToAnswer(ctx: ClaimContext, teamId: string | null): 
   const [users, careers, teams] = await Promise.all([
     ds.getByIds("users", [...new Set([...claimers, ...saidNo])]),
     careersOf(ds, [...new Set([...claimers, ...open.map((c) => c.player_id)])]),
-    ds.getByIds("teams", unanswered),
+    withSayOf(ds, unanswered),
   ]);
   const theirs = await runBy(ds, teams, uid);
   const user = (id: string) => users.find((u) => u.id === id);

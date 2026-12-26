@@ -358,7 +358,7 @@ describe("after a replacement", () => {
     await expect(playerLeftover(ds, id)).resolves.toEqual({
       placeholder: true,
       otherMatches: 0,
-      guest: false,
+      stays: false,
     });
   });
 
@@ -395,6 +395,43 @@ describe("after a replacement", () => {
     await expect(remove("stranger")).rejects.toThrow("not_authorized");
   });
 
+  it("is for whoever runs the team or put them there, not for any scorer of a match", async () => {
+    const { ds, args, id } = await spare();
+    const match = await ds.getById("matches", "M");
+    await ds.update("matches", "M", { match_admins: [...((match!.match_admins as string[]) ?? []), "guest-scorer"] });
+    const remove = () =>
+      removeLeftoverPlayer(ds, "guest-scorer", { matchId: "M", teamId: args.teamId, userId: id });
+    await expect(playerLeftover(ds, id, "M", "guest-scorer")).resolves.toMatchObject({ stays: true });
+    await expect(remove()).rejects.toThrow("not_authorized");
+    expect(ds.all("team_players").some((r) => r.user_id === id)).toBe(true);
+
+    const row = ds.all("team_players").find((r) => r.user_id === id)!;
+    await ds.update("team_players", row.id, { added_by: "guest-scorer" });
+    await expect(playerLeftover(ds, id, "M", "guest-scorer")).resolves.toMatchObject({ stays: false });
+    await expect(remove()).resolves.toEqual({ profile_removed: true });
+  });
+
+  it.each([
+    ["auction_pool", "player_ids"],
+    ["auctions", "owner_ids"],
+  ])("keeps the profile while an auction names them (%s)", async (table, field) => {
+    const { ds, args, id } = await spare();
+    await ds.insert(table, [{ id: "cup", [field]: [id] }]);
+    await expect(
+      removeLeftoverPlayer(ds, ADMIN, { matchId: "M", teamId: args.teamId, userId: id }),
+    ).resolves.toEqual({ profile_removed: false });
+    expect(await ds.getById("users", id)).not.toBeNull();
+  });
+
+  it("leaves whoever is not in that squad alone", async () => {
+    const { ds, args } = await spare();
+    await ds.insert("users", [{ id: "alone", full_name: "Imran Qureshi", is_placeholder: true }]);
+    await expect(
+      removeLeftoverPlayer(ds, ADMIN, { matchId: "M", teamId: args.teamId, userId: "alone" }),
+    ).resolves.toEqual({ profile_removed: false });
+    expect(await ds.getById("users", "alone")).not.toBeNull();
+  });
+
   it("keeps the profile while another team has them", async () => {
     const { ds, args, id } = await spare();
     await ds.insert("team_players", [
@@ -412,7 +449,7 @@ describe("after a replacement", () => {
 
   it("keeps the profile while anything else names them", async () => {
     const { ds, args, id } = await spare();
-    await ds.update("teams", args.teamId, { captain_id: id });
+    await ds.insert("matches", [{ id: "old", player_of_the_match_id: id }]);
     await expect(
       removeLeftoverPlayer(ds, ADMIN, {
         matchId: "M",

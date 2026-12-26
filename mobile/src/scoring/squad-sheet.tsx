@@ -22,6 +22,7 @@ import { useSave } from "~/app/matches/[id]/score/useSave";
 import { removePlayerFromTeam, updatePlayerRole } from "~/app/teams/actions";
 import { correctName } from "~/lib/correct-name";
 import type { MatchTeam, TeamPlayer } from "~/lib/match-types";
+import { guestNote } from "~/lib/squad-claims";
 import { Ask } from "./ask";
 import { joining, PlayerPicker } from "./player-picker";
 import { roleTakes, SQUAD_ROLES, squadCount, squadRows, type SquadRow } from "./squad";
@@ -132,7 +133,7 @@ function Member({ s, team, players, row, onDone }: { s: LoadedScreen; team: Matc
           );
         })}
       </List>
-      {from ? <T testID="from-team" v="small" c="muted" center>{`From ${from.name}. Only that team can correct the name.`}</T> : viewer?.claims[row.id] ? (
+      {from ? <T testID="from-team" v="small" c="muted" center>{`From ${from.name}. ${from.cup ? guestNote(from) : "Only that team can correct the name"}.`}</T> : viewer?.claims[row.id] ? (
         <List>
           <Row testID="correct-name" icon={Pencil} title="Correct the name" note="If it was misspelt" disabled={saving || s.isOffline} onPress={() => setNaming(true)} />
         </List>

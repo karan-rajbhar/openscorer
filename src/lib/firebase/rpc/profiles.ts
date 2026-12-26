@@ -306,15 +306,21 @@ const hasRole = (row: Doc) => !!row.role_in_team && row.role_in_team !== "player
  * Points everything in `USER_REFERENCES`, and follows and blocks of the
  * player, at `newId`. `merge`: `newId` is an existing player, so a squad or club
  * holding both keeps one row. `unsigned`: that player has no account either, and
- * a guest stays one.
+ * a guest stays one. `guest`: they are another team's, and so a guest in these
+ * squads, from the write on that puts them there.
  */
 export async function rewriteUserReferences(
   ds: DataSource,
   oldId: string,
   newId: string,
-  { merge = false, unsigned = false }: { merge?: boolean; unsigned?: boolean } = {},
+  {
+    merge = false,
+    unsigned = false,
+    guest = false,
+  }: { merge?: boolean; unsigned?: boolean; guest?: boolean } = {},
 ): Promise<void> {
   if (!unsigned) await noLongerGuest(ds, oldId);
+  const asGuest = guest && unsigned && { guest: true };
   for (const ref of USER_REFERENCES) {
     if (ref.array) {
       const rows = await ds.query(ref.table, [
@@ -356,7 +362,10 @@ export async function rewriteUserReferences(
           continue;
         }
       }
-      await ds.update(ref.table, row.id, { [ref.column]: newId });
+      await ds.update(ref.table, row.id, {
+        [ref.column]: newId,
+        ...(ref.table === "team_players" && ref.column === "user_id" && asGuest),
+      });
     }
   }
   await renameFollowTarget(
@@ -368,8 +377,9 @@ export async function rewriteUserReferences(
   // Auctions name their players and owners inside lists.
   await remapAuctionUser(ds, oldId, newId);
   // Whoever went into them before is the new one too: one step leads there.
+  // What has not come across yet comes as this did.
   for (const { id } of await ds.query(PLAYER_MERGES, [{ field: "to", op: "==", value: oldId }])) {
-    await ds.update(PLAYER_MERGES, id, { to: newId });
+    await ds.update(PLAYER_MERGES, id, { to: newId, ...asGuest });
   }
 }
 
@@ -701,6 +711,11 @@ export async function createTeamPlayer(
     {},
     id,
   );
+  if (id && userId !== id) {
+    // Sent again, and by now they are somebody else, who may be another team's.
+    const added = await addTeamPlayer(ds, callerId, teamId, userId, matchId);
+    return { ...added, jersey_number: jerseyNumber ?? null, username };
+  }
   // Under a request's id this may be a repeat: the squad entry is there.
   const already = id
     ? await ds.query(
@@ -899,7 +914,14 @@ export async function createTeamPlayers(
   const made: { user_id: string; full_name: string }[] = [];
   for (const name of fresh) {
     const { userId } = await createPlaceholderProfile(ds, name, {}, idOf(name));
-    made.push({ user_id: userId, full_name: name });
+    if (userId === idOf(name)) {
+      made.push({ user_id: userId, full_name: name });
+      continue;
+    }
+    // As in `createTeamPlayer`.
+    const { added: now } = await addTeamPlayers(ds, callerId, teamId, [userId]);
+    if (now.length > 0) added.push(...now);
+    else held.push({ name, reason: CANNOT_BE_ADDED });
   }
   await putInSquad(ds, callerId, teamId, made);
   return { added: [...added, ...made], held };

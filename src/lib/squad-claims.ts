@@ -1,3 +1,4 @@
+import type { NamedTeam } from "./claims/types";
 import { maskEmail } from "./mask-email";
 
 /** The address placeholder players get: nobody can sign in with it. */
@@ -13,12 +14,14 @@ export type PlayerClaim =
   | { state: "invited"; maskedEmail: string };
 
 /** Under the team a guest is from, to whoever runs the team they play for. */
-export const GUEST_NOTE =
-  "Only that team can correct the name, invite them or put two profiles together";
+export const guestNote = ({ cup }: Pick<NamedTeam, "cup">): string =>
+  cup
+    ? "Only its organisers can say who they are"
+    : "Only that team can correct the name, invite them or put two profiles together";
 
 /** Before somebody makes a player of theirs one with such a guest: the two are that team's from then on. */
-export const becomesGuest = (name: string, team: { name: string }): string =>
-  `${name} is from ${team.name}. ${GUEST_NOTE}.`;
+export const becomesGuest = (name: string, team: Omit<NamedTeam, "id">): string =>
+  `${name} is from ${team.name}. ${guestNote(team)}.`;
 
 /**
  * Whether a profile has no account behind it. The flag decides when set;

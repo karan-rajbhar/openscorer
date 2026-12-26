@@ -33,7 +33,8 @@ import { ClaimProfileDialog } from "~/components/teams/claim-profile-dialog";
 import { CorrectNameDialog } from "~/components/teams/correct-name-dialog";
 import { MergePlayerDialog } from "~/components/teams/merge-player-dialog";
 import type { NamedTeam } from "~/lib/claims/types";
-import { GUEST_NOTE, type PlayerClaim } from "~/lib/squad-claims";
+import { sidePath } from "~/lib/claims/words";
+import { guestNote, type PlayerClaim } from "~/lib/squad-claims";
 import { possibleDuplicates, type DuplicatePair } from "~/lib/player-search";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
 import { compareNames } from "~/lib/player-order";
@@ -304,12 +305,12 @@ export function PlayerList({
                     <>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem asChild>
-                        <Link href={`/teams/${from.id}`} prefetch={false}>
+                        <Link href={sidePath(from)} prefetch={false}>
                           <Users className="mr-2 h-4 w-4 shrink-0" />
                           <span className="max-w-56 wrap-anywhere">
                             From {from.name}
                             <span className="block text-xs text-muted-foreground">
-                              {GUEST_NOTE}
+                              {guestNote(from)}
                             </span>
                           </span>
                         </Link>

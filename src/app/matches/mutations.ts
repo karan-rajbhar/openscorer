@@ -2171,15 +2171,14 @@ export async function replacePlayerInMatch(
     const { data: leftover } = await db.rpc<{
       placeholder: boolean;
       otherMatches: number;
-      guest: boolean;
+      stays: boolean;
     }>("player_leftover", { p_user_id: fromId, p_match_id: matchId });
     return {
       success: true,
       error: null,
-      // Another team's, with matches of their own: nobody here could put the
-      // two together, so nobody is asked to.
+      // Nobody is asked to do what they could not (`playerLeftover`).
       leftover:
-        leftover?.placeholder && !leftover.guest
+        leftover?.placeholder && !leftover.stays
           ? { otherMatches: leftover.otherMatches }
           : null,
     };
@@ -2196,7 +2195,7 @@ export async function replacePlayerInMatch(
 
 /**
  * Takes a replaced duplicate off the squad, and off OpenScorer once nothing
- * names them, for the match's scorers (`remove_leftover_player`).
+ * names them (`remove_leftover_player`).
  */
 export async function removeReplacedPlayer(
   matchId: string,

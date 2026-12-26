@@ -21,7 +21,9 @@
  * (`player_merges`).
  */
 
-import { CANNOT_BE_ADDED, hasBlocked } from "~/lib/blocks/store";
+import { AUCTION_POOL, AUCTIONS } from "~/lib/auction/types";
+import { CANNOT_BE_ADDED } from "~/lib/blocks/store";
+import type { NamedTeam } from "~/lib/claims/types";
 import { isHere } from "~/lib/former-player";
 import { DbQueryError } from "../query-builder";
 import { USER_REFERENCES } from "../schema";
@@ -39,11 +41,23 @@ import {
   PLAYER_GONE,
   PLAYER_MERGES,
   profileKept,
+  underWay,
   type PlayerMerge,
 } from "./claim-docs";
 import { assertMayAddPlayers, rewriteUserReferences } from "./profiles";
 import { movePlayer, type ScoringContext } from "./scoring";
-import { assertHasSay, guestsIn, squadTeamsOf, teamsWithSay } from "./whose-player";
+import {
+  assertHasSay,
+  guestsIn,
+  keptFrom,
+  named,
+  noLongerLeads,
+  noteWhose,
+  runsTeam,
+  squadTeamsOf,
+  teamsWithSay,
+  type OthersPlayers,
+} from "./whose-player";
 
 /** Matches moved per call: the browser calls again until none are left. */
 export const MERGE_BATCH = 10;
@@ -109,15 +123,20 @@ async function checkMerge(
   await assertMayAddPlayers(ds, uid, teamId, null);
   await placeholderOf(ds, from);
   if (!(await squadRow(ds, teamId, from))) throw new DbQueryError(NOT_IN_TEAM, "22000");
+  const merge = await mergeOf(ds, from);
+  // Some of it has moved: it was allowed when it began, and can only be finished.
+  const begun = merge?.to === to && underWay(merge);
   // Not a squad the caller put them in: every team they are from.
-  await assertHasSay(ds, uid, from, { every: true });
+  if (!begun) await assertHasSay(ds, uid, from, { every: true });
   const keeper = await ds.getById("users", to);
   if (!isHere(keeper)) throw new DbQueryError("player_not_found", "22000");
-  // It puts them in the squad. One that has begun goes on to its end.
+  const others: OthersPlayers =
+    !begun && keeper.is_placeholder === true ? await guestsIn(ds, uid, teamId, [to]) : new Map();
+  // It puts them in the squad.
   if (
-    (await hasBlocked(ds, to, uid)) &&
-    !(await squadRow(ds, teamId, to)) &&
-    !(await mergeOf(ds, from))
+    !begun &&
+    (await keptFrom(ds, uid, [to], () => others)).size > 0 &&
+    !(await squadRow(ds, teamId, to))
   ) {
     throw new DbQueryError(CANNOT_BE_ADDED, "42501");
   }
@@ -127,7 +146,8 @@ async function checkMerge(
   ]);
   const theirs = new Set(toMatches);
   return {
-    keeper,
+    /** The teams the one who stays is from, where that is not for the caller to say. */
+    others: others.get(to),
     fromMatches,
     together: fromMatches.filter((id) => theirs.has(id)).length,
   };
@@ -141,16 +161,12 @@ export async function previewPlayerMerge(
   ds: DataSource,
   uid: string | null,
   args: MergeArgs,
-): Promise<{ matches: number; together: number; from?: { id: string; name: string } }> {
-  const { keeper, fromMatches, together } = await checkMerge(ds, uid, args);
-  const [from] =
-    keeper.is_placeholder === true
-      ? ((await guestsIn(ds, uid!, args.teamId, [args.to])).get(args.to) ?? [])
-      : [];
+): Promise<{ matches: number; together: number; from?: NamedTeam }> {
+  const { others, fromMatches, together } = await checkMerge(ds, uid, args);
   return {
     matches: fromMatches.length,
     together,
-    ...(from && { from: { id: from.id, name: String(from.name) } }),
+    ...(others?.[0] && { from: named(others[0]) }),
   };
 }
 
@@ -179,8 +195,10 @@ export async function mergePlayer(
     if (checked.together > 0) {
       throw new DbQueryError("players_played_together", "22000");
     }
+    const { others } = checked;
+    if (others) await noteWhose(ctx.ds, to, others);
     await runScoringTransaction(ctx, (t) =>
-      giveTo(t, { from, to, how: "hand", by: [ctx.uid!] }),
+      giveTo(t, { from, to, how: "hand", by: [ctx.uid!], ...(others && { guest: true }) }),
     );
   }
   return moveSome(ctx, from, to, { recorded: checked?.fromMatches });
@@ -193,7 +211,7 @@ export async function mergePlayer(
  */
 export async function giveTo(
   t: ScoringTx,
-  { from, to, how, by }: Pick<PlayerMerge, "to" | "how" | "by"> & { from: string },
+  { from, to, how, by, guest }: Pick<PlayerMerge, "to" | "how" | "by" | "guest"> & { from: string },
 ): Promise<void> {
   const [holder, profile, contact] = await Promise.all([
     holderOf(t, from),
@@ -210,6 +228,7 @@ export async function giveTo(
     to,
     how,
     by,
+    ...(guest && { guest }),
     begun_at: new Date().toISOString(),
     done_at: null,
     matches: [],
@@ -266,7 +285,7 @@ export async function moveSome(
   const rows = await ds.query("team_players", [
     { field: "user_id", op: "==", value: from },
   ]);
-  const { squads, by } = await runScoringTransaction(
+  const { squads, guest } = await runScoringTransaction(
     ctx,
     writtenDown(from, to, ({ squads }) => ({
       // Those that moved before it stopped here are written down already.
@@ -275,13 +294,7 @@ export async function moveSome(
   );
   const keeper = await ds.getById("users", to);
   const unsigned = keeper?.is_placeholder === true;
-  const own = unsigned ? rows.filter((r) => r.guest !== true) : [];
-  // Whoever put the two together runs these teams. Without a say over the one
-  // who stays, that one is a guest in them.
-  if (own[0] && (await guestsIn(ds, by[0]!, String(own[0].team_id), [to])).has(to)) {
-    for (const row of own) await ds.update("team_players", row.id, { guest: true });
-  }
-  await rewriteUserReferences(ds, from, to, { merge: true, unsigned });
+  await rewriteUserReferences(ds, from, to, { merge: true, unsigned, guest });
   // One may have begun with them since the first look; now none takes them by this id any more.
   const teams = squads!.map((s) => String(s.team_id));
   await move(await liveMatchesOf(ds, teams), await recordedMatches(ds, from));
@@ -303,16 +316,29 @@ export async function removeProfile(ds: DataSource, userId: string): Promise<voi
 }
 
 /**
+ * Whether somebody may take a replaced player off a squad: who runs the team
+ * may, and who put them there. Any scorer of a match adds whom it needs, but
+ * takes none of a team's own players away.
+ */
+async function mayTakeOff(ds: DataSource, uid: string, row: Doc): Promise<boolean> {
+  if (row.added_by === uid) return true;
+  const team = await ds.getById("teams", String(row.team_id));
+  return team !== null && runsTeam(ds, team, uid);
+}
+
+/**
  * After Replace: can the player replaced simply go? They can when they never
  * signed in and have no other match; otherwise `otherMatches` says what a
- * merge would have to move. `guest`: neither side of `matchId` could merge
- * them, as they are another team's (`whose-player.ts`).
+ * merge would have to move. `stays`: neither is for `uid`, who replaced them
+ * in `matchId`: they may not take them off the squad, or the matches are of
+ * another team's player (`whose-player.ts`), whom neither side could merge.
  */
 export async function playerLeftover(
   ds: DataSource,
   userId: string,
   matchId?: string | null,
-): Promise<{ placeholder: boolean; otherMatches: number; guest: boolean }> {
+  uid?: string | null,
+): Promise<{ placeholder: boolean; otherMatches: number; stays: boolean }> {
   let placeholder = true;
   try {
     await placeholderOf(ds, userId);
@@ -320,9 +346,26 @@ export async function playerLeftover(
     placeholder = false;
   }
   const otherMatches = (await recordedMatches(ds, userId)).length;
-  if (!placeholder || !otherMatches || !matchId) return { placeholder, otherMatches, guest: false };
-  const [match, say] = await Promise.all([ds.getById("matches", matchId), teamsWithSay(ds, userId)]);
-  return { placeholder, otherMatches, guest: !say.some((t) => [match?.team1_id, match?.team2_id].includes(t.id)) };
+  if (!placeholder || !matchId) return { placeholder, otherMatches, stays: false };
+  const match = await ds.getById("matches", matchId);
+  const isSide = (teamId: unknown) => teamId === match?.team1_id || teamId === match?.team2_id;
+  if (otherMatches) {
+    const say = await teamsWithSay(ds, userId);
+    return { placeholder, otherMatches, stays: !say.some((team) => isSide(team.id)) };
+  }
+  const rows = await ds.query("team_players", [{ field: "user_id", op: "==", value: userId }]);
+  const row = rows.find((r) => isSide(r.team_id));
+  return { placeholder, otherMatches, stays: !uid || !row || !(await mayTakeOff(ds, uid, row)) };
+}
+
+/** Whether an auction names the player: in its pool, or as one who bids for a team from the day they sign in. */
+export async function inAuction(ds: DataSource, userId: string): Promise<boolean> {
+  const listed = await Promise.all(
+    [[AUCTION_POOL, "player_ids"] as const, [AUCTIONS, "owner_ids"] as const].map(([table, field]) =>
+      ds.query(table, [{ field, op: "array-contains", value: userId }], { limit: 1 }),
+    ),
+  );
+  return listed.flat().length > 0;
 }
 
 /** Whether anything but squads still names the player. `but`: a team that is about to go. */
@@ -346,10 +389,10 @@ export async function stillReferenced(ds: DataSource, userId: string, but?: stri
 }
 
 /**
- * Takes a replaced duplicate off a squad, for the match's scorers (the same
- * people who may add players for it). Their profile goes too once nothing
- * names it, so they stop turning up in searches. Only a placeholder with no
- * matches recorded, and no part in this match, which may still be in play.
+ * Takes a replaced duplicate off a squad, for whoever scores the match and may
+ * (`mayTakeOff`). Their profile goes too once nothing names it, so they stop
+ * turning up in searches. Only a placeholder with no matches recorded, and no
+ * part in this match, which may still be in play.
  */
 export async function removeLeftoverPlayer(
   ds: DataSource,
@@ -375,13 +418,17 @@ export async function removeLeftoverPlayer(
   }
 
   const row = await squadRow(ds, teamId, userId);
-  if (row) await ds.delete("team_players", row.id);
+  // Another scorer was first, and somebody else has them still.
+  if (!row) return { profile_removed: false };
+  if (!(await mayTakeOff(ds, uid, row))) throw new DbQueryError("not_authorized", "42501");
+  await noLongerLeads(ds, teamId, userId);
+  await ds.delete("team_players", row.id);
   const others = await ds.query(
     "team_players",
     [{ field: "user_id", op: "==", value: userId }],
     { limit: 1 },
   );
-  if (others.length > 0 || (await stillReferenced(ds, userId))) {
+  if (others.length > 0 || (await inAuction(ds, userId)) || (await stillReferenced(ds, userId))) {
     return { profile_removed: false };
   }
   await removeProfile(ds, userId);
