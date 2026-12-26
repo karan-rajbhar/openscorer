@@ -13,6 +13,7 @@ import {
   createTeamPlayer,
   createTeamPlayers,
   ensureOwnProfile,
+  remapUserId,
 } from "./profiles";
 import { assertHasSay, settleWhose, teamsWithSay, whoseAre } from "./whose-player";
 import { callRpc } from "./index";
@@ -411,6 +412,28 @@ describe("a player without an account, picked by somebody else", () => {
       expect(await w.ds.getById("teams", "t2")).toMatchObject({ captain_id: null });
     });
 
+    it("but goes on leading another side of the same club, whoever made that", async () => {
+      await w.person("org", "Meera Joshi");
+      await w.ds.update("teams", "t1", { club_id: "club" });
+      await w.team("t3", "Lakeside Seniors", "org", { club_id: "club", captain_id: PLAYER });
+      await w.ds.update("users", PLAYER, { home_ids: ["t1"] });
+      await claimPlayer(w.as(ME), PLAYER);
+      await answerClaim(w.as("cap1"), MINE, true);
+      expect(await w.ds.getById("teams", "t3")).toMatchObject({ captain_id: ME });
+    });
+
+    it.each([
+      ["one of whoever invited them by email", null, "signed-in"],
+      ["not one when somebody else can have done that", "cap2", null],
+    ])("and %s", async (_, captain_id, leads) => {
+      await w.ds.update("teams", "t1", { captain_id, vice_captain_id: PLAYER });
+      await w.team("t3", "Sunday Side", "cap1", { captain_id: PLAYER });
+      await w.ds.update("users", PLAYER, { home_ids: ["t1"] });
+      await remapUserId(w.ds, PLAYER, "signed-in");
+      expect(await w.ds.getById("teams", "t1")).toMatchObject({ vice_captain_id: "signed-in" });
+      expect(await w.ds.getById("teams", "t3")).toMatchObject({ captain_id: leads });
+    });
+
     it("nor by an invitation of the first team", async () => {
       await pick();
       await w.ds.update("teams", "t2", { captain_id: PLAYER });
@@ -602,8 +625,16 @@ describe("a player without an account, picked by somebody else", () => {
       expect(await whose()).toEqual(["t3"]);
     });
 
-    it.each(["while it goes on", "when it is over"])("and never one's who has nothing to do with it, first as they were (%s)", async (when) => {
-      if (when === "when it is over") await w.ds.update("auctions", "cup", { status: "finished" });
+    it("or any other's, when nobody had them until then", async () => {
+      await w.ds.update("auctions", "cup", { status: "finished" });
+      await addTeamPlayer(w.ds, "cap2", "t2", "typed");
+      expect(entry("t2", "typed")).not.toHaveProperty("guest");
+      expect(await whose()).toEqual(["t2"]);
+      await addTeamPlayer(w.ds, "cap1", "t1", "typed");
+      expect(entry("t1", "typed")).toMatchObject({ guest: true });
+    });
+
+    it("and never one's that had taken them along while it went on", async () => {
       await addTeamPlayer(w.ds, "cap2", "t2", "typed");
       await w.ds.update("auctions", "cup", { status: "finished" });
       expect(await whose()).toEqual(["cup"]);

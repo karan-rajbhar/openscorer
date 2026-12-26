@@ -33,7 +33,7 @@ import {
   createPlaceholderProfile,
 } from "~/lib/firebase/rpc/profiles";
 import { isWaiting } from "~/lib/firebase/rpc/streamers";
-import { heirsOf, keptFrom, playersOfOthers, settleWhose, whoseAre } from "~/lib/firebase/rpc/whose-player";
+import { heirsOf, homeOf, keptFrom, leftBy, playersOfOthers, settleWhose, whoseAre } from "~/lib/firebase/rpc/whose-player";
 import { followKey, renameFollowTarget } from "~/lib/follows/store";
 import { isHere } from "~/lib/former-player";
 import { CAREER_COLLECTION } from "~/lib/firebase/stats.mjs";
@@ -1998,14 +1998,9 @@ async function deleteLists(ds: DataSource, id: string): Promise<void> {
 
 /** Removes everything of the auction (with its tournament). */
 export async function deleteAuction(ds: DataSource, id: string): Promise<void> {
-  const [auction, results] = await Promise.all([loadAuction(ds, id), ds.getById(AUCTION_RESULTS, id)]);
-  const sales = resultsOf(results)?.sales ?? [];
-  // The team that bought them, and whom nobody did, the one of its teams that has them.
-  const heirs = await heirsOf(ds, id, async (player, has) => {
-    const sold = await ds.getByIds("teams", sales.filter((s) => s.player_id === player).map((s) => s.team_id));
-    return sold.length ? sold : has.filter((team) => auction?.teams.some((one) => one.id === team.id)).slice(0, 1);
-  });
-  await Promise.all([...heirs].map(([player, home_ids]) => ds.update("users", player, { home_ids })));
+  // Its organisers go with it: whom none of its teams has are of who has had them longest.
+  const [heirs, left] = await Promise.all([heirsOf(ds, id, async () => []), leftBy(ds, id)]);
+  await Promise.all([...new Map([...heirs, ...left])].map(([player, home_ids]) => ds.update("users", player, { home_ids })));
   await deleteLists(ds, id);
   for (const table of OWN_DOCS) await ds.delete(table, id);
 }
@@ -2021,12 +2016,17 @@ export async function discardAuction(
   id: string,
 ): Promise<void> {
   await assertOrganiser(ds, id, uid);
+  const left = await leftBy(ds, id);
   await tx(ds, async (t) => {
     const auction = auctionOf(await t.getById(AUCTIONS, id));
     if (auction && auction.status !== "setup") {
       throw new AuctionError("The auction has begun, so it cannot be removed");
     }
+    const placed = await t.getByIds("users", [...left.keys()]);
     await stageTournamentStatus(t, id, null);
+    for (const player of placed.filter((one) => homeOf(one).includes(id))) {
+      t.patch("users", player.id, { home_ids: left.get(player.id) });
+    }
     for (const table of OWN_DOCS) t.delete(table, id);
   });
   // The next auction may be set up by now: from here on only what it cannot

@@ -130,7 +130,7 @@ export async function deleteTeam(ctx: TeamDeletionContext, teamId: string): Prom
     () => ctx.deletePhotos(teamId),
   ]);
   // The side of next season, say, before anybody who only took them along.
-  const heirs = await heirsOf(ds, teamId, (_, has) => runBy(ds, has, String(ctx.uid)));
+  const heirs = await heirsOf(ds, teamId, (has) => runBy(ds, has, String(ctx.uid)));
   const needed = await runScoringTransaction(ctx, async (t) => {
     // A match with it may have been made in the meantime.
     const now = await neededBy(t, teamId);

@@ -416,6 +416,47 @@ describe("the pool", () => {
       expect(await say(unsold!)).toEqual(["tb"]);
     });
 
+    it.each(["finished", "still going on"])("or had them, and let them go (%s)", async (how) => {
+      await ready();
+      const made = await newOne();
+      await send({ type: "start" });
+      await addTeamPlayer(ds, ORG, "ta", made);
+      await addTeamPlayer(ds, "stranger", "tx", made);
+      if (how === "finished") await send({ type: "finish" });
+      await ds.insert("squad_leavers", [{ id: `ta_${made}`, team_id: "ta", user_id: made }]);
+      await ds.delete("team_players", ds.all("team_players").find((r) => r.team_id === "ta" && r.user_id === made)!.id);
+      await deleteAuction(ds, T);
+      await ds.delete("tournaments", T);
+      expect(await say(made)).toEqual(["ta"]);
+    });
+
+    it("leaves them with the team it had placed them in, taken off its tournament before it began", async () => {
+      await ready();
+      const made = await newOne();
+      await createPoolPlayers(ds, ORG, T, ["Only Typed", "Taken Along"], async () => null);
+      const [typed, along] = poolOf(await ds.getById(AUCTION_POOL, T))!.players.slice(-2).map((p) => p.id);
+      await placePlayer(ds, ORG, T, made, "ta", 0);
+      await syncSquads(ds, ORG, T);
+      await addTeamPlayer(ds, "stranger", "tx", along!);
+      await discardAuction(ds, ORG, T);
+      expect(await say(made)).toEqual(["ta"]);
+      // Its tournament goes on, and so do its organisers.
+      expect(await say(typed!)).toEqual([T]);
+      expect(await say(along!)).toEqual([T]);
+    });
+
+    it("lets whoever buys them in the next auction have whom the last one left over", async () => {
+      await ds.insert("tournaments", [{ id: "last", name: "Last Cup", created_by: "stranger", club_id: null }]);
+      await ds.insert("users", [{ ...user("alone"), is_placeholder: true, home_ids: ["last"] }]);
+      await ds.insert("auctions", [{ id: "last", status: "finished", teams: [{ id: "tx", name: "Other" }] }]);
+      await ready();
+      await addPoolPlayers(ds, ORG, T, ["alone"]);
+      await placePlayer(ds, ORG, T, "alone", "ta", 0);
+      await syncSquads(ds, ORG, T);
+      expect(ds.all("team_players").find((r) => r.team_id === "ta" && r.user_id === "alone")).not.toHaveProperty("guest");
+      expect(await say("alone")).toEqual(["ta"]);
+    });
+
     it("has whom nobody has go with the team that has them after a trade", async () => {
       await ds.update("teams", "tb", { created_by: "member" });
       await ds.insert("users", [user("alone")]);

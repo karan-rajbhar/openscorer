@@ -204,9 +204,9 @@ interface Whose {
   say: Doc[];
   /** What is written on them. */
   written: string[];
-  /** What is to be: the same, unless nothing is, or nobody of it is left. */
+  /** What is to be: the same, unless nothing is, or nobody of it is left. Empty: whoever's takes them now. */
   home: string[];
-  /** Left over by an auction, they are the first of these teams' that takes them. */
+  /** Left over by an auction while others had them along: its teams, which can still take them. */
   open?: string[];
 }
 
@@ -238,13 +238,17 @@ async function whoseIs(
     const home = (written.length ? next : oneOfEach(had)).map((one) => one.id);
     if (now.length || !next.length) return { say: now, written, home };
   }
-  // Left over by an auction: of its own teams the one that has them or let them
-  // go, and nobody's who only put them in a squad. Its organisers' until then.
+  // Left over by an auction: of its own teams the one that has them or let them go.
   const cup = (from[0] ?? say[0])!;
   const open = auctionOf((await read(AUCTIONS, [cup.id]))[0])?.teams.map((team) => team.id) ?? [];
-  const first = had.filter((team) => open.includes(team.id)).slice(0, 1);
+  const teams = had.filter((one) => !one.cup);
+  const first = teams.filter((team) => open.includes(team.id)).slice(0, 1);
   if (first.length) return { say: first, written, home: first.map((team) => team.id) };
-  return { say: [cup], written, home: [cup.id], open };
+  // Else its organisers' until a team takes them. Nobody who took them along
+  // before it was over is that team, so then it can only be one of its own.
+  return teams.length
+    ? { say: [cup], written, home: [cup.id], open }
+    : { say: [cup], written, home: [] };
 }
 
 /**
@@ -397,10 +401,10 @@ export async function noLongerLeads(ds: DataSource, teamId: string, playerId: st
 }
 
 /**
- * Before a player gets an account. They go on to lead the teams of those whose
- * yes it was, and none else: what another gave its guest does not come along, as
- * nobody of it said who they are, and it would find itself led by somebody it
- * never chose. The squad goes on saying they were its captain.
+ * Before a player gets an account. They go on to lead the teams of their club
+ * and of those whose yes it was, and none else: what another gave its guest does
+ * not come along, as nobody of it said who they are, and it would find itself led
+ * by somebody it never chose. The squad goes on saying they were its captain.
  */
 export async function noLongerGuest(ds: DataSource, playerId: string): Promise<void> {
   const [led, home, merge] = await Promise.all([
@@ -410,36 +414,60 @@ export async function noLongerGuest(ds: DataSource, playerId: string): Promise<v
   ]);
   const others = new Map(led.flat().map((team) => [team.id, team]));
   for (const team of home) others.delete(team.id);
-  const theirs = await Promise.all(
-    (merge?.by ?? []).map((who) => runBy(ds, [...others.values()], who)),
-  );
-  for (const team of theirs.flat()) others.delete(team.id);
-  for (const teamId of others.keys()) await noLongerLeads(ds, teamId, playerId);
+  // Nothing says who invited them by email: each of those who can have done it.
+  const from = home[0];
+  const can = !from || from.cup || from.club_id ? [] : [from.created_by, ...LEADS.map((lead) => from[lead])];
+  const yes = merge?.by.length ? merge.by : can.flatMap((who) => (who && who !== playerId ? [String(who)] : []));
+  for (const team of others.values()) {
+    if (team.club_id && home.some((one) => one.club_id === team.club_id)) continue;
+    const runs = await Promise.all(yes.map((who) => runsTeam(ds, team, who)));
+    if (merge?.by.length ? runs.some(Boolean) : runs.length > 0 && runs.every(Boolean)) continue;
+    await noLongerLeads(ds, team.id, playerId);
+  }
 }
+
+const playersFrom = (ds: DataSource, id: string): Promise<Doc[]> =>
+  ds.query("users", [{ field: "home_ids", op: "array-contains", value: id }]);
 
 /**
  * Before a team or an auction is deleted: whose each player from there
- * (`goneId`) is then, where somebody has them. That is who `next` says (another
- * team of whoever deletes theirs, the one that had bought them), and if nobody,
- * the one that has had them longest.
+ * (`goneId`) is then, where somebody has them. That is who `next` says of those
+ * (another team of whoever deletes theirs), and if nobody, the one that has had
+ * them longest.
  */
 export async function heirsOf(
   ds: DataSource,
   goneId: string,
-  next: (playerId: string, has: Doc[]) => Promise<Doc[]>,
+  next: (has: Doc[]) => Promise<Doc[]>,
 ): Promise<Map<string, string[]>> {
   const read = readOnce(ds);
-  const theirs = await ds.query("users", [
-    { field: "home_ids", op: "array-contains", value: goneId },
-  ]);
   const heirs = await Promise.all(
-    theirs.map(async (player): Promise<[string, string[]]> => {
+    (await playersFrom(ds, goneId)).map(async (player): Promise<[string, string[]]> => {
       const rest = homeOf(player).filter((id) => id !== goneId);
       if (rest.length) return [player.id, rest];
       const has = (await whoHas(ds, player.id, read)).filter((team) => team.id !== goneId);
-      const to = oneOfEach(await next(player.id, has));
+      const to = oneOfEach(await next(has));
       return [player.id, (to.length ? to : has.slice(0, 1)).map((team) => team.id)];
     }),
   );
   return new Map(heirs.filter(([, home]) => home.length > 0));
+}
+
+/**
+ * Before an auction goes: whose those it made are then, as if it were over. That
+ * is the team that bought them there, or the one of its teams that has them.
+ */
+export async function leftBy(ds: DataSource, id: string): Promise<Map<string, string[]>> {
+  const all = readOnce(ds);
+  const read: Read = async (table, ids) => {
+    const docs = await all(table, ids);
+    return table === AUCTIONS ? docs.map((one) => (one.id === id ? { ...one, status: "finished" } : one)) : docs;
+  };
+  const left = await Promise.all(
+    (await playersFrom(ds, id)).map(async (player): Promise<[string, string[]]> => {
+      const { say } = await whoseIs(ds, player.id, player, { read });
+      return [player.id, say.filter((one) => !one.cup).map((team) => team.id)];
+    }),
+  );
+  return new Map(left.filter(([, home]) => home.length > 0));
 }
