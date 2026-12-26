@@ -83,12 +83,12 @@ export function Info({ line, width, quiet, told, out }: InfoProps) {
 }
 
 /** Two rows on one left edge that leans with the cell. */
-const Two = ({ first, second }: { first: ReactNode; second: ReactNode }) => (
+const Two = ({ first, second, width }: { first: ReactNode; second: ReactNode; width?: number }) => (
   <>
-    <On x={x(18, 30)} y={45}>
+    <On x={x(18, 30)} y={45} width={width}>
       {first}
     </On>{" "}
-    <On x={x(18, 67)} y={77}>
+    <On x={x(18, 67)} y={77} width={width}>
       {second}
     </On>
   </>
@@ -104,6 +104,16 @@ const Figure = ({ size, children }: { size: number; children: string }) => (
   <span className={styles.num} style={{ fontSize: size, marginLeft: 6 }}>
     <Figures>{children}</Figures>
   </span>
+);
+
+/** One of two facts: its figure is as large as the label leaves it room ("Run rate 13.09" beside a photo). */
+const Short = ({ fact, max }: { fact: InfoFact; max: number }) => (
+  <>
+    <Label size={20}>{fact.label}</Label>{" "}
+    <Fit forms={fact.value} max={max} min={18} className={styles.num} style={{ flex: "1 1 0", marginLeft: 6 }}>
+      {() => <Figures>{fact.value}</Figures>}
+    </Fit>
+  </>
 );
 
 function Said({ page, width, gone = false }: { page: Page; width: number; gone?: boolean }) {
@@ -135,22 +145,7 @@ function What({ page, width }: { page: Page; width: number }) {
     );
   }
   if (page.words) return <Block forms={page.words} width={width} className={page.strong ? styles.head : styles.name} max={34} top={5} />;
-  if (one && two) {
-    return (
-      <Two
-        first={
-          <>
-            <Label size={20}>{one.label}</Label> <Figure size={36}>{one.value}</Figure>
-          </>
-        }
-        second={
-          <>
-            <Label size={20}>{two.label}</Label> <Figure size={27}>{two.value}</Figure>
-          </>
-        }
-      />
-    );
-  }
+  if (one && two) return <Two width={width - 28} first={<Short fact={one} max={36} />} second={<Short fact={two} max={27} />} />;
   return (
     <>
       <On x={x(18, 24)} y={31}>
