@@ -50,7 +50,7 @@ export const putAway = (uid: string, days = Infinity, now = Date.now()): void =>
 export const isPutAway = (uid: string, now = Date.now()): boolean =>
   Number(read(keyOf("none-of-these", uid))) > now;
 
-/** Seen running a team, or in a squad and so maybe its captain: Home asks what waits for their answer. */
+/** Seen running a team or an auction, or in a squad and so maybe its captain: Home asks what waits for their answer. */
 export const noteRunsTeam = (uid: string): void =>
   write(keyOf("runs-team", uid), "1");
 
