@@ -76,6 +76,20 @@ describe("searchPlayers", () => {
     expect(data!.players.map((p) => p.from)).toEqual(["Sunday Eleven", "Tigers", undefined, undefined]);
   });
 
+  it("names the team of everybody found, but none that only took them along", async () => {
+    const squad = (user_id: string, team_id: string, guest?: boolean) => ({ id: `${team_id}_${user_id}`, team_id, user_id, created_at: "2026-12-01", ...(guest && { guest }) });
+    const db = clientOver({
+      users: crowd(8, "Rohit").map((p) => ({ ...p, is_placeholder: true })),
+      teams: [{ id: "a", name: "Sunday Eleven" }, ...["g1", "g2", "g3"].map((id) => ({ id, name: "Strangers" }))],
+      // The first plays along with more teams than are read of him, and those come before his own.
+      team_players: [...["g1", "g2", "g3"].map((team) => squad("c0", team, true)), squad("c0", "z"), ...crowd(8, "Rohit").slice(1).map((p) => squad(p.id, "a"))],
+    });
+    const teams = async (options?: { withTeams?: boolean }) => (await searchPlayers(db, "rohit", options)).data!.players.map((p) => p.from);
+    // A box that leaves out who is in the squad already shows those further down.
+    expect(await teams()).toEqual([undefined, ...Array<string>(7).fill("Sunday Eleven")]);
+    expect(await teams({ withTeams: false })).toEqual(Array(8).fill(undefined));
+  });
+
   it("shows the photo of someone who has one", async () => {
     const photo = "https://example.com/a.jpg";
     const db = clientOver({

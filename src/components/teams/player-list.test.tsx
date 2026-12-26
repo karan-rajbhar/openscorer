@@ -153,6 +153,17 @@ describe("PlayerList claims", () => {
     ]);
   });
 
+  it("asks about two of nearly one name, but not whether another team's player is somebody else", () => {
+    const twice = [...players, { ...players[0]!, id: "again", user_id: "p9", user: { id: "p9", full_name: "Ravi Kumarr", username: null } }] as typeof players;
+    const both = { ...claims, p1: { state: "placeholder" as const }, p9: { state: "placeholder" as const } };
+    const { rerender } = render(<PlayerList teamId="t1" teamName="Lions" players={twice} claims={both} allowEdit />);
+    const asks = () => screen.queryAllByRole("button", { name: /^(Check|Compare|Merge)/ }).length;
+    expect(asks()).toBeGreaterThan(0);
+    const from = { id: "t9", name: "Sunday Eleven" };
+    rerender(<PlayerList teamId="t1" teamName="Lions" players={twice} claims={both} guests={{ p1: from, p9: from }} allowEdit />);
+    expect(asks()).toBe(0);
+  });
+
   it("shows no marks to people who cannot manage the team", () => {
     render(<PlayerList teamId="t1" players={players} />);
     expect(screen.queryByText("Not on OpenScorer")).toBeNull();

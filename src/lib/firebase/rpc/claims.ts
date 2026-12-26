@@ -901,7 +901,8 @@ export async function makePlayerLink(
   if (!team || !(await runsTeam(ds, team, uid))) throw notTheirs();
   const teams = await teamsWithSay(ds, playerId);
   if (!teams.length) throw notTheirs();
-  if ((await runBy(ds, teams, uid)).length < teams.length) throw new DbQueryError("in_other_teams", "42501");
+  const mine = (await runBy(ds, teams, uid)).length;
+  if (mine < teams.length) throw new DbQueryError(mine ? "in_other_teams" : "from_another_team", "42501");
   if (await holderOf(ds, playerId)) throw refusal(PLAYER_GONE);
   await spend(ctx, uid, "invite");
   const token = randomBytes(18).toString("base64url");

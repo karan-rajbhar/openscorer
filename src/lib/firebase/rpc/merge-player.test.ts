@@ -358,6 +358,7 @@ describe("after a replacement", () => {
     await expect(playerLeftover(ds, id)).resolves.toEqual({
       placeholder: true,
       otherMatches: 0,
+      guest: false,
     });
   });
 

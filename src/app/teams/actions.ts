@@ -822,7 +822,7 @@ export async function createPlayersQuick(
         names,
         requestId,
         async (name, clubId) => {
-          const found = await searchPlayers(db, name, { clubId });
+          const found = await searchPlayers(db, name, { clubId, withTeams: false });
           // Could not look is never "nobody of that name".
           if (!found.data) {
             throw new Error("Could not check the names. Try again");
@@ -982,8 +982,7 @@ export async function addExistingPlayersQuick(
  * behind this one name them by `userId`. So for a new player the server
  * must arrive at that same id (worked out from the team and the action's
  * own id, `~/lib/squad-player-id`), and says so when it does not.
- * `refused`: by the rules (who may add, a player of another team), so
- * sending it again cannot succeed.
+ * `refused`: by the rules (who may add), so sending it again cannot succeed.
  */
 export async function addSquadPlayerQueued(
   matchId: string,
@@ -1250,10 +1249,15 @@ export async function previewMergePlayer(
 ) {
   try {
     const db = await createServerClient();
-    const { data, error } = await db.rpc<{ matches: number; together: number }>(
-      "preview_player_merge",
-      { p_team_id: teamId, p_from_id: fromId, p_to_id: toId },
-    );
+    const { data, error } = await db.rpc<{
+      matches: number;
+      together: number;
+      from?: { id: string; name: string };
+    }>("preview_player_merge", {
+      p_team_id: teamId,
+      p_from_id: fromId,
+      p_to_id: toId,
+    });
     if (error) return { data: null, error: mergeError(error.message) };
     return { data, error: null };
   } catch (err) {

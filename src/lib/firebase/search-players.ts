@@ -8,7 +8,7 @@
  */
 
 import type { FoundPlayer, PlayerSearchResult } from "~/lib/player-search";
-import { SUGGESTIONS_SHOWN, typedHandle } from "~/lib/player-search";
+import { typedHandle } from "~/lib/player-search";
 import type { QueryBuilder } from "./query-builder";
 import { prefixSearch } from "./search";
 import type { TableName } from "./types";
@@ -58,8 +58,8 @@ async function clubMembersOf(
 
 /**
  * The team each of these players without an account is from, to tell two of
- * one name apart: the one that has had them longest, but for one that only
- * took them along. A few of their squads are read, not all of a regular's.
+ * one name apart: the one that has had them longest. Never one that only took
+ * them along. A few of their squads are read, not all of a regular's.
  */
 async function teamsOf(db: SearchClient, ids: string[]): Promise<Map<string, string>> {
   const found = (
@@ -70,11 +70,9 @@ async function teamsOf(db: SearchClient, ids: string[]): Promise<Map<string, str
           .select("team_id, guest, created_at")
           .eq("user_id", id)
           .limit(3);
-        const [first] = ((data ?? []) as { team_id: string; guest?: boolean | null; created_at: string | null }[]).sort(
-          (a, b) =>
-            Number(a.guest === true) - Number(b.guest === true) ||
-            String(a.created_at).localeCompare(String(b.created_at)),
-        );
+        const [first] = ((data ?? []) as { team_id: string; guest?: boolean | null; created_at: string | null }[])
+          .filter((row) => row.guest !== true)
+          .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
         return first ? [[id, first.team_id] as const] : [];
       }),
     )
@@ -96,8 +94,15 @@ async function teamsOf(db: SearchClient, ids: string[]): Promise<Map<string, str
 export async function searchPlayers(
   db: SearchClient,
   query: string,
-  /** The club of the match or team being added to: its members come first. */
-  { clubId }: { clubId?: string | null } = {},
+  {
+    clubId,
+    withTeams = true,
+  }: {
+    /** The club of the match or team being added to: its members come first. */
+    clubId?: string | null;
+    /** False where only the names are looked at: a list of forty is searched name by name. */
+    withTeams?: boolean;
+  } = {},
 ): Promise<{ data: PlayerSearchResult | null; error: string | null }> {
   const { data, error } = await prefixSearch(
     db,
@@ -165,12 +170,11 @@ export async function searchPlayers(
     ...players.filter((p) => p.clubMember),
     ...players.filter((p) => !p.clubMember),
   ];
-  // Of those a box shows.
-  const unsigned = new Set(rows.filter((u) => u.is_placeholder === true).map((u) => u.id));
-  const teams = await teamsOf(
-    db,
-    ranked.slice(0, SUGGESTIONS_SHOWN).map((p) => p.id).filter((id) => unsigned.has(id)),
-  );
+  // Of all of them: which ones a box shows is its own affair, as it leaves
+  // out who is in the squad already.
+  const teams = withTeams
+    ? await teamsOf(db, rows.filter((u) => u.is_placeholder === true).map((u) => u.id))
+    : new Map<string, string>();
   return {
     data: {
       players: ranked.map((p) => {

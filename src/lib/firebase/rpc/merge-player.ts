@@ -43,7 +43,7 @@ import {
 } from "./claim-docs";
 import { assertMayAddPlayers, rewriteUserReferences } from "./profiles";
 import { movePlayer, type ScoringContext } from "./scoring";
-import { assertHasSay, guestsIn, squadTeamsOf } from "./whose-player";
+import { assertHasSay, guestsIn, squadTeamsOf, teamsWithSay } from "./whose-player";
 
 /** Matches moved per call: the browser calls again until none are left. */
 export const MERGE_BATCH = 10;
@@ -127,19 +127,31 @@ async function checkMerge(
   ]);
   const theirs = new Set(toMatches);
   return {
+    keeper,
     fromMatches,
     together: fromMatches.filter((id) => theirs.has(id)).length,
   };
 }
 
-/** What a merge would do, before anyone confirms it. */
+/**
+ * What a merge would do, before anyone confirms it. `from`: the one who stays
+ * is another team's, and so is the say over the two of them from then on.
+ */
 export async function previewPlayerMerge(
   ds: DataSource,
   uid: string | null,
   args: MergeArgs,
-): Promise<{ matches: number; together: number }> {
-  const { fromMatches, together } = await checkMerge(ds, uid, args);
-  return { matches: fromMatches.length, together };
+): Promise<{ matches: number; together: number; from?: { id: string; name: string } }> {
+  const { keeper, fromMatches, together } = await checkMerge(ds, uid, args);
+  const [from] =
+    keeper.is_placeholder === true
+      ? ((await guestsIn(ds, uid!, args.teamId, [args.to])).get(args.to) ?? [])
+      : [];
+  return {
+    matches: fromMatches.length,
+    together,
+    ...(from && { from: { id: from.id, name: String(from.name) } }),
+  };
 }
 
 /**
@@ -291,14 +303,16 @@ export async function removeProfile(ds: DataSource, userId: string): Promise<voi
 }
 
 /**
- * After Replace: can the player replaced simply go? `removable` when they
- * never signed in and have no other match; otherwise `otherMatches` says
- * what a merge would have to move.
+ * After Replace: can the player replaced simply go? They can when they never
+ * signed in and have no other match; otherwise `otherMatches` says what a
+ * merge would have to move. `guest`: neither side of `matchId` could merge
+ * them, as they are another team's (`whose-player.ts`).
  */
 export async function playerLeftover(
   ds: DataSource,
   userId: string,
-): Promise<{ placeholder: boolean; otherMatches: number }> {
+  matchId?: string | null,
+): Promise<{ placeholder: boolean; otherMatches: number; guest: boolean }> {
   let placeholder = true;
   try {
     await placeholderOf(ds, userId);
@@ -306,7 +320,9 @@ export async function playerLeftover(
     placeholder = false;
   }
   const otherMatches = (await recordedMatches(ds, userId)).length;
-  return { placeholder, otherMatches };
+  if (!placeholder || !otherMatches || !matchId) return { placeholder, otherMatches, guest: false };
+  const [match, say] = await Promise.all([ds.getById("matches", matchId), teamsWithSay(ds, userId)]);
+  return { placeholder, otherMatches, guest: !say.some((t) => [match?.team1_id, match?.team2_id].includes(t.id)) };
 }
 
 /** Whether anything but squads still names the player. `but`: a team that is about to go. */

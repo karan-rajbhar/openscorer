@@ -194,6 +194,19 @@ describe("the scoring screen while a player is replaced", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
+  it("is not asked about when they are another team's, with matches of their own: nobody here could put the two together", async () => {
+    await begun();
+    const replaced = async (from: string, to: string) => (await doing(() => replacePlayerInMatch(M, from, to))).leftover;
+    await side.ds.insert("player_matches", ["a1", "a5"].map((id) => ({ id: `before_${id}`, match_id: "before", user_id: id })));
+    await side.ds.update("users", "a5", { is_placeholder: true });
+    expect(await replaced("a1", "a5")).toEqual({ otherMatches: 1 });
+    await side.ds.insert("teams", [{ id: "TC", name: "Charlie", created_by: "else" }]);
+    await side.ds.insert("team_players", [{ id: "home", team_id: "TC", user_id: "a5" }]);
+    const here = side.ds.all("team_players").find((p) => p.user_id === "a5" && p.team_id === "TA")!;
+    await side.ds.update("team_players", String(here.id), { guest: true });
+    expect(await replaced("a5", "a6")).toBeNull();
+  });
+
   // The live news comes a moment later, and the next ball may be quicker.
   it("has read it when the page that replaced them closes, in the phone app", async () => {
     const r = await begun();

@@ -2171,13 +2171,17 @@ export async function replacePlayerInMatch(
     const { data: leftover } = await db.rpc<{
       placeholder: boolean;
       otherMatches: number;
-    }>("player_leftover", { p_user_id: fromId });
+      guest: boolean;
+    }>("player_leftover", { p_user_id: fromId, p_match_id: matchId });
     return {
       success: true,
       error: null,
-      leftover: leftover?.placeholder
-        ? { otherMatches: leftover.otherMatches }
-        : null,
+      // Another team's, with matches of their own: nobody here could put the
+      // two together, so nobody is asked to.
+      leftover:
+        leftover?.placeholder && !leftover.guest
+          ? { otherMatches: leftover.otherMatches }
+          : null,
     };
   } catch (err) {
     console.error("Unexpected error in replacePlayerInMatch:", err);

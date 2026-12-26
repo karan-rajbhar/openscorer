@@ -276,7 +276,7 @@ export async function callRpc(
         p_to_id: str(args, "p_to_id"),
       });
     case "player_leftover":
-      return playerLeftover(ctx.ds, str(args, "p_user_id"));
+      return playerLeftover(ctx.ds, str(args, "p_user_id"), optStr(args, "p_match_id"));
     case "remove_leftover_player":
       return removeLeftoverPlayer(ctx.ds, ctx.uid, {
         matchId: str(args, "p_match_id"),

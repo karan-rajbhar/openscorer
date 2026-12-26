@@ -141,5 +141,7 @@ describe("two profiles of one person", () => {
   it("say what moves and what goes", () => {
     expect(mergeWords("Amit", "Amit Rao", { matches: 1, together: 0 })).toEqual({ can: true, words: "1 match of Amit and their places in squads go to Amit Rao, and the figures add up. The profile of Amit is removed. This cannot be undone." });
     expect(mergeWords("Amit", "Amit Rao", { matches: 0, together: 0 }).words).toMatch(/^Amit has played no matches/);
+    // Who stays is another team's player, and so are the two of them then.
+    expect(mergeWords("Amit", "Amit Rao", { matches: 1, together: 0, from: { id: "t9", name: "Sunday Eleven" } }).words).toMatch(/^1 match of Amit [^\n]*\n\nAmit Rao is from Sunday Eleven\. Only that team can correct the name/);
   });
 });

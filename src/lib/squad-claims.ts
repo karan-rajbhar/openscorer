@@ -16,6 +16,10 @@ export type PlayerClaim =
 export const GUEST_NOTE =
   "Only that team can correct the name, invite them or put two profiles together";
 
+/** Before somebody makes a player of theirs one with such a guest: the two are that team's from then on. */
+export const becomesGuest = (name: string, team: { name: string }): string =>
+  `${name} is from ${team.name}. ${GUEST_NOTE}.`;
+
 /**
  * Whether a profile has no account behind it. The flag decides when set;
  * profiles from before it existed are placeholders by their address.

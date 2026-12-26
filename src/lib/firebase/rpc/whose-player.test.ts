@@ -5,7 +5,7 @@ vi.mock("server-only", () => ({}));
 import { setBlock } from "~/lib/blocks/store";
 import { answerClaim, claimPlayer, claimsToAnswer, makePlayerLink } from "./claims";
 import { claimIdOf } from "./claim-docs";
-import { mergePlayer } from "./merge-player";
+import { mergePlayer, previewPlayerMerge } from "./merge-player";
 import { addTeamPlayer, addTeamPlayers, ensureOwnProfile } from "./profiles";
 import { assertHasSay, teamsWithSay } from "./whose-player";
 import { callRpc } from "./index";
@@ -86,7 +86,7 @@ describe("a player without an account, picked by somebody else", () => {
         // And needs no yes of those who only took them along.
         expect(await maySpeak("cap1", every)).toBe(true);
       }
-      await expect(makePlayerLink(w.as("cap2"), "t2", PLAYER)).rejects.toThrow("in_other_teams");
+      await expect(makePlayerLink(w.as("cap2"), "t2", PLAYER)).rejects.toThrow("from_another_team");
       await expect(makePlayerLink(w.as("cap1"), "t1", PLAYER)).resolves.toMatchObject({ player: { id: PLAYER } });
 
       await w.added("own", "Edvin Two");
@@ -241,6 +241,29 @@ describe("a player without an account, picked by somebody else", () => {
       await mergePlayer(w.as("cap2"), { teamId: "t2", from: "twin", to: PLAYER });
       expect(entry("t2")?.guest ?? false).toBe(false);
     });
+  });
+
+  it("replaced in a match, is not that side's to put together with somebody", async () => {
+    const left = (match: string) =>
+      callRpc("player_leftover", { p_user_id: PLAYER, p_match_id: match }, { ds: w.ds, db: null, uid: "cap2", user: null });
+    await pick();
+    await w.match("now", ["cap2"], { side: "t2" });
+    // With no other match they can simply leave the squad.
+    expect(await left("now")).toEqual({ placeholder: true, otherMatches: 0, guest: false });
+    await w.match("m1", [PLAYER]);
+    expect(await left("now")).toEqual({ placeholder: true, otherMatches: 1, guest: true });
+    expect(await left("m1")).toEqual({ placeholder: true, otherMatches: 1, guest: false });
+  });
+
+  it("whoever makes a player of theirs one with them is told first whose the two are then", async () => {
+    await w.added("twin", "Edvin N");
+    await w.inSquad("t2", "twin");
+    await w.match("m2", ["twin"], { side: "t2" });
+    const preview = () => previewPlayerMerge(w.ds, "cap2", { teamId: "t2", from: "twin", to: PLAYER });
+    expect(await preview()).toEqual({ matches: 1, together: 0, from: { id: "t1", name: "Lakeside Juniors" } });
+    // Not where they have a say themselves.
+    await w.ds.update("teams", "t1", { vice_captain_id: "cap2" });
+    expect(await preview()).toEqual({ matches: 1, together: 0 });
   });
 
   it("whoever runs the team they play for is told whose they are", async () => {

@@ -306,7 +306,7 @@ export function PlayerList({
                       <DropdownMenuItem asChild>
                         <Link href={`/teams/${from.id}`} prefetch={false}>
                           <Users className="mr-2 h-4 w-4 shrink-0" />
-                          <span className="max-w-56">
+                          <span className="max-w-56 wrap-anywhere">
                             From {from.name}
                             <span className="block text-xs text-muted-foreground">
                               {GUEST_NOTE}

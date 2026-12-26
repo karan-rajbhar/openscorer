@@ -86,6 +86,7 @@ function Member({ s, team, players, row, onDone }: { s: LoadedScreen; team: Matc
   const queries = useQueryClient();
   const { saving, save: send } = useSave(`member:${team.id}:${row.id}`, onDone);
   const viewer = useTeamViewer(team.id, row.id);
+  const from = viewer?.guests?.[row.id];
   /** What was tapped here: a role, their name, or that they leave. */
   const [tapped, setTapped] = useState<string | null>(null);
   const [asked, setAsked] = useState(false);
@@ -131,7 +132,7 @@ function Member({ s, team, players, row, onDone }: { s: LoadedScreen; team: Matc
           );
         })}
       </List>
-      {viewer?.claims[row.id] && !viewer.guests?.[row.id] ? (
+      {from ? <T testID="from-team" v="small" c="muted" center>{`From ${from.name}. Only that team can correct the name.`}</T> : viewer?.claims[row.id] ? (
         <List>
           <Row testID="correct-name" icon={Pencil} title="Correct the name" note="If it was misspelt" disabled={saving || s.isOffline} onPress={() => setNaming(true)} />
         </List>

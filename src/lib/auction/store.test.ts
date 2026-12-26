@@ -1531,9 +1531,8 @@ describe("a new player added by name", () => {
 
   it("cannot be used to bring in someone else's player by their id", async () => {
     await createAuction(ds, ORG, T);
-    // "outsider" is another team's player without an account, whom the
-    // organiser may not put forward. Sent as the request's id it must
-    // not become the player.
+    // "outsider" is another team's player without an account. Sent as the
+    // request's id it must not become the player.
     await createPoolPlayer(ds, ORG, T, "Somebody", "outsider");
     const pool = poolOf(await ds.getById(AUCTION_POOL, T))!;
     expect(pool.players.map((p) => p.id)).not.toContain("outsider");

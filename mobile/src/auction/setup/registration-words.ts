@@ -64,9 +64,9 @@ export const nearestFirst = (name: string, found: readonly FoundPlayer[]): Found
     : [...found].sort((a, b) => nearness(name, a) - nearness(name, b) || Number(b.clubMember ?? false) - Number(a.clubMember ?? false) || (b.matches ?? 0) - (a.matches ?? 0));
 
 /** "Plays for Lions, Tigers and more · 42 matches"; without a team "@rahul · 42 matches". */
-function hintOf({ teams = [], username, ...p }: FoundPlayer): string {
+function hintOf({ teams = [], username, from, ...p }: FoundPlayer): string {
   const plays = teams.length ? `Plays for ${teams.slice(0, 2).join(", ")}${teams.length > 2 ? " and more" : ""}` : null;
-  return [plays, foundPlayerHint({ ...p, username: plays ? null : username })].filter(Boolean).join(" · ");
+  return [plays, foundPlayerHint({ ...p, ...(plays ? {} : { username, from }) })].filter(Boolean).join(" · ");
 }
 
 const listed = ({ id, name, username, avatar_url: photo, stats }: PoolPlayer): Likely =>

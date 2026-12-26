@@ -8,9 +8,9 @@
  *   balls queued behind the addition name them by this id;
  * - the server works it out again and never takes an id from the phone:
  *   what a phone sends must not be able to name an existing profile, or
- *   adding "a new player" would be a way to put anyone in a squad, past the
- *   rule for players without an account (as `newPlayerIdOf` in
- *   `~/lib/auction/store` says of the pool);
+ *   adding "a new player" would be a way to put anyone in a squad, past
+ *   whoever blocked the scorer, and as a player of this team instead of a
+ *   guest (as `newPlayerIdOf` in `~/lib/auction/store` says of the pool);
  * - the same request gives the same id, so an addition sent twice (a reply
  *   that was lost on a weak signal) is one player.
  */

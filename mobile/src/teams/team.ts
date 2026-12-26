@@ -6,7 +6,7 @@ import { listedAt } from "~/lib/match-groups";
 import type { NamedTeam } from "~/lib/claims/types";
 import type { Match } from "~/lib/match-types";
 import { inSquadOrder, type SquadOrderRow } from "~/lib/player-order";
-import type { PlayerClaim } from "~/lib/squad-claims";
+import { becomesGuest, type PlayerClaim } from "~/lib/squad-claims";
 import { TEAM_COLOR_SWATCHES } from "~/lib/team-colors";
 import { FINISHED_STATUSES } from "~/lib/team-record";
 import type { TeamStats, TeamTotal } from "~/lib/team-stats";
@@ -109,20 +109,18 @@ export function squadWords(squad: readonly InSquad[], claims: Readonly<Record<st
   };
 }
 
-/** What merging two players would do, or why the server will not do it. */
-export type Compared = { matches: number; together: number } | { refused: string };
+/** What merging two players would do, or why the server will not do it. `from`: another team, whose player the one who stays is. */
+export type Compared = { matches: number; together: number; from?: NamedTeam } | { refused: string };
 
 /** What merging `from` into `to` would do, or why they cannot be one person. */
 export function mergeWords(from: string, to: string, compared: Compared): { can: boolean; words: string } {
   if ("refused" in compared) return { can: false, words: compared.refused };
-  const { matches, together } = compared;
+  const { matches, together, from: team } = compared;
   if (together > 0) return { can: false, words: `${from} and ${to} played in the same match, so they are two people.` };
-  return {
-    can: true,
-    words: matches
-      ? `${count(matches, "match", "matches")} of ${from} and their places in squads go to ${to}, and the figures add up. The profile of ${from} is removed. This cannot be undone.`
-      : `${from} has played no matches, so only their places in squads go to ${to}. The profile of ${from} is removed. This cannot be undone.`,
-  };
+  const does = matches
+    ? `${count(matches, "match", "matches")} of ${from} and their places in squads go to ${to}, and the figures add up. The profile of ${from} is removed. This cannot be undone.`
+    : `${from} has played no matches, so only their places in squads go to ${to}. The profile of ${from} is removed. This cannot be undone.`;
+  return { can: true, words: team ? `${does}\n\n${becomesGuest(to, team)}` : does };
 }
 
 // --- what is sent on ---------------------------------------------------------
