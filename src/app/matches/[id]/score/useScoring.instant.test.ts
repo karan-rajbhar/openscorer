@@ -716,13 +716,13 @@ describe("useScoring: instant scoring", () => {
         isNew: false,
       });
       server.refuses = true;
-      server.fail = () => "Only an admin of a team this player is in can add them";
+      server.fail = () => "This player cannot be added.";
       await act(async () => {
         await result.current.flushOfflineQueue();
       });
       await waitFor(() => expect(getPendingActions(M)).toHaveLength(0));
       expect(toast.error).toHaveBeenCalledWith(
-        expect.stringMatching(/^Ravi Kumar could not be added to the squad: Only an admin/),
+        expect.stringMatching(/^Ravi Kumar could not be added to the squad: This player cannot/),
       );
       expect(vi.mocked(getTeamPlayers).mock.calls.length).toBeGreaterThan(squadReads);
     });
@@ -913,7 +913,7 @@ describe("useScoring: instant scoring", () => {
       const { result } = await open();
       server.refuses = true;
       server.fail = (a) =>
-        a.type === "addSquadPlayer" ? "Only an admin of a team this player is in can add them" : undefined;
+        a.type === "addSquadPlayer" ? "This player cannot be added." : undefined;
       const squadReads = vi.mocked(getTeamPlayers).mock.calls.length;
       await act(async () => {
         await result.current.handleAddPlayerInline("bowling", "Ravi Kumar", bowlingMatch(), "u-ravi");
@@ -923,7 +923,7 @@ describe("useScoring: instant scoring", () => {
         expect(result.current.bowlingTeamPlayers.map((p) => p.user_id)).not.toContain("u-ravi"),
       );
       expect(toast.error).toHaveBeenCalledWith(
-        expect.stringContaining("Only an admin of a team this player is in can add them"),
+        expect.stringContaining("This player cannot be added."),
       );
       // The squads were read again from the server.
       expect(vi.mocked(getTeamPlayers).mock.calls.length).toBeGreaterThan(squadReads);

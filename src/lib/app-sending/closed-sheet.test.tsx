@@ -24,7 +24,7 @@ Object.assign(parts, {
 const APP = "../../../mobile";
 for (const file of [
   ...["react-native", "lucide-react-native/dist/esm/lucide-react-native.mjs", "expo-router"].map((name) => `${APP}/node_modules/${name}`),
-  ...["bridge/env", "bridge/toast", "claims/use-send-link", "data/club", "ui/button", "ui/choices", "ui/field", "ui/list", "ui/load-state", "ui/states", "ui/text", "ui/theme"].map((name) => `@/${name}`),
+  ...["bridge/env", "bridge/toast", "claims/use-send-link", "data/club", "ui/button", "ui/choices", "ui/field", "ui/go", "ui/list", "ui/load-state", "ui/states", "ui/text", "ui/theme"].map((name) => `@/${name}`),
   "expo-router", `${APP}/src/clubs/member-rows`, "@tanstack/react-query", "~/app/clubs/actions", "~/app/teams/actions", "~/lib/auth",
 ]) vi.doMock(file, () => parts);
 for (const name of ["react", "zustand/esm/index.mjs"]) vi.doMock(`${APP}/node_modules/${name}`, () => vi.importActual(name.split("/")[0]!));
