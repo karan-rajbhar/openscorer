@@ -13,7 +13,7 @@ import { OVERS_COLLECTION, type PlayerMatchesRow } from "../scorecard";
 import { rebuildStats } from "../stats.mjs";
 import type { DataSource, Doc } from "../datasource";
 import type { BattingPerformancesRow, InningsRow } from "../types";
-import { addTeamPlayer } from "./profiles";
+import { addTeamPlayer, createTeamPlayer } from "./profiles";
 import {
   MERGE_BATCH,
   mergePlayer,
@@ -21,13 +21,14 @@ import {
   previewPlayerMerge,
   removeLeftoverPlayer,
 } from "./merge-player";
+import { replacePlayer } from "./scoring";
 
 const { TA } = SYNTHETIC_ROSTERS;
 const ADMIN = "team-admin";
 const KEEPER = "keeper";
 
-/** One over a side; `finish`: the second innings is played too. */
-async function played(finish: boolean) {
+/** One over a side; `finish`: the second innings is played too, or has just begun. */
+async function played(finish: boolean | "begun") {
   const side = stage2Driver(syntheticTables({ overs_per_innings: 1 }), true);
   const replay = new GoldenReplay(side, "M", SYNTHETIC_ROSTERS);
   for (const ball of [
@@ -41,7 +42,7 @@ async function played(finish: boolean) {
     await replay.step({ kind: "ball", ball });
   }
   if (finish) {
-    for (const runs of [1, 0, 2, 0, 1, 0]) {
+    for (const runs of finish === "begun" ? [1] : [1, 0, 2, 0, 1, 0]) {
       await replay.step({ kind: "ball", ball: { runs } });
     }
   }
@@ -415,6 +416,38 @@ describe("after a replacement", () => {
     await ds.insert("team_players", [{ ...row, added_by: "guest-scorer", created_at: "2026-11-01T09:00:00.120Z" }]);
     await expect(playerLeftover(ds, id, "M", "guest-scorer")).resolves.toMatchObject({ stays: false });
     await expect(remove()).resolves.toEqual({ profile_removed: true });
+  });
+
+  // The match goes on, and keeps the names of all it has seen.
+  describe("of a name a scorer typed for the wrong side", () => {
+    const replaced = async () => {
+      const { ds, ctx, args, innings, mentioned } = await played("begun");
+      const match = (await ds.getById("matches", "M"))!;
+      await ds.update("matches", "M", { status: "live", match_admins: [...((match.match_admins as string[]) ?? []), "guest-scorer"] });
+      const { user_id: id } = await createTeamPlayer(ds, "guest-scorer", args.teamId, "Imran Qureshi", null, "M");
+      const swap = (from: string, to: string) => replacePlayer({ ...ctx, uid: "guest-scorer" }, { p_match_id: "M", p_from_id: from, p_to_id: to });
+      const bowler = (innings()[1]!.bowling as { user_id: string }[])[0]!.user_id;
+      await swap(bowler, id);
+      await swap(id, bowler);
+      expect(mentioned(id)).toBe(false);
+      expect((await ds.getById("live_state", "M"))!.refs).toMatchObject({ names: { [id]: "Imran Qureshi" } });
+      const other = innings()[1]!.team_id;
+      const remove = () => removeLeftoverPlayer(ds, "guest-scorer", { matchId: "M", teamId: args.teamId, userId: id });
+      return { ds, id, other, remove };
+    };
+
+    it("takes the profile too", async () => {
+      const { ds, id, remove } = await replaced();
+      await expect(remove()).resolves.toEqual({ profile_removed: true });
+      expect(await ds.getById("users", id)).toBeNull();
+    });
+
+    it("leaves them to the other side, which has them now", async () => {
+      const { ds, id, other, remove } = await replaced();
+      await addTeamPlayer(ds, "guest-scorer", other, id, "M");
+      await expect(remove()).resolves.toEqual({ profile_removed: false });
+      expect((await ds.getById("users", id))!.home_ids).toEqual([other]);
+    });
   });
 
   it.each([

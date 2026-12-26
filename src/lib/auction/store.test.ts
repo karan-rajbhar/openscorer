@@ -399,18 +399,21 @@ describe("the pool", () => {
     it("leaves whom it made with who has bought them, once it is deleted", async () => {
       await ready();
       const made = await newOne();
-      await createPoolPlayers(ds, ORG, T, ["Left Over"], async () => null);
-      const left = poolOf(await ds.getById(AUCTION_POOL, T))!.players.at(-1)!.id;
+      await createPoolPlayers(ds, ORG, T, ["Left Over", "Not Sold"], async () => null);
+      const [left, unsold] = poolOf(await ds.getById(AUCTION_POOL, T))!.players.slice(-2).map((p) => p.id);
       await placePlayer(ds, ORG, T, made, "ta", 0);
       // Somebody else had picked them before that.
-      await addTeamPlayer(ds, "stranger", "tx", made);
+      for (const id of [made, unsold!]) await addTeamPlayer(ds, "stranger", "tx", id);
+      await addTeamPlayer(ds, ORG, "tb", unsold!);
       await send({ type: "start" });
       await syncSquads(ds, ORG, T);
       await deleteAuction(ds, T);
       await ds.delete("tournaments", T);
       expect(await ds.getById("users", made)).toMatchObject({ home_ids: ["ta"] });
       expect(await say(made)).toEqual(["ta"]);
-      expect(await say(left)).toEqual([]);
+      expect(await say(left!)).toEqual([]);
+      // And whom nobody bought, with the one of its teams that has them.
+      expect(await say(unsold!)).toEqual(["tb"]);
     });
 
     it("has whom nobody has go with the team that has them after a trade", async () => {

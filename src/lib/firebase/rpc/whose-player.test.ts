@@ -231,6 +231,21 @@ describe("a player without an account, picked by somebody else", () => {
       expect(await say()).toEqual(["t4"]);
     });
 
+    it("with each captain of two sides that one person made, who had them until then", async () => {
+      await w.person("org", "Meera Joshi");
+      await w.ds.update("teams", "t1", { created_by: "org", captain_id: "cap1" });
+      await w.ds.update("teams", "t2", { created_by: "org", captain_id: "cap2" });
+      await w.inSquad("t2", PLAYER);
+      await w.team("t9", "Ravi's Own", "cap1");
+      await addTeamPlayer(w.ds, "cap1", "t9", PLAYER);
+      expect(await home()).toEqual(["t1", "t2"]);
+      for (const captain of ["cap1", "cap2"]) {
+        expect(await maySpeak(captain, false)).toBe(true);
+        expect(await maySpeak(captain, true)).toBe(REFUSED);
+      }
+      expect(await maySpeak("org", true)).toBe(true);
+    });
+
     it("no longer once they have an account and say so themselves", async () => {
       await pick();
       await w.ds.insert("users_private", [{ id: PLAYER, email: "edvin@example.com" }]);
@@ -386,6 +401,16 @@ describe("a player without an account, picked by somebody else", () => {
       expect(await w.ds.getById("teams", "t2")).toMatchObject({ captain_id: null });
     });
 
+    it("nor by the yes of somebody else for whom the same person made a team", async () => {
+      await w.person("org", "Meera Joshi");
+      await w.ds.update("teams", "t1", { created_by: "org", captain_id: "cap1" });
+      await pick();
+      await w.ds.update("teams", "t2", { created_by: "org", vice_captain_id: "cap2", captain_id: PLAYER });
+      await claimPlayer(w.as(ME), PLAYER);
+      await answerClaim(w.as("cap1"), MINE, true);
+      expect(await w.ds.getById("teams", "t2")).toMatchObject({ captain_id: null });
+    });
+
     it("nor by an invitation of the first team", async () => {
       await pick();
       await w.ds.update("teams", "t2", { captain_id: PLAYER });
@@ -534,7 +559,8 @@ describe("a player without an account, picked by somebody else", () => {
       await pool("cup", { added_new: true });
       // Somebody else's auction can list them too.
       await pool("other");
-      await w.ds.insert("auctions", ["cup", "other"].map((id) => ({ id, status: "live" })));
+      await w.ds.insert("auctions", ["cup", "other"].map((id) => ({ id, status: "live", teams: [{ id: "t1", name: "Lakeside Juniors" }, { id: "t3", name: "Evening Side" }] })));
+      await w.team("t3", "Evening Side", "scorer");
     });
 
     it("and is its organisers', not of whoever picks them first", async () => {
@@ -566,14 +592,25 @@ describe("a player without an account, picked by somebody else", () => {
       expect(entry("t1", "typed")).not.toHaveProperty("guest");
     });
 
-    it("or it is over, and they are left over: then they are whoever's takes them first", async () => {
+    it("or it is over, and they are left over: then the first of its teams' that takes them", async () => {
       await w.ds.update("auctions", "cup", { status: "finished" });
       expect(await whose()).toEqual(["cup"]);
-      await addTeamPlayer(w.ds, "cap2", "t2", "typed");
-      expect(await whose()).toEqual(["t2"]);
-      await w.team("t3", "Evening Side", "scorer");
       await addTeamPlayer(w.ds, "scorer", "t3", "typed");
-      expect(await whose()).toEqual(["t2"]);
+      expect(await whose()).toEqual(["t3"]);
+      await addTeamPlayer(w.ds, "cap1", "t1", "typed");
+      expect(entry("t1", "typed")).toMatchObject({ guest: true });
+      expect(await whose()).toEqual(["t3"]);
+    });
+
+    it.each(["while it goes on", "when it is over"])("and never one's who has nothing to do with it, first as they were (%s)", async (when) => {
+      if (when === "when it is over") await w.ds.update("auctions", "cup", { status: "finished" });
+      await addTeamPlayer(w.ds, "cap2", "t2", "typed");
+      await w.ds.update("auctions", "cup", { status: "finished" });
+      expect(await whose()).toEqual(["cup"]);
+      await addTeamPlayer(w.ds, "cap1", "t1", "typed");
+      expect(entry("t1", "typed")).not.toHaveProperty("guest");
+      await w.ds.delete("team_players", String(entry("t1", "typed")!.id));
+      expect(await whose()).toEqual(["t1"]);
     });
 
     it.each([[["cup"]], [undefined]])("and once that is over, that first team's for good (written: %s)", async (home_ids) => {
@@ -610,6 +647,17 @@ describe("a player without an account, picked by somebody else", () => {
       expect(w.matchesOf("typed")).toEqual(["m1"]);
       expect(await whose()).toEqual(["t1"]);
       await expect(makePlayerLink(w.as("cap2"), "t2", "typed")).rejects.toThrow("from_another_team");
+    });
+
+    it("but goes along with a trade whatever somebody else puts together with them", async () => {
+      await w.ds.update("users", "typed", { home_ids: ["cup"] });
+      const sold = (team_id: string) => ({ sales: [{ player_id: "typed", team_id }] });
+      await w.ds.insert("auction_results", [{ id: "cup", ...sold("t1") }]);
+      await w.added("own", "Imran Q");
+      await w.inSquad("t2", "own");
+      await mergePlayer(w.as("cap2"), { teamId: "t2", from: "own", to: "typed" });
+      await w.ds.update("auction_results", "cup", sold("t3"));
+      expect(await whose()).toEqual(["t3"]);
     });
 
     it("or has had them as its own", async () => {
@@ -673,6 +721,26 @@ describe("a player without an account, picked by somebody else", () => {
     expect(w.squadsOf(user_id)).toEqual(["t1"]);
     expect((await teamsWithSay(w.ds, user_id)).map((team) => team.id)).toEqual(["t1"]);
     await expect(makePlayerLink(w.as("cap1"), "t1", user_id)).resolves.toMatchObject({ player: { id: user_id } });
+  });
+
+  it("typed by a scorer, goes along to no team but the other side's, and to none while they are playing", async () => {
+    const { user_id } = await (async () => {
+      await w.match("m1", [], { live: true });
+      await w.ds.update("matches", "m1", { created_by: "cap1", match_admins: ["cap2"] });
+      return createTeamPlayer(w.ds, "cap2", "t1", "Imran Qureshi", null, "m1");
+    })();
+    const away = () => removeLeftoverPlayer(w.ds, "cap2", { matchId: "m1", teamId: "t1", userId: user_id });
+    const says = async () => (await teamsWithSay(w.ds, user_id)).map((team) => team.id);
+    await addTeamPlayer(w.ds, "cap2", "t2", user_id);
+    await expect(away()).resolves.toEqual({ profile_removed: false });
+    expect(await says()).toEqual(["t1"]);
+    // The first team plays them somewhere else now, and the other side is the scorer's.
+    await addTeamPlayer(w.ds, "cap2", "t1", user_id, "m1");
+    await w.ds.update("matches", "m1", { team2_id: "t2" });
+    await w.match("m2", [user_id], { live: true });
+    await w.ds.update("live_state", "m2", { refs: { names: { [user_id]: "Imran Qureshi" } } });
+    await expect(away()).resolves.toEqual({ profile_removed: false });
+    expect(await says()).toEqual(["t1"]);
   });
 
   it("let go by the first team, is not gone by a scorer who puts them back in it, nor theirs", async () => {

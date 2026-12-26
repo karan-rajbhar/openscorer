@@ -1998,10 +1998,13 @@ async function deleteLists(ds: DataSource, id: string): Promise<void> {
 
 /** Removes everything of the auction (with its tournament). */
 export async function deleteAuction(ds: DataSource, id: string): Promise<void> {
-  const sales = resultsOf(await ds.getById(AUCTION_RESULTS, id))?.sales ?? [];
-  const heirs = await heirsOf(ds, id, (player) =>
-    ds.getByIds("teams", sales.filter((s) => s.player_id === player).map((s) => s.team_id)),
-  );
+  const [auction, results] = await Promise.all([loadAuction(ds, id), ds.getById(AUCTION_RESULTS, id)]);
+  const sales = resultsOf(results)?.sales ?? [];
+  // The team that bought them, and whom nobody did, the one of its teams that has them.
+  const heirs = await heirsOf(ds, id, async (player, has) => {
+    const sold = await ds.getByIds("teams", sales.filter((s) => s.player_id === player).map((s) => s.team_id));
+    return sold.length ? sold : has.filter((team) => auction?.teams.some((one) => one.id === team.id)).slice(0, 1);
+  });
   await Promise.all([...heirs].map(([player, home_ids]) => ds.update("users", player, { home_ids })));
   await deleteLists(ds, id);
   for (const table of OWN_DOCS) await ds.delete(table, id);

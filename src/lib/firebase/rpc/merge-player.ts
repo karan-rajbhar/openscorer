@@ -49,7 +49,6 @@ import { movePlayer, type ScoringContext } from "./scoring";
 import {
   assertHasSay,
   forGood,
-  heirOf,
   keptFrom,
   named,
   noLongerLeads,
@@ -61,6 +60,9 @@ import {
   teamsWithSay,
   whoseAre,
 } from "./whose-player";
+
+/** A name and the squad entry it was typed for, which a weak signal can bring later. */
+const TYPED_WITHIN = 10 * 60_000;
 
 /** Matches moved per call: the browser calls again until none are left. */
 export const MERGE_BATCH = 10;
@@ -200,7 +202,7 @@ export async function mergePlayer(
       throw new DbQueryError("players_played_together", "22000");
     }
     // Whose the one who stays is stays so, whatever comes across.
-    await settleWhose(ctx.ds, forGood(checked.whose), args.teamId);
+    await settleWhose(ctx.ds, checked.others ? checked.whose : forGood(checked.whose), args.teamId);
     await runScoringTransaction(ctx, (t) =>
       giveTo(t, { from, to, how: "hand", by: [ctx.uid!] }),
     );
@@ -365,11 +367,15 @@ export async function playerLeftover(
 
 /**
  * Everybody a match in play names. It has no records yet, and somebody can be
- * a guest in it, in neither of its squads.
+ * a guest in it, in neither of its squads. `but`: a match that was looked at
+ * itself, as it goes on naming whoever was replaced in it.
  */
-export async function beingPlayedBy(ds: DataSource): Promise<Set<string>> {
+export async function beingPlayedBy(ds: DataSource, but?: string): Promise<Set<string>> {
   const live = await ds.query("matches", [{ field: "status", op: "==", value: "live" }]);
-  const boards = await ds.getByIds(LIVE_STATE_COLLECTION, live.map((match) => match.id));
+  const boards = await ds.getByIds(
+    LIVE_STATE_COLLECTION,
+    live.map((match) => match.id).filter((id) => id !== but),
+  );
   return new Set(boards.flatMap((board) => Object.keys((board as unknown as LiveStateDoc).refs?.names ?? {})));
 }
 
@@ -408,8 +414,8 @@ export async function stillReferenced(ds: DataSource, userId: string, but?: stri
  * (`mayTakeOff`). Their profile goes too once nothing names it, so they stop
  * turning up in searches: that of a player the caller has the say over, or whose
  * name they typed for this side. Typed for the wrong one, it goes along to the
- * squad that has the player now. Only a placeholder with no matches recorded, and
- * no part in one that is being played.
+ * other side of the match. Only a placeholder with no matches recorded, and no
+ * part in one that is being played.
  */
 export async function removeLeftoverPlayer(
   ds: DataSource,
@@ -439,26 +445,28 @@ export async function removeLeftoverPlayer(
   // Another scorer was first, and somebody else has them still.
   if (!row) return { profile_removed: false };
   if (!(await mayTakeOff(ds, uid, row))) throw new DbQueryError("not_authorized", "42501");
-  const say = await teamsWithSay(ds, userId);
+  const [say, playing, match, squads] = await Promise.all([
+    teamsWithSay(ds, userId),
+    beingPlayedBy(ds, matchId),
+    ds.getById("matches", matchId),
+    squadTeamsOf(ds, userId),
+  ]);
   // Whoever typed the name put them in there with it, not somebody later on.
   const typed =
     row.added_by === uid &&
-    Math.abs(Date.parse(String(row.created_at)) - Date.parse(String(profile.created_at))) < 60_000 &&
-    say.every((team) => team.id === teamId);
+    Date.parse(String(row.created_at)) - Date.parse(String(profile.created_at)) < TYPED_WITHIN &&
+    say.every((team) => team.id === teamId) &&
+    !playing.has(userId);
   const theirs = typed || (await runBy(ds, say, uid)).length === say.length;
-  const home_ids = typed ? await heirOf(ds, profile, teamId, (_, has) => runBy(ds, has, uid)) : [];
-  if (home_ids.length) await ds.update("users", userId, { home_ids });
+  const right = [match?.team1_id, match?.team2_id].find((id) => id !== teamId && squads.includes(String(id)));
+  if (typed && right) await ds.update("users", userId, { home_ids: [right] });
   await noLongerLeads(ds, teamId, userId);
   await ds.delete("team_players", row.id);
-  const others = await ds.query(
-    "team_players",
-    [{ field: "user_id", op: "==", value: userId }],
-    { limit: 1 },
-  );
   if (
     !theirs ||
-    others.length > 0 ||
-    (await beingPlayedBy(ds)).has(userId) ||
+    (await squadTeamsOf(ds, userId)).length > 0 ||
+    // Looked at again: a match can have begun with them.
+    (await beingPlayedBy(ds, matchId)).has(userId) ||
     (await inAuction(ds, userId)) ||
     (await stillReferenced(ds, userId))
   ) {
