@@ -337,6 +337,11 @@ function Backdrop({ night }: { night: boolean }) {
 /** Whatever comes in with a motion stands where that ends. */
 const STILL = `[data-still] *,[data-still] *::before,[data-still] *::after{animation-delay:0s!important;animation-duration:0s!important;animation-iteration-count:1!important}`;
 
+const SOFT_EDGES = {
+  maskImage: "linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent), linear-gradient(#000 94%, transparent)",
+  maskComposite: "intersect",
+} as const;
+
 /**
  * A look as a picture to choose it by: its score bar and one card, drawn from
  * the demo match with the parts that go on air, still. 1920x1080, wherever a
@@ -355,8 +360,8 @@ export function LookFrame({ look, colours = null }: { look: string; colours?: Ow
       <Backdrop night={false} />
       <OverlayPackageScope theme={look} colours={colours} state={bar.state}>
         <InfoTurnContext.Provider value={0}>
-          {/* On air a card has the picture to itself: here it makes room for the bar. */}
-          <div className="fixed inset-0 origin-top" style={{ transform: "scale(0.8)" }}>
+          {/* On air a card has the picture to itself: here it makes room for the bar, and its night ends softly. World Stage's reaches further by itself. */}
+          <div className="fixed inset-0 origin-top" style={{ transform: "scale(0.8)", ...(look !== "world-event" && SOFT_EDGES) }}>
             <Card {...card} />
           </div>
           <Bar {...bar} sponsorLine={null} />

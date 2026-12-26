@@ -14,7 +14,7 @@ import { automaticRules, autoRulesIn, isAutomatic, isReplayRule, manualAutoRules
  * (`node scripts/overlay-shots.mjs --looks` makes the files). Phones keep a
  * picture by its address: when they are made anew, `v` goes up.
  */
-export const lookPicture = (look: string): string => `/overlay/looks/${look}.webp?v=1`;
+export const lookPicture = (look: string): string => `/overlay/looks/${look}.webp?v=2`;
 
 export interface ColourPair {
   id: string;
