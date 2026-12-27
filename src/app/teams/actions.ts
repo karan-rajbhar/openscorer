@@ -21,13 +21,10 @@ import {
 import { ensureUserProfile } from "~/lib/firebase/user-profile";
 import { isHere } from "~/lib/former-player";
 import { similarNamePlayer } from "~/lib/player-search";
-import {
-  createTeamPlayers,
-  PLACEHOLDER_IN_OTHER_TEAMS,
-  PLACEHOLDER_OF_OTHER_TEAM,
-} from "~/lib/firebase/rpc/profiles";
+import { createTeamPlayers } from "~/lib/firebase/rpc/profiles";
 import { PLAYER_GONE } from "~/lib/firebase/rpc/claim-docs";
 import type { TeamDeletion } from "~/lib/firebase/rpc/delete-team";
+import { PLACEHOLDER_IN_OTHER_TEAMS } from "~/lib/firebase/rpc/whose-player";
 import { friendlyError } from "~/app/matches/errors";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -417,13 +414,10 @@ export async function updateTeam(
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PLACEHOLDER_DOMAIN = PLACEHOLDER_EMAIL_DOMAIN;
 
-const OTHER_TEAMS_PLAYER =
-  "Only an admin of a team this player is in or has played for can add them to a squad. Ask one of them to add this player, rather than adding them again under a new name";
-
 /** A merge refusal in words: one of the player's teams is not the caller's. */
 function mergeError(message: string): string {
   if (message.includes(PLACEHOLDER_IN_OTHER_TEAMS)) {
-    return "Only an admin of every team this player is in can merge them";
+    return "Only an admin of every team this player is from can merge them";
   }
   return message.includes(PLAYER_GONE)
     ? "This player's matches are going to somebody else already"
@@ -431,24 +425,23 @@ function mergeError(message: string): string {
 }
 
 /**
- * The placeholder rule (`assertMayActForPlaceholder`): a squad anyone can
- * add a player to gives no say over them. `every`: the caller runs every
- * team whose squad has them (to hand on their identity); else a team that
- * has them or that they played for (to add them to `teamId`, which the
- * caller runs). The rpc's error message when refused.
+ * Why the caller has no say over who a player without an account is: `words`
+ * where another team they are from has it. A squad anyone can add a player to
+ * gives none (`assertHasSay`). `every`: they run each of those teams, as it
+ * takes to hand the player on; else one is enough.
  */
-async function placeholderRefusal(
+async function sayRefusal(
   db: ServerClient,
-  teamId: string,
   playerId: string,
   every: boolean,
+  words: string,
 ): Promise<string | null> {
-  const { error } = await db.rpc("assert_may_act_for_placeholder", {
-    p_team_id: teamId,
+  const { error } = await db.rpc("assert_has_say", {
     p_user_id: playerId,
     p_every: every,
   });
-  return error?.message ?? null;
+  if (!error) return null;
+  return error.message.includes(PLACEHOLDER_IN_OTHER_TEAMS) ? words : error.message;
 }
 
 /** Why the caller has no say over a player of this squad. `may`: what they want to do. */
@@ -478,13 +471,15 @@ async function claimRefusal(
   teamId: string,
   playerId: string,
 ): Promise<string | null> {
-  const refusal = await squadRefusal(db, callerId, teamId, playerId, "invite its players");
-  if (refusal) return refusal;
-  const refused = await placeholderRefusal(db, teamId, playerId, true);
-  if (refused?.includes(PLACEHOLDER_IN_OTHER_TEAMS)) {
-    return "Only an admin of every team they play for can invite this player";
-  }
-  return refused;
+  return (
+    (await squadRefusal(db, callerId, teamId, playerId, "invite its players")) ??
+    sayRefusal(
+      db,
+      playerId,
+      true,
+      "Only an admin of every team this player is from can invite them",
+    )
+  );
 }
 
 /**
@@ -627,6 +622,13 @@ export async function correctPlayerName(
   if (!isPlaceholderProfile(profile.is_placeholder, priv?.email)) {
     return { error: `${profile.full_name} has an account, so only they can change their name` };
   }
+  const refused = await sayRefusal(
+    db,
+    playerId,
+    false,
+    "Another team added this player, so only they can correct the name",
+  );
+  if (refused) return { error: refused };
   // The privacy policy promises it to whoever asked for that.
   if (profile.full_name === NAME_REMOVED) return { error: "This name was taken off after a report, so it stays off" };
 
@@ -712,7 +714,6 @@ export async function createTeamQuick(
 
 /** The add-player rpcs' refusals in words, the first that applies. */
 const ADD_PLAYER_ERRORS: [string, string][] = [
-  [PLACEHOLDER_OF_OTHER_TEAM, OTHER_TEAMS_PLAYER],
   [
     "not_authorized",
     "Only team captains, club admins or this match's scorers can add players",
@@ -821,7 +822,7 @@ export async function createPlayersQuick(
         names,
         requestId,
         async (name, clubId) => {
-          const found = await searchPlayers(db, name, { clubId });
+          const found = await searchPlayers(db, name, { clubId, withTeams: false });
           // Could not look is never "nobody of that name".
           if (!found.data) {
             throw new Error("Could not check the names. Try again");
@@ -981,8 +982,7 @@ export async function addExistingPlayersQuick(
  * behind this one name them by `userId`. So for a new player the server
  * must arrive at that same id (worked out from the team and the action's
  * own id, `~/lib/squad-player-id`), and says so when it does not.
- * `refused`: by the rules (who may add, a player of another team), so
- * sending it again cannot succeed.
+ * `refused`: by the rules (who may add), so sending it again cannot succeed.
  */
 export async function addSquadPlayerQueued(
   matchId: string,
@@ -1111,38 +1111,6 @@ async function setSquadRole(
   return error?.message ?? null;
 }
 
-/** Refused when they blocked whoever adds them; who is in the squad already is told so instead. */
-async function mayAdd(db: ServerClient, teamId: string, userId: string): Promise<{ id: string } | { error: string }> {
-  const { error } = await db.rpc("assert_may_add", { p_user_id: userId });
-  if (!error) return { id: userId };
-  const { data: inSquad } = await db.from("team_players").select("id").eq("team_id", teamId).eq("user_id", userId).limit(1);
-  return inSquad?.length ? { id: userId } : { error: error.message };
-}
-
-/** Who joins the squad with `role` when `userId` is picked, or why they may not. */
-async function whoToAdd(
-  db: ServerClient,
-  teamId: string,
-  userId: string,
-  role: string,
-): Promise<{ id: string } | { error: string }> {
-  if (!SQUAD_ROLES.includes(role)) return { error: UNKNOWN_ROLE };
-  const { data: player } = await db
-    .from("users")
-    .select("id, is_placeholder, is_former")
-    .eq("id", userId)
-    .maybeSingle();
-  if (!isHere(player)) {
-    // Offered by a phone that remembers them from before: who they are now.
-    const { data } = await db.rpc<Record<string, string>>("players_now", { p_user_ids: [userId] });
-    const now = data?.[userId];
-    return now ? whoToAdd(db, teamId, now, role) : { error: "That player no longer exists" };
-  }
-  if (player.is_placeholder !== true) return mayAdd(db, teamId, userId);
-  const refused = await placeholderRefusal(db, teamId, userId, false);
-  return refused ? { error: addPlayerError(refused) } : { id: userId };
-}
-
 export async function addPlayerToTeam(
   teamId: string,
   userId: string,
@@ -1166,29 +1134,25 @@ export async function addPlayerToTeam(
     };
   }
 
-  const who = await whoToAdd(db, teamId, userId, role);
-  if ("error" in who) return { error: who.error };
-
-  const lead = role in LEAD_COLUMNS;
-  const { error } = await db.from("team_players").insert({
-    team_id: teamId,
-    user_id: who.id,
-    role_in_team: lead ? "player" : role,
-    added_by: user.id,
+  if (!SQUAD_ROLES.includes(role)) return { error: UNKNOWN_ROLE };
+  const { data: inSquad } = await db
+    .from("team_players")
+    .select("id")
+    .eq("team_id", teamId)
+    .eq("user_id", userId)
+    .limit(1);
+  if (inSquad?.length) return { error: "Player is already in this team" };
+  const { data: added, error } = await db.rpc<{ user_id: string }>("add_team_player", {
+    p_team_id: teamId,
+    p_user_id: userId,
   });
-
-  if (error) {
-    // Check for unique violation (player already in team)
-    if (error.code === "23505") {
-      return { error: "Player is already in this team" };
-    }
-    console.error("Error adding player:", error);
-    return { error: error.message };
+  if (error || !added) {
+    const message = error?.message ?? "They were not added. Try again";
+    return { error: addPlayerError(message) };
   }
-  // A captain or vice-captain through the routine that keeps them in step.
-  const roleError = lead
-    ? await setSquadRole(db, teamId, who.id, role)
-    : null;
+  // Who they are by now, for one a phone remembers from before.
+  const roleError =
+    role === "player" ? null : await setSquadRole(db, teamId, added.user_id, role);
   if (roleError) return { error: roleError };
 
   revalidatePath(`/teams/${teamId}`);
@@ -1285,10 +1249,15 @@ export async function previewMergePlayer(
 ) {
   try {
     const db = await createServerClient();
-    const { data, error } = await db.rpc<{ matches: number; together: number }>(
-      "preview_player_merge",
-      { p_team_id: teamId, p_from_id: fromId, p_to_id: toId },
-    );
+    const { data, error } = await db.rpc<{
+      matches: number;
+      together: number;
+      from?: { id: string; name: string };
+    }>("preview_player_merge", {
+      p_team_id: teamId,
+      p_from_id: fromId,
+      p_to_id: toId,
+    });
     if (error) return { data: null, error: mergeError(error.message) };
     return { data, error: null };
   } catch (err) {

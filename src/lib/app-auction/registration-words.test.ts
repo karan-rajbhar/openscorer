@@ -83,6 +83,10 @@ describe("who somebody may be already", () => {
       found("c", "Ravi Kumar", { username: "ravi3", teams: [], matches: 1 }),
     ];
     expect(likely("Ravi Kumar", { ...nobody, found: others }).map((l) => l.hint)).toEqual(["Plays for Lions, Tigers and more · 42 matches", "Plays for Hawks · Club member · No matches yet", "@ravi3 · 1 match"]);
+    // Without an account the search names a team too, and it is said once.
+    const from = "Hawks";
+    const byName = [found("a", "Ravi Kumar", { teams: [from], from, matches: 14 }), found("b", "Ravi Kumar", { username: "ravi_kumar", from, matches: 14 })];
+    expect(likely("Ravi Kumar", { ...nobody, found: byName }).map((l) => l.hint)).toEqual(["Plays for Hawks · 14 matches", "Hawks · 14 matches"]);
   });
 
   it("looks among those at hand for whatever is typed", () => {

@@ -18,6 +18,7 @@ import { PlayerSearchNote } from "~/components/players/player-search-note";
 import { mergePlayerInto, previewMergePlayer } from "~/app/teams/actions";
 import { usePlayerSearch } from "~/lib/hooks/usePlayerSearch";
 import { NETWORK_ERROR_MESSAGE } from "~/lib/network-error";
+import { becomesGuest } from "~/lib/squad-claims";
 import {
   foundPlayerHint,
   typedHandle,
@@ -60,6 +61,8 @@ export function MergePlayerDialog({
   const [preview, setPreview] = useState<{
     matches: number;
     together: number;
+    /** Another team, whose player the one who stays is. */
+    from?: { id: string; name: string };
   } | null>(null);
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -198,7 +201,7 @@ export function MergePlayerDialog({
             {/* With no matches there are no figures to add up: only the
                 squad places move (removing them from the squad does as much
                 for this team). */}
-            <p className="rounded-lg bg-primary-soft px-3.5 py-3 text-sm text-primary-soft-foreground">
+            <p className="wrap-anywhere rounded-lg bg-primary-soft px-3.5 py-3 text-sm text-primary-soft-foreground">
               {preview.matches === 0 ? (
                 <>
                   {player.name} has played no matches, so only their squad
@@ -215,6 +218,11 @@ export function MergePlayerDialog({
                 </>
               )}
             </p>
+            {preview.from && (
+              <p className="wrap-anywhere text-sm">
+                {becomesGuest(keeper.name, preview.from)}
+              </p>
+            )}
             <div className="space-y-1.5">
               <Label htmlFor={confirmId} className="text-sm font-medium">
                 Type {player.name} to confirm

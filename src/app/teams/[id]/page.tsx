@@ -22,6 +22,7 @@ import { EmptyState } from "~/components/ui/empty-state";
 import { cache, Suspense } from "react";
 import type { Metadata } from "next";
 import { getTeam } from "../actions";
+import { withoutAccount } from "../team-viewer";
 import type { Doc } from "~/lib/firebase/datasource";
 import { sortRows } from "~/lib/firebase/filters";
 import { withLiveInnings } from "~/lib/firebase/live-innings";
@@ -45,7 +46,6 @@ import { PlayerList } from "~/components/teams/player-list";
 import { AddPlayerDialog } from "~/components/teams/add-player-dialog";
 import { formatTeamType } from "~/lib/cricket";
 import { EditTeamDialog } from "~/components/teams/edit-team-dialog";
-import { squadClaims, type PlayerClaim } from "~/lib/squad-claims";
 import { TeamSquadShare } from "~/components/teams/team-squad-share";
 import { TeamStatsView } from "~/components/teams/team-stats-view";
 import { teamStatsOf } from "~/lib/team-stats";
@@ -228,6 +228,7 @@ export default async function TeamDetailsPage({
       user_id: string;
       role_in_team?: string;
       jersey_number?: number;
+      guest?: boolean | null;
       user?: {
         id: string;
         full_name: string;
@@ -237,20 +238,11 @@ export default async function TeamDetailsPage({
   );
 
   // Team admins see who in the squad has no account yet ("Not on
-  // OpenScorer") or was invited to claim their profile (masked email; the
-  // address itself stays on the server). Viewers pay no extra reads.
-  let claims: Record<string, PlayerClaim> = {};
-  const squadIds = [...new Set(players.map((p) => p.user_id).filter(Boolean))];
-  if (canManageTeam && squadIds.length > 0) {
-    const [{ data: profiles }, { data: privates }] = await Promise.all([
-      db.from("users").select("id, is_placeholder").in("id", squadIds),
-      db.from("users_private").select("id, email").in("id", squadIds),
-    ]);
-    claims = squadClaims(
-      (profiles ?? []) as { id: string; is_placeholder?: boolean | null }[],
-      (privates ?? []) as { id: string; email?: string | null }[],
-    );
-  }
+  // OpenScorer") or was invited to claim their profile, and which of them
+  // are another team's players. Viewers pay no extra reads.
+  const { claims, guests } = canManageTeam
+    ? await withoutAccount(db, players)
+    : { claims: {} };
 
   // The latest matches, one indexed query per side (an `or` would read
   // every match), merged in the order the `or` query returned, plus any
@@ -607,6 +599,7 @@ export default async function TeamDetailsPage({
                   teamName={team.name}
                   players={players}
                   claims={claims}
+                  guests={guests}
                   allowEdit={canManageTeam}
                 />
               </TabsContent>

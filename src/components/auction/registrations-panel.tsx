@@ -437,7 +437,7 @@ function FoundNote({
 }) {
   if (twin) {
     return (
-      <p className="px-1 text-xs text-muted-foreground">
+      <p className="px-1 text-xs text-muted-foreground wrap-anywhere">
         {twin.name} is already on OpenScorer ({foundPlayerHint(twin)}). If this
         is the same person, choose “This is an existing player”, so their
         matches stay together.

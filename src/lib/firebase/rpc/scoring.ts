@@ -2420,9 +2420,9 @@ async function isOfSide(
 /**
  * Somebody in neither squad who is in another team with the scorer, or with
  * who made the match. A phone without a signal takes them along as one of
- * the scorer's own players, and the server may then refuse to put them in
- * the squad (`assertMayActForPlaceholder`): they play here all the same, or
- * every ball after them would be lost. So is one who has left that team since
+ * the scorer's own players, and the squad may not have them when the ball
+ * arrives: they play here all the same, or every ball after them would be
+ * lost. So is one who has left that team since
  * the match was made, as whoever deletes their account does. Nobody else's
  * players may: they would get figures from strangers.
  */

@@ -7,6 +7,11 @@
 export interface NamedTeam {
   id: string;
   name: string;
+  /**
+   * No team, but the tournament whose auction made the player: its organisers
+   * answer until a team has bought them.
+   */
+  cup?: true;
 }
 
 /** A player without an account, with nothing in it that is not public. */

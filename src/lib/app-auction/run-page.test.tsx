@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
 import { AIM_MS } from "~/lib/auction/aim";
 import type { Actor, AuctionAction, AuctionCommand, AuctionOrder, AuctionRefusal, AuctionRules } from "~/lib/auction/types";
+import { runsTeam } from "~/lib/claims/on-device";
 import { next, owner, server, start, type Team } from "./__fixtures__/hall";
 import { back, feels, parts, went } from "./__fixtures__/parts";
 
@@ -110,6 +111,12 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+it("has Home ask from then on who says they are a player: whom an auction made is its organisers' to answer for", async () => {
+  localStorage.clear();
+  await phone({}, []);
+  expect(runsTeam("org")).toBe(true);
 });
 
 it("from the set-up to the first bid the large keys alone lead", async () => {

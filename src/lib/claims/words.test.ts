@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { landingOf } from "../../../mobile/src/links/where";
 import type { ClaimToAnswer, MyClaim, NamedPlayer } from "./types";
-import { addMeLine, addMeText, answerPath, answeredLine, becomesTheirs, becomesYours, claimLine, groupText, isItThem, linkText, playedTogether, playerLine, reminderText, runsToo, saidNoLine, waitingLine } from "./words";
+import { addMeLine, addMeText, answerPath, answeredLine, becomesTheirs, becomesYours, claimLine, groupText, isItThem, linkText, playedTogether, playerLine, reminderText, runsToo, saidNoLine, sidePath, waitingLine } from "./words";
 
 const juniors = { id: "t1", name: "Lakeside Juniors" };
 const player = (more: Partial<NamedPlayer> = {}): NamedPlayer => ({
@@ -81,6 +81,10 @@ describe("this is me, in words", () => {
 
   it("reminds with a link that the app opens on the same page", () => {
     expect(landingOf(`https://openscorer.in${answerPath(juniors)}`)).toEqual({ page: answerPath(juniors), site: null });
+    // A tournament has no squad: whoever organises it is asked at Home.
+    const cup = { id: "cup", name: "Summer Cup", cup: true as const };
+    expect(landingOf(`https://openscorer.in${answerPath(cup)}`)).toEqual({ page: "/", site: null });
+    expect([sidePath(juniors), sidePath(cup)]).toEqual([`/teams/${juniors.id}`, "/tournaments/cup"]);
   });
 
   it("says of one match that it is, not are", () => {

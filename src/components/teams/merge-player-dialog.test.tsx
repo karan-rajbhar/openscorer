@@ -58,6 +58,18 @@ describe("MergePlayerDialog", () => {
     expect(previewMergePlayer).toHaveBeenCalledWith("t1", "dup", "real");
   });
 
+  it("says whose player the two are from then on, when the one who stays is another team's", async () => {
+    vi.mocked(previewMergePlayer).mockResolvedValue({
+      data: { matches: 3, together: 0, from: { id: "t9", name: "Sunday Eleven" } },
+      error: null,
+    });
+    open();
+    await pickReal();
+    expect(
+      await screen.findByText(/^Rahul Sharma is from Sunday Eleven\. Only that team can correct the name/),
+    ).toBeInTheDocument();
+  });
+
   it("says what moves, and merges nothing until the name is typed", async () => {
     open();
     await pickReal();

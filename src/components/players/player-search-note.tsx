@@ -77,7 +77,7 @@ export function SameNameNote({
 }) {
   if (twin.unavailable) {
     return (
-      <p role="alert" className="px-1 text-xs text-warning">
+      <p role="alert" className="px-1 text-xs text-warning wrap-anywhere">
         {twin.name} is in this squad ({twin.unavailable.toLowerCase()}). If the
         names were mixed up, use Fix a mistake on the ball where it started.
         Add a new player only if this is a different person.
@@ -85,7 +85,7 @@ export function SameNameNote({
     );
   }
   return (
-    <p role="alert" className="px-1 text-xs text-warning">
+    <p role="alert" className="px-1 text-xs text-warning wrap-anywhere">
       {similar
         ? `${twin.name} is already on OpenScorer (${foundPlayerHint(twin)}). Is this them? Pick them instead, or add a new player only if this is a different person.`
         : `${twin.name} is already on OpenScorer (${foundPlayerHint(twin)}). Add a second one only if this is a different person.`}

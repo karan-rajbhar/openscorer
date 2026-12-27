@@ -245,6 +245,7 @@ export async function addNewAuctionPlayers(
       async (name) => {
         const found = await searchPlayers(db, name, {
           clubId: tournament?.club_id ?? null,
+          withTeams: false,
         });
         // Could not look is never "nobody of that name".
         if (!found.data) {

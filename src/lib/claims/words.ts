@@ -121,8 +121,16 @@ export const answeredLine = ({ who, player: p }: ClaimToAnswer, state: ClaimStat
   }
 };
 
-/** The squad page where a team's yes is given; it says so too to who has to sign in first. */
-export const answerPath = (team: Pick<NamedTeam, "id">): string => `/teams/${team.id}?tab=squad&yes=1`;
+type Side = Pick<NamedTeam, "id" | "cup">;
+
+/** The page of a team a player is from, or of the tournament that made them. */
+export const sidePath = ({ id, cup }: Side): string => `/${cup ? "tournaments" : "teams"}/${id}`;
+
+/**
+ * The squad page where a team's yes is given; it says so too to who has to
+ * sign in first. A tournament's organisers are asked at Home.
+ */
+export const answerPath = (side: Side): string => (side.cup ? "/" : `${sidePath(side)}?tab=squad&yes=1`);
 
 /** From the player to whoever has to say yes: a link for each different group of people, to a page where they are asked. */
 export const reminderText = ({ player: p, waitingFor }: MyClaim, site: string): string => {

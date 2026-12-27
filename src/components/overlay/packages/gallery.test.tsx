@@ -40,7 +40,8 @@ describe.each(LOOKS)("the gallery of %s", (packageId) => {
         unmount();
       }
     }
-  });
+    // Hundreds of drawings: on a slow machine more than a test's ten seconds.
+  }, 30_000);
 
   it.each([
     { element: "sting", kind: "hat_trick" },

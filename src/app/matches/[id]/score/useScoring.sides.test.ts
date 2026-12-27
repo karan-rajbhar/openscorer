@@ -18,6 +18,16 @@ vi.mock("~/lib/push/notify", async (real) => ({
   notifyFollowersAfter: vi.fn(),
 }));
 vi.mock("~/lib/report-error", () => ({ reportClientError: vi.fn() }));
+/** Why the server puts nobody in a squad; null: it does. */
+const squads: { refuse: string | null } = { refuse: null };
+vi.mock("~/app/teams/actions", async (real) => {
+  const actions = await real<typeof import("~/app/teams/actions")>();
+  return {
+    ...actions,
+    addSquadPlayerQueued: async (...a: Parameters<typeof actions.addSquadPlayerQueued>) =>
+      squads.refuse ? { error: squads.refuse, refused: true } : actions.addSquadPlayerQueued(...a),
+  };
+});
 vi.mock("sonner", () => ({
   toast: { info: vi.fn(), error: vi.fn(), success: vi.fn(), warning: vi.fn() },
 }));
@@ -98,6 +108,7 @@ beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
   Object.assign(net, good);
+  squads.refuse = null;
   vi.spyOn(navigator, "onLine", "get").mockImplementation(() => !net.down);
   vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
     if (net.down || net.answers-- <= 0) throw new TypeError("Failed to fetch");
@@ -180,35 +191,54 @@ async function inningsEndedOnThePhone() {
   return r;
 }
 
-describe("a bowler added without a signal whom the server does not put in the squad", () => {
-  // The scorer plays for Charlie, which somebody else leads; so does Pax,
-  // who has no account: one of "Your players".
-  beforeEach(async () => {
-    seed({ overs_per_innings: 5 });
-    await side.ds.insert("teams", [
-      { id: "TC", name: "Charlie", created_by: "else", captain_id: "else" },
-    ]);
-    await side.ds.insert("users", [
-      { id: "pax", full_name: "Pax", is_placeholder: true },
-    ]);
-    await side.ds.insert("team_players", [
-      { id: "c1", team_id: "TC", user_id: "pax" },
-      { id: "c2", team_id: "TC", user_id: ADMIN },
-    ]);
-  });
+/** Pax, one of "Your players", bowls an over without a signal, b2 the next. */
+async function twoOvers() {
+  const r = await open();
+  await bat(r, "a1", "a2");
+  signal(false);
+  await add(r, "Pax", "pax");
+  expect(await bowl(r, "pax")).toBeNull();
+  await balls(r, 6, { runsScored: 1 });
+  expect(await bowl(r, "b2")).toBeNull();
+  await balls(r, 6, { runsScored: 1 });
+  return r;
+}
 
-  /** Pax bowls an over, b2 the next. */
-  async function twoOvers() {
-    const r = await open();
-    await bat(r, "a1", "a2");
-    signal(false);
-    await add(r, "Pax", "pax");
-    expect(await bowl(r, "pax")).toBeNull();
-    await balls(r, 6, { runsScored: 1 });
-    expect(await bowl(r, "b2")).toBeNull();
-    await balls(r, 6, { runsScored: 1 });
-    return r;
-  }
+/** The scorer plays for Charlie, which somebody else leads; so does Pax, who has no account. */
+async function seedWithPax() {
+  seed({ overs_per_innings: 5 });
+  await side.ds.insert("teams", [
+    { id: "TC", name: "Charlie", created_by: "else", captain_id: "else" },
+  ]);
+  await side.ds.insert("users", [
+    { id: "pax", full_name: "Pax", is_placeholder: true },
+  ]);
+  await side.ds.insert("team_players", [
+    { id: "c1", team_id: "TC", user_id: "pax" },
+    { id: "c2", team_id: "TC", user_id: ADMIN },
+  ]);
+}
+
+it("a bowler of somebody else's team, added without a signal, is in the squad once there is one", async () => {
+  await seedWithPax();
+  const r = await twoOvers();
+  await signalBack(r);
+  expect(ballsStored()).toEqual([12]);
+  expect(notSaved()).toEqual([]);
+  expect(toast.error).not.toHaveBeenCalled();
+  expect(r.current.bowlingTeamPlayers.map((p) => p.user_id)).toContain("pax");
+  const his = side.ds.all("team_players").filter((p) => p.user_id === "pax");
+  expect(his.map((p) => [p.team_id, p.guest ?? false])).toEqual([
+    ["TC", false],
+    ["TB", true],
+  ]);
+});
+
+describe("a bowler added without a signal whom the server does not put in the squad", () => {
+  beforeEach(async () => {
+    await seedWithPax();
+    squads.refuse = "This player cannot be added.";
+  });
 
   it("has his balls saved, and those after, and bowls on", async () => {
     const r = await twoOvers();
@@ -218,7 +248,7 @@ describe("a bowler added without a signal whom the server does not put in the sq
     expect(vi.mocked(toast.error).mock.calls).toEqual([
       [
         expect.stringMatching(
-          /^Pax plays on in this match, but could not be added to the squad: Only an admin/,
+          /^Pax plays on in this match, but could not be added to the squad: This player cannot be added/,
         ),
       ],
     ]);

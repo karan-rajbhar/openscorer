@@ -3,6 +3,7 @@ import type { AppUser } from "../auth-types";
 import { MemoryDataSource, type DataSource } from "../datasource";
 import { derivedFieldsDataSource } from "../derived-fields";
 import type { TeamsRow } from "../types";
+import { setBlock } from "~/lib/blocks/store";
 import { similarNamePlayer } from "~/lib/player-search";
 import { squadPlayerIdOf } from "~/lib/squad-player-id";
 import { serializableFirestore } from "~/test/serializable-firestore";
@@ -326,11 +327,14 @@ describe("addTeamPlayers (a squad filled in one go)", () => {
 
   it("adds everyone who may be added, each once, and says who could not be and why", async () => {
     const ds = seed();
+    await setBlock(ds, "shy", "owner", true);
+    await ds.insert("users", [{ id: "shy", full_name: "Shy Person" }]);
     const res = await addTeamPlayers(ds, "owner", "today", [
       "u1",
       "u2", // in the squad already
       "p1",
       "p2", // another team's player
+      "shy", // has blocked who adds them
       "gone", // no such profile
       "u1", // asked twice
     ]);
@@ -338,12 +342,13 @@ describe("addTeamPlayers (a squad filled in one go)", () => {
       { user_id: "u1", full_name: "Sam Lee" },
       { user_id: "u2", full_name: "Ravi Kumar" },
       { user_id: "p1", full_name: "Amit Kale" },
+      { user_id: "p2", full_name: "Their Player" },
     ]);
     expect(res.refused).toEqual([
-      { user_id: "p2", reason: "not_authorized: placeholder_of_other_team" },
+      { user_id: "shy", reason: "This player cannot be added." },
       { user_id: "gone", reason: "player_not_found" },
     ]);
-    expect(await squadOf(ds, "today")).toEqual(["p1", "u1", "u2"]);
+    expect(await squadOf(ds, "today")).toEqual(["p1", "p2", "u1", "u2"]);
     const entry = (
       await ds.query("team_players", [{ field: "user_id", op: "==", value: "u1" }])
     )[0];
@@ -351,7 +356,7 @@ describe("addTeamPlayers (a squad filled in one go)", () => {
 
     // Sent again (the reply was lost): nobody is in the squad twice.
     await addTeamPlayers(ds, "owner", "today", ["u1", "p1"]);
-    expect(await squadOf(ds, "today")).toEqual(["p1", "u1", "u2"]);
+    expect(await squadOf(ds, "today")).toEqual(["p1", "p2", "u1", "u2"]);
   });
 
   it("is for the people who may add one player, and for a squad's worth at a time", async () => {
@@ -502,7 +507,7 @@ describe("createTeamPlayers (a squad from a pasted list of names)", () => {
 });
 
 describe("addTeamPlayer for a placeholder", () => {
-  it("adds one only for someone who runs a team that has it", async () => {
+  it("adds one for whoever may add players to the team, whoever's player it is", async () => {
     const ds = new MemoryDataSource({
       teams: [
         { id: "t1", created_by: "owner", club_id: null },
@@ -533,27 +538,21 @@ describe("addTeamPlayer for a placeholder", () => {
         ])
       ).map((r) => r.user_id);
 
-    // An outsider, and a team admin with no say over the player's team.
-    await expect(addTeamPlayer(ds, "outsider", "mine", "p2")).rejects.toThrow(
+    // Not into a team one may not add to.
+    await expect(addTeamPlayer(ds, "outsider", "t3", "p2")).rejects.toThrow(
       /not_authorized/,
     );
-    await expect(addTeamPlayer(ds, "owner", "t3", "p2")).rejects.toThrow(
-      /not_authorized/,
-    );
-    await expect(addTeamPlayer(ds, "outsider", "mine", "orphan")).rejects.toThrow(
-      /not_authorized/,
-    );
-    expect(await squadOf("mine")).toEqual([]);
     expect(await squadOf("t3")).toEqual([]);
 
+    await addTeamPlayer(ds, "outsider", "mine", "p2");
+    await addTeamPlayer(ds, "outsider", "mine", "orphan");
+    expect(await squadOf("mine")).toEqual(["p2", "orphan"]);
     // The match's scorer, from the other side's squad ("Plays for ...").
     await addTeamPlayer(ds, "coscorer", "t1", "p2", "m1");
     expect(await squadOf("t1")).toEqual(["p2"]);
-    // The player's own team admin, to another team of theirs.
+    // The player's own team admin: once is enough.
     await addTeamPlayer(ds, "rival", "t2", "p2");
-    await ds.update("teams", "t3", { captain_id: "rival" });
-    await addTeamPlayer(ds, "rival", "t3", "p2");
-    expect(await squadOf("t3")).toEqual(["p2"]);
+    expect(await squadOf("t2")).toEqual(["p2"]);
   });
 });
 
@@ -620,12 +619,8 @@ describe("addTeamPlayer for a placeholder, by a match's co-scorer", () => {
     expect(await squadOf(ds, "hitesh")).toEqual(["gone"]);
   });
 
-  it("still refuses a player only someone else's teams have", async () => {
+  it("refuses without the match, for a team outside it, and a stranger", async () => {
     const ds = fixture();
-    await expect(
-      addTeamPlayer(ds, "coscorer", "vinayak", "theirs", "m1"),
-    ).rejects.toThrow(/placeholder_of_other_team/);
-    // Not without the match, nor for a team outside it, nor for a stranger.
     await expect(
       addTeamPlayer(ds, "coscorer", "vinayak", "rohan"),
     ).rejects.toThrow(/not_authorized/);
@@ -640,7 +635,7 @@ describe("addTeamPlayer for a placeholder, by a match's co-scorer", () => {
 });
 
 describe("addTeamPlayer for a placeholder in no squad", () => {
-  it("adds them back for an admin of a team they played for", async () => {
+  it("has them back as its own in a team they played for", async () => {
     // Taken out of every squad by mistake; one batted for t1, one bowled
     // for t1 (in t2's innings), both against t2. A catch alone is no side's.
     const ds = new MemoryDataSource({
@@ -667,23 +662,27 @@ describe("addTeamPlayer for a placeholder in no squad", () => {
       ],
     });
     const squads = async () =>
-      (await ds.query("team_players", [])).map((r) => `${r.team_id}:${r.user_id}`).sort();
+      (await ds.query("team_players", []))
+        .map((r) => `${r.team_id}:${r.user_id}${r.guest ? " as a guest" : ""}`)
+        .sort();
 
     for (const player of ["bat", "bowl"]) {
-      // Not for the other side's admin, nor an outsider.
-      await expect(addTeamPlayer(ds, "rival", "t2", player)).rejects.toThrow(
-        /placeholder_of_other_team/,
-      );
-      await expect(addTeamPlayer(ds, "outsider", "mine", player)).rejects.toThrow(
-        /placeholder_of_other_team/,
-      );
+      // The other side's admin and an outsider only take them along.
+      await addTeamPlayer(ds, "rival", "t2", player);
+      await addTeamPlayer(ds, "outsider", "mine", player);
     }
-    await expect(addTeamPlayer(ds, "owner", "t1", "held")).rejects.toThrow(/placeholder_of_other_team/);
-    expect(await squads()).toEqual([]);
-
+    await addTeamPlayer(ds, "owner", "t1", "held");
     await addTeamPlayer(ds, "owner", "t1", "bat");
-    await addTeamPlayer(ds, "owner", "t3", "bowl");
-    expect(await squads()).toEqual(["t1:bat", "t3:bowl"]);
+    await addTeamPlayer(ds, "owner", "t1", "bowl");
+    expect(await squads()).toEqual([
+      "mine:bat as a guest",
+      "mine:bowl as a guest",
+      "t1:bat",
+      "t1:bowl",
+      "t1:held",
+      "t2:bat as a guest",
+      "t2:bowl as a guest",
+    ]);
   });
 });
 

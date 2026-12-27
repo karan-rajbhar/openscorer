@@ -26,6 +26,8 @@ export interface FoundPlayer {
   teams?: readonly string[];
   /** A member of the club being added to. */
   clubMember?: boolean;
+  /** For a player without an account: the team they are from. */
+  from?: string | null;
   /** The team they have already played for in this match. */
   playedFor?: string | null;
   /** Why this box cannot use them, when something else rules them out. */
@@ -51,7 +53,8 @@ export interface PlayerSearchResult {
  * one or two of the user's teams, "In 40 of your teams" for a regular of
  * sides made afresh each day (their names would only be noise), else
  * "@rahul · 42 matches", "1 match", "No matches yet", after "Club member"
- * for a member of the club being added to.
+ * for a member of the club being added to. Without an account the @name is
+ * made up, and their team says more: "Sunday Eleven · 14 matches".
  */
 export function foundPlayerHint(p: FoundPlayer): string {
   if (p.teams?.length) {
@@ -69,7 +72,7 @@ export function foundPlayerHint(p: FoundPlayer): string {
         : `${n} ${n === 1 ? "match" : "matches"}`;
   const who = [
     p.clubMember ? "Club member" : null,
-    p.username ? `@${p.username}` : null,
+    p.from ?? (p.username ? `@${p.username}` : null),
     played,
   ].filter(Boolean);
   return who.length > 0 ? who.join(" · ") : "On OpenScorer";

@@ -6,6 +6,7 @@ import { builtinEnvironments } from "vitest/runtime";
 import { auctionOf, liveOf, poolOf, resultsOf } from "~/lib/auction/parse";
 import { summarise } from "~/lib/auction/summary";
 import { AUCTION_LIVE, AUCTION_POOL, AUCTION_RESULTS, AUCTIONS, AuctionError, type AuctionDoc, type AuctionRules, type LiveDoc, type PoolDoc, type PoolPlayer, type ResultsDoc } from "~/lib/auction/types";
+import { setBlock } from "~/lib/blocks/store";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { playerMatches, similarNamePlayer, type FoundPlayer } from "~/lib/player-search";
 import { parts, scrolled } from "./__fixtures__/parts";
@@ -499,6 +500,7 @@ describe("a list of names, of which only some get through", () => {
     await hall.ds.insert("users", [{ ...known("ivo", "Ivo Penn"), is_placeholder: true }]);
     await hall.ds.insert("teams", [{ id: "tx", name: "Panthers", created_by: "else", club_id: null, roster: [] }]);
     await hall.ds.insert("team_players", [{ id: "tx_ivo", team_id: "tx", user_id: "ivo" }]);
+    await setBlock(hall.ds, "else", ORG, true);
     await p.tap("add-players");
     await p.tap("way-paste");
     await p.type("names", "Dev Patel\nIvo Penn\nOla Reed");
@@ -510,7 +512,7 @@ describe("a list of names, of which only some get through", () => {
     hall.trouble = (sent) => (sent.startsWith("names") ? "lost" : undefined);
     await p.tap("add-list", 2_000);
     expect(p.says("sheet")).toContain("1 of 3 are in. Go on with the rest.");
-    expect(p.says("line-Ivo Penn")).toContain("Plays for a team you do not run");
+    expect(p.says("line-Ivo Penn")).toContain("This player cannot be added");
     expect(p.says("add-list")).toBe("Add 1 player");
   });
 
@@ -640,21 +642,22 @@ describe("everybody of the club, with the sheet closed meanwhile", () => {
 
   it("names who was left out, and why, when it is opened again", async () => {
     const p = await phone({ members: ["m1", "m2", "m3"] });
-    // One without an account, whose team somebody else runs.
+    // One without an account, whose team is led by somebody who has blocked the organiser.
     await hall.ds.update("users", "m2", { is_placeholder: true });
     await hall.ds.insert("teams", [{ id: "tx", name: "Panthers", created_by: "else", club_id: null, roster: [] }]);
     await hall.ds.insert("team_players", [{ id: "tx_m2", team_id: "tx", user_id: "m2" }]);
+    await setBlock(hall.ds, "else", ORG, true);
     await p.tap("add-players");
     await p.tap("way-club");
     await p.tap("add-many", 50);
     await p.tap("close");
     expect(said).toMatchObject([{ kind: "success", text: "2 players added" }]);
     await p.tap("add-players");
-    expect(p.says("sheet")).toContain("Not added: Member m2. Plays for a team you do not run");
+    expect(p.says("sheet")).toContain("Not added: Member m2. This player cannot be added");
     // Tried once more, and still named once.
     await p.tap("way-club");
     await p.tap("add-many");
-    expect(p.says("sheet")).toContain("Not added: Member m2. Plays for a team you do not run");
+    expect(p.says("sheet")).toContain("Not added: Member m2. This player cannot be added");
     // Read by now.
     await p.tap("close");
     await p.tap("add-players");

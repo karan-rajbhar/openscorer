@@ -28,7 +28,8 @@ describe.each([...Object.values(OVERLAY_PACKAGES), PLAIN])("one batter in the $i
         }
       }
     }
-  });
+    // Hundreds of drawings: on a slow machine more than a test's ten seconds.
+  }, 30_000);
 
   it("has nobody at the other end to show", () => {
     expect(drawElement(look, "batterLowerThird", ALONE, { slot: "non_striker", variant: "figures", strap: null }).words).toBe("");

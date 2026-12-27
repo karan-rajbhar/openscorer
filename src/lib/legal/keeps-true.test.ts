@@ -70,6 +70,8 @@ it("nothing is kept of a person that it does not name", () => {
   const named = [
     "id", "full_name", "avatar_url", "avatar_source", "location", "playing_role", "batting_hand", "bowling_style", "username",
     "is_active", "is_placeholder", "is_former", "name_lower", "search_prefixes", "created_at", "updated_at",
+    // The team that added somebody without an account: nobody's who has one.
+    "home_ids",
     "email", "phone", "terms_version", "terms_accepted_at",
   ];
   expect(named).toEqual(expect.arrayContaining([...TABLE_COLUMNS.users, ...TABLE_COLUMNS.users_private]));

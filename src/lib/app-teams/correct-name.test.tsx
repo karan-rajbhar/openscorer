@@ -14,6 +14,8 @@ const said: string[] = [];
 /** The squad as the server has it, who of it has no account, and whether its answers arrive. */
 let squad: Record<string, string>;
 let claims: Record<string, PlayerClaim>;
+/** Of these, who is another team's. */
+let guests: Record<string, { id: string; name: string }>;
 let line: "up" | "down";
 let asked: string[];
 
@@ -26,7 +28,7 @@ const own: Record<string, unknown> = {
   PlayerPicker: ({ rows, onOpen }: { rows: { id: string; name: string }[]; onOpen?: (id: string) => void }) => rows.map((r) => <button type="button" key={r.id} data-testid={`open-${r.id}`} disabled={!onOpen} onClick={() => onOpen?.(r.id)}>{r.name}</button>),
   useSendLink: () => ({ sending: false, note: null }),
   useAuth: () => ({ user: { id: "me" }, loading: false }),
-  callAction: () => async () => ({ manages: true, claims: { ...claims } }),
+  callAction: () => async () => ({ manages: true, claims: { ...claims }, guests: { ...guests } }),
   correctPlayerName: async (team: string, id: string, name: string) => {
     asked.push(`${team} ${id} ${name}`);
     if (line === "down") throw new TypeError("Network request failed");
@@ -56,6 +58,7 @@ beforeEach(() => {
   line = "up";
   squad = { p1: "Asah Rao", p2: "Dev Patel" };
   claims = { p1: { state: "placeholder" } };
+  guests = {};
 });
 afterEach(cleanup);
 
@@ -148,6 +151,15 @@ describe("a misspelt name, in the scorer's Squads", () => {
     expect((find("correct-name") as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("is another team's to put right for a player of theirs, and it says so", async () => {
+    guests = { p1: { id: "t9", name: "Sunday Eleven" } };
+    const { tap, find } = await open();
+    await tap("open-p1");
+    expect(find("role-captain")).not.toBeNull();
+    expect(find("correct-name")).toBeNull();
+    expect(find("from-team")!.textContent).toBe("From Sunday Eleven. Only that team can correct the name.");
+  });
+
   it("is only for who has no account, also for somebody added a moment ago", async () => {
     const { tap, find, client } = await open();
     await tap("open-p2");
@@ -173,7 +185,7 @@ describe("a misspelt name, on the team's page", () => {
     let closed = 0;
     const client = new QueryClient();
     const d = { team: { id: "ta", name: "Lions" }, squad: people() };
-    const at = (view: object) => <QueryClientProvider client={client}><TeamSheet open d={d} viewer={{ manages: true, claims }} view={view} onView={(v: object) => views.push(v)} onClose={() => { closed += 1; }} /></QueryClientProvider>;
+    const at = (view: object) => <QueryClientProvider client={client}><TeamSheet open d={d} viewer={{ manages: true, claims, guests }} view={view} onView={(v: object) => views.push(v)} onClose={() => { closed += 1; }} /></QueryClientProvider>;
     const page = await then(() => render(at({ at: "player", player: d.squad.find((p) => p.user_id === player) })));
     return { ...handsOn(page), next: () => then(() => page.rerender(at(views.at(-1)!))), closed: () => closed };
   };
@@ -191,6 +203,13 @@ describe("a misspelt name, on the team's page", () => {
     await type("Asha Rao 98765 43210");
     await tap("save-name");
     expect([closed(), asked.at(-1), said.at(-1)]).toEqual([1, "ta p1 Asha Rao", "Asah Rao is now Asha Rao"]);
+  });
+
+  it("is another team's to put right for a player of theirs, like all that says who they are", async () => {
+    guests = { p1: { id: "t9", name: "Sunday Eleven" } };
+    const { find } = await open("p1");
+    expect(find("from-team")!.textContent).toMatch(/^From Sunday Eleven *Only that team can correct the name/);
+    expect(["send-link", "claim", "correct-name", "merge", "remove-player"].filter(find)).toEqual(["remove-player"]);
   });
 
   it("is theirs to put right once they have an account", async () => {

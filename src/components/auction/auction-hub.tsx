@@ -3,7 +3,7 @@
 import { Circle, Gavel } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   copyAuctionSquads,
@@ -37,6 +37,7 @@ import type {
   ResultsDoc,
 } from "~/lib/auction/types";
 import { useAuth } from "~/lib/auth";
+import { noteRunsTeam } from "~/lib/claims/on-device";
 import { listed } from "~/lib/claims/words";
 import { setUrlParam } from "~/lib/url-state";
 import { cn } from "~/lib/utils";
@@ -441,6 +442,10 @@ export function AuctionHub({
   const { auction, pool, results, live } = data;
   const [editing, setEditing] = useState<RulePart | null>(null);
   const { user } = useAuth();
+  useEffect(() => {
+    // Somebody may say they are a player this auction made.
+    if (isOrganiser && user) noteRunsTeam(user.id);
+  }, [isOrganiser, user]);
   // The organiser's part of the tab, kept in the address (`?part=`).
   const params = useSearchParams();
   const [chosen, setChosen] = useState<string | null>(() => params.get("part"));

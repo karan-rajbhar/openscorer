@@ -13,7 +13,7 @@ import { OVERS_COLLECTION, type PlayerMatchesRow } from "../scorecard";
 import { rebuildStats } from "../stats.mjs";
 import type { DataSource, Doc } from "../datasource";
 import type { BattingPerformancesRow, InningsRow } from "../types";
-import { addTeamPlayer } from "./profiles";
+import { addTeamPlayer, createTeamPlayer } from "./profiles";
 import {
   MERGE_BATCH,
   mergePlayer,
@@ -21,13 +21,14 @@ import {
   previewPlayerMerge,
   removeLeftoverPlayer,
 } from "./merge-player";
+import { replacePlayer } from "./scoring";
 
 const { TA } = SYNTHETIC_ROSTERS;
 const ADMIN = "team-admin";
 const KEEPER = "keeper";
 
-/** One over a side; `finish`: the second innings is played too. */
-async function played(finish: boolean) {
+/** One over a side; `finish`: the second innings is played too, or has just begun. */
+async function played(finish: boolean | "begun") {
   const side = stage2Driver(syntheticTables({ overs_per_innings: 1 }), true);
   const replay = new GoldenReplay(side, "M", SYNTHETIC_ROSTERS);
   for (const ball of [
@@ -41,7 +42,7 @@ async function played(finish: boolean) {
     await replay.step({ kind: "ball", ball });
   }
   if (finish) {
-    for (const runs of [1, 0, 2, 0, 1, 0]) {
+    for (const runs of finish === "begun" ? [1] : [1, 0, 2, 0, 1, 0]) {
       await replay.step({ kind: "ball", ball: { runs } });
     }
   }
@@ -307,19 +308,9 @@ describe("merge_player", () => {
       return { ...p, snapshot };
     };
 
-    it("an outsider cannot put it in their squad, nor merge it into themselves", async () => {
+    it("somebody who took it along cannot merge it into themselves", async () => {
       const { ds, ctx, args, dup, snapshot } = await withOutsider();
-      await expect(
-        addTeamPlayer(ds, OUTSIDER, "evil", dup.user_id),
-      ).rejects.toThrow("not_authorized");
-      expect(
-        ds.all("team_players").some((r) => r.team_id === "evil"),
-      ).toBe(false);
-
-      // A squad row that got there anyway gives no authority either.
-      await ds.insert("team_players", [
-        { id: "tp-evil", team_id: "evil", user_id: dup.user_id },
-      ]);
+      await addTeamPlayer(ds, OUTSIDER, "evil", dup.user_id);
       const before = snapshot();
       const steal = { teamId: "evil", from: dup.user_id, to: OUTSIDER };
       await expect(previewPlayerMerge(ds, OUTSIDER, steal)).rejects.toThrow(
@@ -335,7 +326,7 @@ describe("merge_player", () => {
       });
     });
 
-    it("a merge needs every team whose squad has the player", async () => {
+    it("a merge needs every team the player is from", async () => {
       const { ds, ctx, args, dup } = await played(true);
       await ds.insert("teams", [{ id: "club-b", created_by: "someone-else" }]);
       await ds.insert("team_players", [
@@ -368,6 +359,7 @@ describe("after a replacement", () => {
     await expect(playerLeftover(ds, id)).resolves.toEqual({
       placeholder: true,
       otherMatches: 0,
+      stays: false,
     });
   });
 
@@ -404,6 +396,81 @@ describe("after a replacement", () => {
     await expect(remove("stranger")).rejects.toThrow("not_authorized");
   });
 
+  it("is for whoever runs the team or put them there, not for any scorer of a match", async () => {
+    const { ds, args, id } = await spare();
+    const match = await ds.getById("matches", "M");
+    await ds.update("matches", "M", { match_admins: [...((match!.match_admins as string[]) ?? []), "guest-scorer"] });
+    const remove = () =>
+      removeLeftoverPlayer(ds, "guest-scorer", { matchId: "M", teamId: args.teamId, userId: id });
+    await expect(playerLeftover(ds, id, "M", "guest-scorer")).resolves.toMatchObject({ stays: true });
+    await expect(remove()).rejects.toThrow("not_authorized");
+    expect(ds.all("team_players").some((r) => r.user_id === id)).toBe(true);
+
+    const row = ds.all("team_players").find((r) => r.user_id === id)!;
+    await ds.update("team_players", row.id, { added_by: "guest-scorer" });
+    // Whom they only picked is taken off the squad, and that is all.
+    await ds.update("users", id, { created_at: "2026-11-01T09:00:00.000Z" });
+    await ds.update("team_players", row.id, { created_at: "2026-12-01T10:00:00.000Z" });
+    await expect(remove()).resolves.toEqual({ profile_removed: false });
+    // Not so a name they typed for it.
+    await ds.insert("team_players", [{ ...row, added_by: "guest-scorer", created_at: "2026-11-01T09:00:00.120Z" }]);
+    await expect(playerLeftover(ds, id, "M", "guest-scorer")).resolves.toMatchObject({ stays: false });
+    await expect(remove()).resolves.toEqual({ profile_removed: true });
+  });
+
+  // The match goes on, and keeps the names of all it has seen.
+  describe("of a name a scorer typed for the wrong side", () => {
+    const replaced = async () => {
+      const { ds, ctx, args, innings, mentioned } = await played("begun");
+      const match = (await ds.getById("matches", "M"))!;
+      await ds.update("matches", "M", { status: "live", match_admins: [...((match.match_admins as string[]) ?? []), "guest-scorer"] });
+      const { user_id: id } = await createTeamPlayer(ds, "guest-scorer", args.teamId, "Imran Qureshi", null, "M");
+      const swap = (from: string, to: string) => replacePlayer({ ...ctx, uid: "guest-scorer" }, { p_match_id: "M", p_from_id: from, p_to_id: to });
+      const bowler = (innings()[1]!.bowling as { user_id: string }[])[0]!.user_id;
+      await swap(bowler, id);
+      await swap(id, bowler);
+      expect(mentioned(id)).toBe(false);
+      expect((await ds.getById("live_state", "M"))!.refs).toMatchObject({ names: { [id]: "Imran Qureshi" } });
+      const other = innings()[1]!.team_id;
+      const remove = () => removeLeftoverPlayer(ds, "guest-scorer", { matchId: "M", teamId: args.teamId, userId: id });
+      return { ds, id, other, remove };
+    };
+
+    it("takes the profile too", async () => {
+      const { ds, id, remove } = await replaced();
+      await expect(remove()).resolves.toEqual({ profile_removed: true });
+      expect(await ds.getById("users", id)).toBeNull();
+    });
+
+    it("leaves them to the other side, which has them now", async () => {
+      const { ds, id, other, remove } = await replaced();
+      await addTeamPlayer(ds, "guest-scorer", other, id, "M");
+      await expect(remove()).resolves.toEqual({ profile_removed: false });
+      expect((await ds.getById("users", id))!.home_ids).toEqual([other]);
+    });
+  });
+
+  it.each([
+    ["auction_pool", "player_ids"],
+    ["auctions", "owner_ids"],
+  ])("keeps the profile while an auction names them (%s)", async (table, field) => {
+    const { ds, args, id } = await spare();
+    await ds.insert(table, [{ id: "cup", [field]: [id] }]);
+    await expect(
+      removeLeftoverPlayer(ds, ADMIN, { matchId: "M", teamId: args.teamId, userId: id }),
+    ).resolves.toEqual({ profile_removed: false });
+    expect(await ds.getById("users", id)).not.toBeNull();
+  });
+
+  it("leaves whoever is not in that squad alone", async () => {
+    const { ds, args } = await spare();
+    await ds.insert("users", [{ id: "alone", full_name: "Imran Qureshi", is_placeholder: true }]);
+    await expect(
+      removeLeftoverPlayer(ds, ADMIN, { matchId: "M", teamId: args.teamId, userId: "alone" }),
+    ).resolves.toEqual({ profile_removed: false });
+    expect(await ds.getById("users", "alone")).not.toBeNull();
+  });
+
   it("keeps the profile while another team has them", async () => {
     const { ds, args, id } = await spare();
     await ds.insert("team_players", [
@@ -421,7 +488,7 @@ describe("after a replacement", () => {
 
   it("keeps the profile while anything else names them", async () => {
     const { ds, args, id } = await spare();
-    await ds.update("teams", args.teamId, { captain_id: id });
+    await ds.insert("matches", [{ id: "old", player_of_the_match_id: id }]);
     await expect(
       removeLeftoverPlayer(ds, ADMIN, {
         matchId: "M",

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
+import { CANNOT_BE_ADDED } from "~/lib/blocks/store";
 import { MemoryDataSource } from "~/lib/firebase/datasource";
 import { createTeamQuick } from "./actions";
 
@@ -240,11 +241,11 @@ describe("addSquadPlayerQueued (a player added on the scoring screen, sent with 
 
     mockRpc.mockResolvedValueOnce({
       data: null,
-      error: { message: "not_authorized: placeholder_of_other_team" },
+      error: { message: "not_authorized" },
     });
     const refused = await addSquadPlayerQueued("match-1", existing, ACTION);
     expect(refused.refused).toBe(true);
-    expect(refused.error).toMatch(/Only an admin of a team this player is in/);
+    expect(refused.error).toMatch(/^Only team captains, club admins/);
 
     // Anything else (the database could not be reached) may pass next time.
     mockRpc.mockResolvedValueOnce({ data: null, error: { message: "fetch failed" } });
@@ -286,7 +287,7 @@ describe("addExistingPlayersQuick (a squad ticked off a list in one go)", () => 
           { user_id: "u2", full_name: "Ravi Kumar" },
         ],
         refused: [
-          { user_id: "p2", reason: "not_authorized: placeholder_of_other_team" },
+          { user_id: "p2", reason: CANNOT_BE_ADDED },
           { user_id: "gone", reason: "player_not_found" },
         ],
       },
@@ -300,9 +301,7 @@ describe("addExistingPlayersQuick (a squad ticked off a list in one go)", () => 
     });
     expect(res.error).toBeNull();
     expect(res.data?.added.map((p) => p.user_id)).toEqual(["u1", "u2"]);
-    expect(res.data?.refused[0]?.reason).toMatch(
-      /Only an admin of a team this player is in/,
-    );
+    expect(res.data?.refused[0]?.reason).toBe(CANNOT_BE_ADDED);
     expect(res.data?.refused[1]?.reason).toBe("That player no longer exists");
     // The team's live matches are told once, not once a player.
     expect(notifySquadChanged).toHaveBeenCalledTimes(1);
@@ -370,7 +369,7 @@ describe("createPlayersQuick (a squad from a pasted list of names)", () => {
     expect(data?.added.map((p) => p.full_name)).toEqual(["Imran Qureshi", "Sandeep Patil"]);
     expect(data?.held.map((h) => h.name)).toEqual(["Ravi Kumar"]);
     // The club's members are found first.
-    expect(searchPlayers).toHaveBeenCalledWith("Imran Qureshi", { clubId: "c1" });
+    expect(searchPlayers).toHaveBeenCalledWith("Imran Qureshi", { clubId: "c1", withTeams: false });
     // By the number of names, once.
     expect(allowance.mock.calls).toEqual([["player", 3]]);
     // The team's document holds its squad: the page shows them.
@@ -403,7 +402,7 @@ describe("squad changes tell live matches of the team", () => {
   /** A query builder whose every call chains; reads resolve `row`. */
   function chain(row: unknown, error: unknown = null) {
     const builder: Record<string, unknown> = {};
-    for (const m of ["select", "eq", "in", "insert", "update", "delete"]) {
+    for (const m of ["select", "eq", "in", "limit", "insert", "update", "delete"]) {
       builder[m] = () => builder;
     }
     builder.single = async () => ({ data: row, error: null });
@@ -431,6 +430,10 @@ describe("squad changes tell live matches of the team", () => {
     const { revalidatePath } = await import("next/cache");
     const actions = await import("./actions");
 
+    mockRpc.mockImplementation(async (name: string) => ({
+      data: name === "add_team_player" ? { user_id: "p1", full_name: "Sam" } : null,
+      error: null,
+    }));
     expect(await actions.addPlayerToTeam("t1", "p1")).toEqual({
       success: true,
     });
@@ -477,6 +480,10 @@ describe("squad changes tell live matches of the team", () => {
     );
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
 
+    mockRpc.mockImplementation(async (name: string) => ({
+      data: null,
+      error: name === "add_team_player" ? { message: "boom" } : null,
+    }));
     expect(await actions.addPlayerToTeam("t1", "p1")).toEqual({
       error: "boom",
     });

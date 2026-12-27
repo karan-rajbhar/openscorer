@@ -64,12 +64,12 @@ import { applyMatchChange, type MatchChangeRequest } from "./match-changes";
 import {
   addTeamPlayer,
   addTeamPlayers,
-  assertMayActForPlaceholder,
   checkUsernameAvailable,
   createTeamPlayer,
   ensureOwnProfile,
   updateOwnUsername,
 } from "./profiles";
+import { assertHasSay, named, playersOfOthers } from "./whose-player";
 import {
   awardPenaltyRuns,
   correctOverBowler,
@@ -276,7 +276,7 @@ export async function callRpc(
         p_to_id: str(args, "p_to_id"),
       });
     case "player_leftover":
-      return playerLeftover(ctx.ds, str(args, "p_user_id"));
+      return playerLeftover(ctx.ds, str(args, "p_user_id"), optStr(args, "p_match_id"), ctx.uid);
     case "remove_leftover_player":
       return removeLeftoverPlayer(ctx.ds, ctx.uid, {
         matchId: str(args, "p_match_id"),
@@ -522,15 +522,21 @@ export async function callRpc(
         optStr(args, "p_match_id"),
         optStr(args, "p_request_id"),
       );
-    case "assert_may_act_for_placeholder":
-      // Server-only: the placeholder rule of the team page's actions
-      // (add to a squad, invite to claim), one copy with the rpcs'.
+    case "assert_has_say":
+      // Server-only: for the team page's actions on a player without an
+      // account (put the name right, invite them), one copy with the rpcs'.
       if (!ctx.uid) throw new DbQueryError("Authentication required", "42501");
-      await assertMayActForPlaceholder(ctx.ds, ctx.uid, str(args, "p_user_id"), {
+      await assertHasSay(ctx.ds, ctx.uid, str(args, "p_user_id"), {
         every: args.p_every === true,
-        known: str(args, "p_team_id"),
       });
       return null;
+    case "players_of_others": {
+      // Server-only: for who runs a team, the guests in it they have no say
+      // over, each with the team they are from.
+      if (!ctx.uid) return {};
+      const others = await playersOfOthers(ctx.ds, strs(args, "p_user_ids"), { people: [ctx.uid] });
+      return Object.fromEntries([...others].map(([id, [from]]) => [id, named(from!)]));
+    }
     case "add_team_players":
       return addTeamPlayers(
         ctx.ds,

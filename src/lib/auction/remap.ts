@@ -65,6 +65,8 @@ async function remapPlayer(
       const players = firstOf(
         pool.players.map((p) => {
           const card = { ...p, id: swap(p.id) };
+          // Who they turned out to be was not made here, or has their own card.
+          if (p.id === oldId) delete card.added_new;
           return sold && card.id === newId
             ? { ...card, category_id: sold.category_id }
             : card;

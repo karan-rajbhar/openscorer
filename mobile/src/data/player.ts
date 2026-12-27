@@ -15,6 +15,8 @@ export interface PlayerTeam {
   id: string;
   role_in_team: string | null;
   jersey_number: number | null;
+  /** Without an account, and taken along by this team: it is another one's player. */
+  guest?: boolean | null;
   team: { id: string; name: string; short_name: string | null; logo_url: string | null; created_by: string | null; captain_id: string | null; vice_captain_id: string | null; club: { id: string; name: string; owner_id: string | null } | null };
 }
 
@@ -72,7 +74,7 @@ export function usePlayerPage(raw: string) {
       const user = await readUser(raw);
       if (!user) return null;
       const memberships = read<PlayerTeam[]>(
-        db.from("team_players").select("id, role_in_team, jersey_number, created_at, team:teams(id, name, short_name, logo_url, created_by, captain_id, vice_captain_id, club:clubs(id, name, owner_id))").eq("user_id", user.id).order("created_at", { ascending: false }),
+        db.from("team_players").select("id, role_in_team, jersey_number, guest, created_at, team:teams(id, name, short_name, logo_url, created_by, captain_id, vice_captain_id, club:clubs(id, name, owner_id))").eq("user_id", user.id).order("created_at", { ascending: false }),
       ).then((rows) => [...new Map((rows ?? []).filter((r) => r.team).map((r) => [r.team.id, r])).values()]);
       const [teams, stored, fixtures] = await Promise.all([
         memberships,
